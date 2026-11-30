@@ -53,7 +53,7 @@ DataRobot pipelines service. Sub-commands are also available for managing
 input payloads, runs, and recurring schedules.`,
 	}
 
-	features.SetGate(cmd, "pipeline")
+	features.SetGate(cmd, features.GatePipeline)
 
 	cmd.AddCommand(
 		create.Cmd(),
