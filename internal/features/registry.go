@@ -123,25 +123,25 @@ var tombstones = map[string]Tombstone{
 	"workload": {
 		Name:        "workload",
 		GraduatedIn: "v0.9.0",
-		Note:        "covered dr workload and dr artifact (RAPTOR-20300); config/up/promote stayed behind workload-alpha",
+		Note:        "covered dr workload and dr artifact; config/up/promote stayed behind workload-alpha",
 	},
 
 	"workload-alpha": {
 		Name:        "workload-alpha",
 		GraduatedIn: "v0.13.1",
-		Note:        "covered workload config, up and promote (RAPTOR-21044)",
+		Note:        "covered workload config, up and promote",
 	},
 
 	"build-studio": {
 		Name:        "build-studio",
 		GraduatedIn: "v0.19.0",
-		Note:        "covered dr build-studio (AECO-1278)",
+		Note:        "covered dr build-studio",
 	},
 
 	"private-ca": {
 		Name:        "private-ca",
 		GraduatedIn: "v0.2.76",
-		Note:        "a runtime check gating private-CA TLS flags, replaced by universal flags (CFX-6852)",
+		Note:        "a runtime check gating private-CA TLS flags, replaced by universal flags",
 	},
 }
 
