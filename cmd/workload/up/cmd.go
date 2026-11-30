@@ -24,6 +24,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -514,6 +515,10 @@ var doctorStatuses = map[int]bool{
 	http.StatusBadGateway:   true,
 }
 
+// workloadRoutePath marks a request to the Workload API, the route `dr doctor`
+// probes.
+const workloadRoutePath = "/api/v2/workloads/"
+
 // pointToDoctor adds a line that names `dr doctor` to a refusal from the
 // platform, when the command is switched on. A run that already created a
 // workload or a build was accepted by the platform, so it gets no line, and
@@ -523,11 +528,30 @@ func pointToDoctor(err error, result up.Result) error {
 	var httpErr *drapi.HTTPError
 
 	if reportable(result) || !features.Enabled(platformdoctor.Gate) ||
-		!errors.As(err, &httpErr) || !doctorStatuses[httpErr.StatusCode] {
+		!errors.As(err, &httpErr) || !doctorExplains(httpErr) {
 		return err
 	}
 
 	return fmt.Errorf("%w\nTo find out whether this install lets you deploy a Workload, run `dr doctor`.", err)
+}
+
+// doctorExplains reports whether `dr doctor` can account for a refusal. A 401
+// or 502 says something about the install whatever the route. A 403 or 404
+// does only on a Workload API route: on any other, such as the read of the
+// artifact the manifest names, a 404 usually means the id belongs to another
+// install.
+func doctorExplains(httpErr *drapi.HTTPError) bool {
+	if !doctorStatuses[httpErr.StatusCode] {
+		return false
+	}
+
+	if httpErr.StatusCode != http.StatusForbidden && httpErr.StatusCode != http.StatusNotFound {
+		return true
+	}
+
+	requested, err := url.Parse(httpErr.URL)
+
+	return err == nil && strings.Contains(requested.Path+"/", workloadRoutePath)
 }
 
 // report is what the run says once the deploy has returned: nothing after a

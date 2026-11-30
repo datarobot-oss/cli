@@ -349,8 +349,8 @@ func TestCmd_FailureBeforeAnythingExistsJustFails(t *testing.T) {
 // platformDoctorGate is the variable that switches `dr doctor` on.
 const platformDoctorGate = "DATAROBOT_CLI_FEATURE_PLATFORM_DOCTOR"
 
-// platformRefusalStatuses are the answers the doctor hint is for, spelled out
-// here so a change to the production list shows up as a test failure.
+// platformRefusalStatuses are the answers the doctor hint is for on a Workload
+// API route.
 var platformRefusalStatuses = []int{
 	http.StatusUnauthorized,
 	http.StatusForbidden,
@@ -359,10 +359,11 @@ var platformRefusalStatuses = []int{
 }
 
 func platformRefusal(status int) error {
-	return fmt.Errorf("create workload: %w", &drapi.HTTPError{
-		StatusCode: status,
-		URL:        "https://dr.example.com/api/v2/workloads/",
-	})
+	return refusalAt("create workload", status, "https://dr.example.com/api/v2/workloads/")
+}
+
+func refusalAt(step string, status int, requestURL string) error {
+	return fmt.Errorf("%s: %w", step, &drapi.HTTPError{StatusCode: status, URL: requestURL})
 }
 
 func TestCmd_RefusedDeployPointsToTheDoctorWhenItsGateIsOn(t *testing.T) {
@@ -421,6 +422,37 @@ func TestCmd_FailureThatIsNotAPlatformRefusalDoesNotPointToTheDoctor(t *testing.
 			_, _, err := runCmd(t)
 
 			assert.EqualError(t, err, tc.fail.Error())
+		})
+	}
+}
+
+func TestCmd_ForbiddenOrNotFoundOnAnotherRouteDoesNotPointToTheDoctor(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Setenv(platformDoctorGate, "1")
+
+			refusal := refusalAt("cannot read artifact art-1", status, "https://dr.example.com/api/v2/artifacts/art-1/")
+			stubRun(t, up.Result{}, refusal)
+
+			_, _, err := runCmd(t)
+
+			assert.EqualError(t, err, refusal.Error())
+		})
+	}
+}
+
+func TestCmd_UnauthorizedOrBadGatewayOnAnotherRoutePointsToTheDoctor(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Setenv(platformDoctorGate, "1")
+
+			refusal := refusalAt("cannot read artifact art-1", status, "https://dr.example.com/api/v2/artifacts/art-1/")
+			stubRun(t, up.Result{}, refusal)
+
+			_, _, err := runCmd(t)
+
+			require.Error(t, err)
+			assert.Contains(t, strings.TrimPrefix(err.Error(), refusal.Error()), "dr doctor")
 		})
 	}
 }
