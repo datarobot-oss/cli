@@ -42,10 +42,10 @@ filter on the content, --status defaults to any (so a recipe that failed
 validation still shows), and --search matches name and description.
 
 Example:
-  dr recipe list
-  dr recipe list --status available --gpu-sku B200
-  dr recipe list --model moonshotai/Kimi-K3.1-Pro --kind dynamo
-  dr recipe list --output-format json`,
+  dr llm recipe list
+  dr llm recipe list --status available --gpu-sku B200
+  dr llm recipe list --model moonshotai/Kimi-K3.1-Pro --kind dynamo
+  dr llm recipe list --output-format json`,
 		Args:         cobra.NoArgs,
 		PreRunE:      auth.EnsureAuthenticatedE,
 		SilenceUsage: true,

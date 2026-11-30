@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package copycmd implements `dr recipe copy`. The directory is not named
+// Package copycmd implements `dr llm recipe copy`. The directory is not named
 // `copy` because that would shadow Go's built-in copy() in this package.
 package copycmd
 
@@ -46,8 +46,8 @@ It is how you customise a recipe you cannot patch. Validation runs on the copy
 as on any create.
 
 Example:
-  dr recipe copy 6a1f0c2e9b7d4e3f2a1b0c9d --name kimi-k3-custom
-  dr recipe copy 6a1f0c2e9b7d4e3f2a1b0c9d --name kimi-k3-v2 --version 2`,
+  dr llm recipe copy 6a1f0c2e9b7d4e3f2a1b0c9d --name kimi-k3-custom
+  dr llm recipe copy 6a1f0c2e9b7d4e3f2a1b0c9d --name kimi-k3-v2 --version 2`,
 		Args:         cobra.ExactArgs(1),
 		PreRunE:      auth.EnsureAuthenticatedE,
 		SilenceUsage: true,

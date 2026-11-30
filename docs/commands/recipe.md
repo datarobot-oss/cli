@@ -1,13 +1,13 @@
-# dr recipe
+# dr llm recipe
 
 Manage the serving recipes LLM workloads deploy with, over the Workload API's `/api/v2/llmRecipes/`.
 
-> **Feature-gated.** `dr recipe` is shown when `DATAROBOT_CLI_FEATURE_WORKLOAD_API_LLM=true` is set. The server also needs LLM serving enabled on the installation and the `ENABLE_WORKLOAD_API_TOKEN_FACTORY` feature flag granted to your user, organization or group; the CLI names whichever gate is closed when a call is refused.
+> **Feature-gated.** `dr llm recipe` is shown when `DATAROBOT_CLI_FEATURE_WORKLOAD_API_LLM=true` is set. The server also needs LLM serving enabled on the installation and the `ENABLE_WORKLOAD_API_TOKEN_FACTORY` feature flag granted to your user, organization or group; the CLI names whichever gate is closed when a call is refused.
 
 ## Synopsis
 
 ```bash
-dr recipe <command> [args] [flags]
+dr llm recipe <command> [args] [flags]
 ```
 
 ## Description
@@ -23,15 +23,15 @@ Content is validated on create and patch. A recipe that fails policy is still st
 
 ## Commands
 
-| Command                             | API call                                         | What it does                                                                        |
-| ----------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `dr recipe list`                    | `GET /llmRecipes/`                               | Lists the tenant's recipes, newest first                                            |
-| `dr recipe get <id>`                | `GET /llmRecipes/{id}`                           | Shows a recipe, its diagnostics and descriptor; `--payload` prints only the payload |
-| `dr recipe create [<file>]`         | `POST /llmRecipes/`                              | Registers a recipe from a JSON or YAML file                                         |
-| `dr recipe copy <id> --name <name>` | `GET /llmRecipes/{id}`, then `POST /llmRecipes/` | Creates a new recipe from an existing one                                           |
-| `dr recipe patch <id> [<file>]`     | `PATCH /llmRecipes/{id}`                         | Renames or describes, or replaces the content as a new version                      |
-| `dr recipe delete <id>`             | `DELETE /llmRecipes/{id}`                        | Deletes a recipe after confirmation                                                 |
-| `dr recipe deployments <id>`        | `GET /workloads/?type=llm`                       | Lists the llm workloads that run the recipe                                         |
+| Command                                 | API call                                         | What it does                                                                        |
+| --------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `dr llm recipe list`                    | `GET /llmRecipes/`                               | Lists the tenant's recipes, newest first                                            |
+| `dr llm recipe get <id>`                | `GET /llmRecipes/{id}`                           | Shows a recipe, its diagnostics and descriptor; `--payload` prints only the payload |
+| `dr llm recipe create [<file>]`         | `POST /llmRecipes/`                              | Registers a recipe from a JSON or YAML file                                         |
+| `dr llm recipe copy <id> --name <name>` | `GET /llmRecipes/{id}`, then `POST /llmRecipes/` | Creates a new recipe from an existing one                                           |
+| `dr llm recipe patch <id> [<file>]`     | `PATCH /llmRecipes/{id}`                         | Renames or describes, or replaces the content as a new version                      |
+| `dr llm recipe delete <id>`             | `DELETE /llmRecipes/{id}`                        | Deletes a recipe after confirmation                                                 |
+| `dr llm recipe deployments <id>`        | `GET /workloads/?type=llm`                       | Lists the llm workloads that run the recipe                                         |
 
 Every command accepts `--output-format json`.
 
@@ -61,10 +61,10 @@ payload:
 ```
 
 ```bash
-dr recipe create qwen3-32b.vllm.yaml
+dr llm recipe create qwen3-32b.vllm.yaml
 
 # A bare payload (a top-level "format") needs --name
-dr recipe create qwen3-0.6b.dgd.yaml --name qwen3-0-6b-agg
+dr llm recipe create qwen3-0.6b.dgd.yaml --name qwen3-0-6b-agg
 ```
 
 A Dynamo recipe must name the installation's Dynamo runtime image; the server refuses a recipe that names another.
@@ -72,15 +72,15 @@ A Dynamo recipe must name the installation's Dynamo runtime image; the server re
 ## Editing a recipe
 
 ```bash
-dr recipe get <id> --payload > recipe.yaml
+dr llm recipe get <id> --payload > recipe.yaml
 # edit recipe.yaml
-dr recipe patch <id> recipe.yaml --if-version <N>
+dr llm recipe patch <id> recipe.yaml --if-version <N>
 ```
 
 `--if-version` names the version being replaced. If someone changed the recipe in the meantime, the server answers `409` and the CLI suggests re-reading it. To change a recipe you cannot patch, copy it:
 
 ```bash
-dr recipe copy <id> --name my-variant
+dr llm recipe copy <id> --name my-variant
 ```
 
 ## Flags

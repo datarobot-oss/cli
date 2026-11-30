@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/datarobot/cli/cmd/recipe/internal/filearg"
+	"github.com/datarobot/cli/cmd/llm/recipe/internal/filearg"
 	"github.com/datarobot/cli/internal/auth"
 	"github.com/datarobot/cli/internal/countflags"
 	"github.com/datarobot/cli/internal/drapi"
@@ -41,8 +41,9 @@ func Cmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "patch <recipe-id> [<file>]",
-		Short: "Rename or describe a recipe, or replace its content.",
+		Use:     "patch <recipe-id> [<file>]",
+		Aliases: []string{"update"},
+		Short:   "Rename or describe a recipe, or replace its content.",
 		Long: `Change a recipe's name or description, or replace its content.
 
 --name and --description change metadata and make no new version. A file
@@ -52,16 +53,16 @@ someone else in the meantime is not overwritten (the server answers 409).
 --descriptor-file is accepted only together with a new payload.
 
 The edit loop:
-  dr recipe get <id> --payload > recipe.yaml
+  dr llm recipe get <id> --payload > recipe.yaml
   # edit recipe.yaml
-  dr recipe patch <id> recipe.yaml --if-version <N>
+  dr llm recipe patch <id> recipe.yaml --if-version <N>
 
 Only the recipe's creator or a tenant admin can patch it; anyone else can
-'dr recipe copy' it.
+'dr llm recipe copy' it.
 
 Example:
-  dr recipe patch 6a1f0c2e9b7d4e3f2a1b0c9d --name kimi-k3-prod
-  dr recipe patch 6a1f0c2e9b7d4e3f2a1b0c9d recipe.yaml --if-version 3`,
+  dr llm recipe patch 6a1f0c2e9b7d4e3f2a1b0c9d --name kimi-k3-prod
+  dr llm recipe patch 6a1f0c2e9b7d4e3f2a1b0c9d recipe.yaml --if-version 3`,
 		Args:         cobra.RangeArgs(1, 2),
 		PreRunE:      auth.EnsureAuthenticatedE,
 		SilenceUsage: true,
@@ -159,14 +160,14 @@ func explainPatchError(err error, id string) error {
 
 	switch httpErr.StatusCode {
 	case http.StatusConflict:
-		return fmt.Errorf("%w\nThe recipe changed since that version: re-read it with 'dr recipe get %s' and retry with its current version", err, id)
+		return fmt.Errorf("%w\nThe recipe changed since that version: re-read it with 'dr llm recipe get %s' and retry with its current version", err, id)
 	case http.StatusForbidden:
 		var gate *llm.GateError
 		if errors.As(err, &gate) {
 			return err
 		}
 
-		return fmt.Errorf("%w\nOnly the recipe's creator or a tenant admin can patch it; 'dr recipe copy %s --name <new-name>' makes your own copy", err, id)
+		return fmt.Errorf("%w\nOnly the recipe's creator or a tenant admin can patch it; 'dr llm recipe copy %s --name <new-name>' makes your own copy", err, id)
 	default:
 		return err
 	}

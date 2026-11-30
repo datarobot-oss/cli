@@ -42,12 +42,12 @@ func Cmd() *cobra.Command {
 		Long: `Show a recipe: its header, validation diagnostics and descriptor.
 
 --payload prints only the payload, as YAML (JSON with --output-format json),
-ready to edit and pass back to 'dr recipe patch'.
+ready to edit and pass back to 'dr llm recipe patch'.
 
 Example:
-  dr recipe get 6a1f0c2e9b7d4e3f2a1b0c9d
-  dr recipe get 6a1f0c2e9b7d4e3f2a1b0c9d --version 2
-  dr recipe get 6a1f0c2e9b7d4e3f2a1b0c9d --payload > recipe.yaml`,
+  dr llm recipe get 6a1f0c2e9b7d4e3f2a1b0c9d
+  dr llm recipe get 6a1f0c2e9b7d4e3f2a1b0c9d --version 2
+  dr llm recipe get 6a1f0c2e9b7d4e3f2a1b0c9d --payload > recipe.yaml`,
 		Args:         cobra.ExactArgs(1),
 		PreRunE:      auth.EnsureAuthenticatedE,
 		SilenceUsage: true,

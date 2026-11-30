@@ -40,8 +40,8 @@ The Workload API has no recipe filter yet, so every llm workload in the tenant
 is read and matched here.
 
 Example:
-  dr recipe deployments 6a1f0c2e9b7d4e3f2a1b0c9d
-  dr recipe deployments 6a1f0c2e9b7d4e3f2a1b0c9d --status running`,
+  dr llm recipe deployments 6a1f0c2e9b7d4e3f2a1b0c9d
+  dr llm recipe deployments 6a1f0c2e9b7d4e3f2a1b0c9d --status running`,
 		Args:         cobra.ExactArgs(1),
 		PreRunE:      auth.EnsureAuthenticatedE,
 		SilenceUsage: true,

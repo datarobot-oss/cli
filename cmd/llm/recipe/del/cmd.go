@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package del implements `dr recipe delete`. The directory is named `del`
+// Package del implements `dr llm recipe delete`. The directory is named `del`
 // rather than `delete` because the latter shadows Go's built-in delete().
 package del
 
@@ -48,8 +48,8 @@ confirmation. With --output-format json, stdout carries only the result and
 the prompt goes to stderr.
 
 Example:
-  dr recipe delete 6a1f0c2e9b7d4e3f2a1b0c9d
-  dr recipe delete 6a1f0c2e9b7d4e3f2a1b0c9d --yes`,
+  dr llm recipe delete 6a1f0c2e9b7d4e3f2a1b0c9d
+  dr llm recipe delete 6a1f0c2e9b7d4e3f2a1b0c9d --yes`,
 		Args:         cobra.ExactArgs(1),
 		PreRunE:      auth.EnsureAuthenticatedE,
 		SilenceUsage: true,
@@ -120,7 +120,7 @@ func confirm(cmd *cobra.Command, id string, jsonOut bool) (bool, error) {
 
 // handleError turns a 404 into an informational line (exit 0), as
 // `dr artifact delete` does; JSON mode keeps the error so stdout stays pure
-// JSON, as `dr recipe get` does. Everything else keeps the server's detail.
+// JSON, as `dr llm recipe get` does. Everything else keeps the server's detail.
 func handleError(cmd *cobra.Command, err error, id string, jsonOut bool) error {
 	var httpErr *drapi.HTTPError
 

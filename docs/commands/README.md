@@ -57,9 +57,8 @@ These flags are available for all commands:
 | [`self`](self.md)                 | CLI utility commands (update, version, completion, plugin).       |
 | [`plugin`](plugins.md)            | Inspect and manage CLI plugins.                                   |
 | [`llm-gateway`](llm-gateway.md)   | List and select the default LLM (gateway + deployed models).      |
-| [`llm`](llm.md)                   | Deploy, roll out and chat with LLMs from recipes (feature-gated). |
+| [`llm`](llm.md)                   | Manage recipes; deploy and chat with LLMs (feature-gated).        |
 | [`pipeline`](pipeline.md)         | Manage pipelines via the pipelines API (feature-gated).           |
-| [`recipe`](recipe.md)             | Manage LLM serving recipes (feature-gated).                       |
 | [`artifact`](artifact.md)         | Build and manage workload artifacts.                              |
 | [`workload`](workload.md)         | Deploy and manage workloads from artifacts.                       |
 | [`info`](info.md)                 | Report what an install supports (feature-gated).                  |
@@ -151,20 +150,17 @@ dr
 │   └── task           Inspect individual pipeline tasks (source + signature)
 │       └── get        Display task source, parameters, and input payload
 ├── llm                Serve LLMs from recipes (feature-gated)
+│   ├── recipe         LLM serving recipes (alias: recipes)
+│   │   ├── list       List the tenant's recipes
+│   │   ├── get        Show a recipe with its content
+│   │   ├── create     Register a recipe from a file
+│   │   ├── copy       Create a new recipe from an existing one
+│   │   ├── patch      Rename, describe, or replace the content (alias: update)
+│   │   ├── delete     Delete a recipe
+│   │   └── deployments  Workloads deployed from a recipe
 │   ├── deploy         Deploy a recipe as an llm workload
 │   ├── rollout        Roll a running llm workload onto another recipe version
-│   ├── chat           Send a chat request to a deployed LLM
-│   ├── status         Same as dr workload status
-│   ├── watch          Same as dr workload status --watch
-│   └── endpoint       Same as dr workload endpoint
-├── recipe             LLM serving recipes (alias: recipes, feature-gated)
-│   ├── list           List the tenant's recipes
-│   ├── get            Show a recipe with its content
-│   ├── create         Register a recipe from a file
-│   ├── copy           Create a new recipe from an existing one
-│   ├── patch          Rename, describe, or replace the content as a new version
-│   ├── delete         Delete a recipe
-│   └── deployments    List the workloads deployed from a recipe
+│   └── chat           Send a chat request to a deployed LLM
 ├── artifact           Artifact management
 │   ├── create         Create an artifact
 │   ├── get            Display details of an artifact

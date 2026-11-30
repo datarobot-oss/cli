@@ -12,20 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package recipe implements `dr recipe`: the serving recipes `llm` workloads
-// deploy with, over the Workload API's /api/v2/llmRecipes/.
+// Package recipe implements `dr llm recipe`: the serving recipes `llm` workloads
+// deploy with, over the Workload API's /api/v2/llmRecipes/. The group is
+// registered and gated by its parent, `dr llm`.
 package recipe
 
 import (
-	"github.com/datarobot/cli/cmd/recipe/copycmd"
-	"github.com/datarobot/cli/cmd/recipe/create"
-	"github.com/datarobot/cli/cmd/recipe/del"
-	"github.com/datarobot/cli/cmd/recipe/deployments"
-	"github.com/datarobot/cli/cmd/recipe/get"
-	"github.com/datarobot/cli/cmd/recipe/list"
-	"github.com/datarobot/cli/cmd/recipe/patch"
-	"github.com/datarobot/cli/internal/features"
-	"github.com/datarobot/cli/internal/llm"
+	"github.com/datarobot/cli/cmd/llm/recipe/copycmd"
+	"github.com/datarobot/cli/cmd/llm/recipe/create"
+	"github.com/datarobot/cli/cmd/llm/recipe/del"
+	"github.com/datarobot/cli/cmd/llm/recipe/deployments"
+	"github.com/datarobot/cli/cmd/llm/recipe/get"
+	"github.com/datarobot/cli/cmd/llm/recipe/list"
+	"github.com/datarobot/cli/cmd/llm/recipe/patch"
 	"github.com/spf13/cobra"
 )
 
@@ -33,8 +32,7 @@ func Cmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "recipe",
 		Aliases: []string{"recipes"},
-		GroupID: "core",
-		Short:   "🍳 Manage LLM serving recipes",
+		Short:   "Manage LLM serving recipes.",
 		Long: `Manage the serving recipes LLM workloads deploy with.
 
 A recipe is a known-good, versioned serving configuration for an open-weights
@@ -48,8 +46,6 @@ ENABLE_WORKLOAD_API_TOKEN_FACTORY feature flag granted to your user,
 organization or group. The command group is shown when
 DATAROBOT_CLI_FEATURE_WORKLOAD_API_LLM=true is set.`,
 	}
-
-	features.SetGate(cmd, llm.Gate)
 
 	cmd.AddCommand(
 		list.Cmd(),

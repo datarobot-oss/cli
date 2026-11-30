@@ -22,7 +22,7 @@ import (
 	"github.com/datarobot/cli/internal/workload"
 )
 
-// Gate is the CLI feature gate for `dr recipe` and the new `dr llm`
+// Gate is the CLI feature gate for `dr llm recipe` and the new `dr llm`
 // commands while LLM serving is behind the server feature flag.
 const Gate = "workload-api-llm"
 

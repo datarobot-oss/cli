@@ -141,7 +141,7 @@ func TestPatch_ConflictSuggestsReread(t *testing.T) {
 	}))
 
 	_, err := run(t, "patch", "r1", recipeFile(t, barePayload), "--if-version", "1")
-	require.ErrorContains(t, err, "dr recipe get r1")
+	require.ErrorContains(t, err, "dr llm recipe get r1")
 }
 
 func TestPatch_ForbiddenSuggestsCopy(t *testing.T) {
@@ -150,7 +150,7 @@ func TestPatch_ForbiddenSuggestsCopy(t *testing.T) {
 	}))
 
 	_, err := run(t, "patch", "r1", "--name", "mine")
-	require.ErrorContains(t, err, "dr recipe copy r1")
+	require.ErrorContains(t, err, "dr llm recipe copy r1")
 }
 
 func TestCopy_ReadsThenCreates(t *testing.T) {

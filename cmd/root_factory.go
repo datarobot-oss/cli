@@ -48,7 +48,6 @@ import (
 	llmgateway "github.com/datarobot/cli/cmd/llm-gateway"
 	"github.com/datarobot/cli/cmd/pipeline"
 	"github.com/datarobot/cli/cmd/plugin"
-	"github.com/datarobot/cli/cmd/recipe"
 	"github.com/datarobot/cli/cmd/self"
 	"github.com/datarobot/cli/cmd/start"
 	"github.com/datarobot/cli/cmd/task"
@@ -680,7 +679,6 @@ func (f *RootFactory) addSubcommands(adder *cli.CommandAdder) {
 		workload.Cmd(),
 		plugin.Cmd(),
 		pipeline.Cmd(),
-		recipe.Cmd(),
 		info.Cmd(),
 		doctor.Cmd(),
 	)

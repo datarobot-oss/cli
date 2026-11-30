@@ -100,8 +100,12 @@ func TestGate_ForwardsAlwaysNewCommandsOnlyWithGate(t *testing.T) {
 	t.Setenv(gateEnv, "true")
 
 	on := names(t)
-	for _, name := range []string{"deploy", "rollout", "chat", "status", "watch", "endpoint"} {
+	for _, name := range []string{"recipe", "deploy", "rollout", "chat"} {
 		assert.Truef(t, on[name], "%s is listed with the gate", name)
+	}
+
+	for _, name := range []string{"status", "watch", "endpoint"} {
+		assert.Falsef(t, on[name], "%s is a dr workload command, not a dr llm one", name)
 	}
 
 	assert.False(t, on["list"], "forwards stay hidden")

@@ -287,7 +287,7 @@ func (p PatchRequest) Validate() error {
 	}
 
 	if p.Payload != nil && p.IfVersion == nil {
-		return errors.New("--if-version is required with a new payload: name the version it replaces (see 'dr recipe get <id>')")
+		return errors.New("--if-version is required with a new payload: name the version it replaces (see 'dr llm recipe get <id>')")
 	}
 
 	if p.Name == nil && p.Description == nil && p.Payload == nil {

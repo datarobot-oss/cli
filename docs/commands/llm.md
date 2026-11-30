@@ -9,24 +9,22 @@ Deploy LLMs on the Dynamo operator from [recipes](recipe.md), roll them onto new
 ## Synopsis
 
 ```bash
+dr llm recipe <command> [args] [flags]
 dr llm deploy --recipe <recipe-id> --name <name> --bundle <bundle-id> [--wait]
 dr llm rollout <workload-id> --recipe-version N | --latest | --recipe <id> [--wait]
 dr llm chat <workload-id> [prompt] [--stream]
-dr llm status|watch|endpoint [<workload-id>]
 ```
 
 ## Commands
 
 | Command    | API call                                                                                 | What it does                                             |
 | ---------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `recipe`   | See [`dr llm recipe`](recipe.md)                                                         | Manages the serving recipes llm workloads deploy with    |
 | `deploy`   | `GET /llmRecipes/{id}`, then `POST /workloads/`                                          | Deploys a recipe as an llm workload                      |
 | `rollout`  | `GET /workloads/{id}`, then `POST /workloads/{id}/replacement/`                          | Rolls a running llm workload onto another recipe version |
 | `chat`     | `GET /workloads/{id}`, `GET /artifacts/{id}`, then `POST {endpoint}/v1/chat/completions` | Sends a chat request to a deployed LLM                   |
-| `status`   | Same as `dr workload status`                                                             | Is it up                                                 |
-| `watch`    | Same as `dr workload status --watch`                                                     | Follows the status until it settles                      |
-| `endpoint` | Same as `dr workload endpoint`                                                           | Prints the URL                                           |
 
-Logs, events, settings, stop, start and delete are [`dr workload`](workload.md) commands.
+An LLM is a workload, so everything after the deploy is a [`dr workload`](workload.md) command with the workload's id: `status` (`--watch` to follow it), `endpoint`, `logs`, `events`, `settings`, `diagnose`, `stop`, `start` and `delete`.
 
 ## `deploy`
 
@@ -79,7 +77,7 @@ dr llm rollout 68b0c1d2e3f4a5b6c7d8e9f0 --latest
 dr llm rollout 68b0c1d2e3f4a5b6c7d8e9f0 --recipe 6a1f0c2e9b7d4e3f2a1b0c9d --recipe-version 1
 ```
 
-The workload's current runtime is sent back with read-only (`resolved*`) fields removed, mounts reduced to their storage ids, and the recipe replaced. A replacement already in flight is refused. `--wait` polls until the replacement finishes and then sends one chat request; without it, follow the replacement with `dr workload settings` and its outcome with `dr workload events` (the workload stays `running` throughout, so `dr llm watch` would not show it). `--dry-run` prints the request.
+The workload's current runtime is sent back with read-only (`resolved*`) fields removed, mounts reduced to their storage ids, and the recipe replaced. A replacement already in flight is refused. `--wait` polls until the replacement finishes and then sends one chat request; without it, follow the replacement with `dr workload settings` and its outcome with `dr workload events` (the workload stays `running` throughout, so `dr workload status --watch` would not show it). `--dry-run` prints the request.
 
 ## `chat`
 
@@ -96,7 +94,3 @@ Sends `POST {endpoint}/v1/chat/completions` to the endpoint workload-api adverti
 - A `429` is Token Grid refusing admission; the server's reason is printed.
 - Your DataRobot credentials are only sent to this installation's public workload ingress (`/api/v2/endpoints/workloads/` on the configured host), as in `dr workload up`'s endpoint check. Any other endpoint is refused, including an Enclave endpoint on another host, and so is a path that leaves the ingress under any percent-encoding. Redirects are not followed.
 - A response without a completion, an error event in a stream, or a stream that ends before the model finishes is an error, so `--wait`'s smoke check only passes when the model actually answered.
-
-## `status`, `watch`, `endpoint`
-
-The `dr workload` commands under `dr llm`, with the same arguments, flags and output: [`status`](workload.md), `status --watch`, and [`endpoint`](workload.md).

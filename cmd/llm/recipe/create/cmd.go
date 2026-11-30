@@ -18,7 +18,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/datarobot/cli/cmd/recipe/internal/filearg"
+	"github.com/datarobot/cli/cmd/llm/recipe/internal/filearg"
 	"github.com/datarobot/cli/internal/auth"
 	"github.com/datarobot/cli/internal/llm"
 	"github.com/datarobot/cli/internal/outputformat"
@@ -53,9 +53,9 @@ Content that fails policy is still created, with status invalid and the
 reasons listed; the command then exits non-zero.
 
 Example:
-  dr recipe create qwen3-32b.vllm.yaml
-  dr recipe create qwen3-0.6b.dgd.yaml --name qwen3-0-6b-agg
-  dr recipe create --from-file recipe.json --description "Kimi on 16 B200"`,
+  dr llm recipe create qwen3-32b.vllm.yaml
+  dr llm recipe create qwen3-0.6b.dgd.yaml --name qwen3-0-6b-agg
+  dr llm recipe create --from-file recipe.json --description "Kimi on 16 B200"`,
 		Args:         cobra.MaximumNArgs(1),
 		PreRunE:      auth.EnsureAuthenticatedE,
 		SilenceUsage: true,
@@ -89,7 +89,7 @@ Example:
 			}
 
 			if r.Status == llm.StatusInvalid {
-				return fmt.Errorf("recipe %s was created but is invalid and cannot be deployed: fix the content and run 'dr recipe patch %s <file> --if-version %d'",
+				return fmt.Errorf("recipe %s was created but is invalid and cannot be deployed: fix the content and run 'dr llm recipe patch %s <file> --if-version %d'",
 					r.ID, r.ID, r.Version)
 			}
 
