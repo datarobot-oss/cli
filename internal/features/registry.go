@@ -14,7 +14,10 @@
 
 package features
 
-import "sort"
+import (
+	"maps"
+	"slices"
+)
 
 // Canonical gate names. These constants are the single source of truth for
 // gate names: call sites pass them to SetGate, and the registry-walk test in
@@ -88,7 +91,7 @@ var gates = map[string]Gate{
 	GateEnclave: {
 		Name:        GateEnclave,
 		Stage:       StageAlpha,
-		Since:       "v0.2.60",
+		Since:       "v0.7.0",
 		Description: "Enclave (outpost) management commands",
 	},
 
@@ -109,7 +112,7 @@ var gates = map[string]Gate{
 	GatePlatformDoctor: {
 		Name:        GatePlatformDoctor,
 		Stage:       StageAlpha,
-		Since:       "unreleased",
+		Since:       "v0.24.0",
 		Description: "dr doctor, the install and Workload deploy checks",
 	},
 }
@@ -166,37 +169,20 @@ func LookupTombstone(name string) (Tombstone, bool) {
 // AllGates returns every registered gate sorted by name, so callers (tests,
 // `dr self features`) render deterministic output.
 func AllGates() []Gate {
-	names := make([]string, 0, len(gates))
-
-	for name := range gates {
-		names = append(names, name)
-	}
-
-	sort.Strings(names)
-
-	out := make([]Gate, 0, len(names))
-
-	for _, name := range names {
-		out = append(out, gates[name])
-	}
-
-	return out
+	return sortedValues(gates)
 }
 
 // AllTombstones returns every tombstone sorted by name.
 func AllTombstones() []Tombstone {
-	names := make([]string, 0, len(tombstones))
+	return sortedValues(tombstones)
+}
 
-	for name := range tombstones {
-		names = append(names, name)
-	}
+// sortedValues returns the values of m ordered by key.
+func sortedValues[V any](m map[string]V) []V {
+	out := make([]V, 0, len(m))
 
-	sort.Strings(names)
-
-	out := make([]Tombstone, 0, len(names))
-
-	for _, name := range names {
-		out = append(out, tombstones[name])
+	for _, name := range slices.Sorted(maps.Keys(m)) {
+		out = append(out, m[name])
 	}
 
 	return out
