@@ -308,13 +308,15 @@ func TestEnsureAuthenticated_EnvPairIsSilentWhenItReplacesNoSelectedProfile(t *t
 }
 
 // captureDebugLog runs fn with the debug logger writing to a captured stderr
-// and returns what the logger wrote.
+// and returns what the logger wrote. It stops the logger before it returns, so
+// the debug log file is closed before the caller removes its temporary home.
 func captureDebugLog(t *testing.T, fn func()) string {
 	t.Helper()
 
 	viperx.Set("debug", true)
 	log.Start()
-	t.Cleanup(log.Stop)
+
+	defer log.Stop()
 
 	return testutil.CaptureStderr(t, func() {
 		// Start bound the logger to the real stderr, so point it at the capture.
@@ -325,7 +327,8 @@ func captureDebugLog(t *testing.T, fn func()) string {
 }
 
 // A --debug run shows which credentials a command ran with, including when the
-// stderr warning stays silent because no profile is selected.
+// stderr warning stays silent because no profile is selected. Each row differs
+// from the first in one thing only. The line names variables, never their values.
 func TestEnsureAuthenticated_EnvPairIsLoggedAtDebugLevel(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -342,8 +345,14 @@ func TestEnsureAuthenticated_EnvPairIsLoggedAtDebugLevel(t *testing.T) {
 		{
 			name:        "no profile is selected",
 			profile:     "",
+			endpointVar: "DATAROBOT_ENDPOINT",
+			want:        "Using DATAROBOT_ENDPOINT and DATAROBOT_API_TOKEN from the environment\n",
+		},
+		{
+			name:        "the endpoint comes from DATAROBOT_API_ENDPOINT",
+			profile:     "target",
 			endpointVar: "DATAROBOT_API_ENDPOINT",
-			want:        "Using DATAROBOT_API_ENDPOINT and DATAROBOT_API_TOKEN from the environment\n",
+			want:        "Using DATAROBOT_API_ENDPOINT and DATAROBOT_API_TOKEN from the environment, overriding profile \"target\"\n",
 		},
 	}
 
@@ -364,14 +373,33 @@ func TestEnsureAuthenticated_EnvPairIsLoggedAtDebugLevel(t *testing.T) {
 
 			assert.True(t, result, "the environment pair is valid, so authentication succeeds")
 			assert.Contains(t, stderr, tt.want)
+			assert.NotContains(t, stderr, "valid-token")
+			assert.NotContains(t, stderr, server.URL)
 		})
 	}
+}
+
+func TestEnsureAuthenticated_DebugLogLeavesTheProfileOverrideWarningInPlace(t *testing.T) {
+	server, cleanup := setupTestEnvironment(t)
+	defer cleanup()
+
+	viperx.Set(config.ProfileKey, "target")
+	t.Setenv("DATAROBOT_ENDPOINT", server.URL+"/api/v2")
+	t.Setenv("DATAROBOT_API_TOKEN", "valid-token")
+
+	stderr := captureDebugLog(t, func() {
+		EnsureAuthenticated(context.Background())
+	})
+
+	assert.Contains(t, stderr,
+		`Using DATAROBOT_ENDPOINT and DATAROBOT_API_TOKEN from the environment, not profile "target". Unset them to use the profile.`)
 }
 
 func TestEnsureAuthenticated_RejectedEnvPairIsNotLoggedAsInUse(t *testing.T) {
 	server, cleanup := setupTestEnvironment(t)
 	defer cleanup()
 
+	viperx.Set(config.ProfileKey, "target")
 	t.Setenv("DATAROBOT_ENDPOINT", server.URL+"/api/v2")
 	t.Setenv("DATAROBOT_API_TOKEN", "expired-token")
 
