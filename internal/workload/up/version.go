@@ -279,17 +279,17 @@ func patchedVersion(loaded Loaded, live Live, plan Plan, report *reporter) (vers
 // promoting one from elsewhere forks the version history permanently. A copy
 // stating no repository is not refused, only one that disagrees.
 func sameLineage(copied *workload.Artifact, live Live) error {
-	if live.ArtifactRepositoryID == "" || copied.ArtifactRepositoryID == "" {
+	if live.RepositoryID == "" || copied.ArtifactRepositoryID == "" {
 		return nil
 	}
 
-	if copied.ArtifactRepositoryID == live.ArtifactRepositoryID {
+	if copied.ArtifactRepositoryID == live.RepositoryID {
 		return nil
 	}
 
 	return fmt.Errorf(
 		"the copy landed in artifact repository %s rather than %s, which the running version cannot leave",
-		copied.ArtifactRepositoryID, live.ArtifactRepositoryID)
+		copied.ArtifactRepositoryID, live.RepositoryID)
 }
 
 // discardCopy takes back a copy this run cannot use: nothing points at it, so
@@ -505,10 +505,10 @@ func withRepository(payload json.RawMessage, repositoryID string) (json.RawMessa
 		return nil, fmt.Errorf("cannot read the artifact block: %w", err)
 	}
 
-	delete(block, keyArtifactRepositoryID)
+	delete(block, manifest.ArtifactRepositoryIDKey)
 
 	if repositoryID != "" {
-		block[keyArtifactRepositoryID] = repositoryID
+		block[manifest.ArtifactRepositoryIDKey] = repositoryID
 	}
 
 	raw, err := json.Marshal(block)
@@ -686,7 +686,7 @@ func specMatches(loaded Loaded, doc workload.Document) (bool, error) {
 	// there. Comparing it would make a hand-written id refuse every leftover
 	// for good: a fresh draft per attempt, and the same id refusing that one
 	// too.
-	delete(want, keyArtifactRepositoryID)
+	delete(want, manifest.ArtifactRepositoryIDKey)
 
 	// The type is settled before the walk and taken out of both sides, because
 	// the walk cannot answer it correctly. It compares by exact equality, so a

@@ -23,6 +23,7 @@ import (
 
 	"github.com/datarobot/cli/internal/drapi"
 	"github.com/datarobot/cli/internal/workload"
+	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,7 +37,7 @@ const liveRepositoryID = "68c0000000000000000000f1"
 // fixture leaves it out so the older shape stays covered too.
 func inRepository(f fakes) fakes {
 	return liveArtifact(f, func(d workload.Document) {
-		d[keyArtifactRepositoryID] = liveRepositoryID
+		d[manifest.ArtifactRepositoryIDKey] = liveRepositoryID
 	})
 }
 
@@ -90,7 +91,7 @@ func sentRepository(t *testing.T, payload any) string {
 
 	require.NoError(t, json.Unmarshal(raw, &block))
 
-	id, _ := block[keyArtifactRepositoryID].(string)
+	id, _ := block[manifest.ArtifactRepositoryIDKey].(string)
 
 	return id
 }
@@ -321,7 +322,7 @@ func builtRollInRepository(tr *track, draftRepositoryID string) fakes {
 			return nil, err
 		}
 
-		d[keyArtifactRepositoryID] = liveRepositoryID
+		d[manifest.ArtifactRepositoryIDKey] = liveRepositoryID
 
 		return d, nil
 	}
@@ -468,12 +469,12 @@ func builtRollLeavingTheLineage(tr *track) fakes {
 		}
 
 		if id == "art-abandoned" {
-			d[keyType], d[keyArtifactRepositoryID] = "agent", agentRepositoryID
+			d[keyType], d[manifest.ArtifactRepositoryIDKey] = "agent", agentRepositoryID
 
 			return d, nil
 		}
 
-		d[keyType], d[keyArtifactRepositoryID] = "service", liveRepositoryID
+		d[keyType], d[manifest.ArtifactRepositoryIDKey] = "service", liveRepositoryID
 
 		return d, nil
 	}

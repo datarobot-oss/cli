@@ -14,55 +14,61 @@
 
 package manifest
 
+const endpointVarName = "DATAROBOT_ENDPOINT"
+
 // Portable returns the live view for another install: no workload binding, and
 // every credential reference reset to CredentialPlaceholder, since both are
-// issued per install. The second value is how many references were reset.
-func (l Live) Portable() (Live, int) {
+// issued per install. The platform gives each pod its own DATAROBOT_ENDPOINT,
+// so a copy naming the source install's would send the migrated workload to the
+// wrong API; it is dropped. The second value is how many references were reset,
+// the third whether an endpoint variable was dropped.
+func (l Live) Portable() (Live, int, bool) {
 	portable := l
 	portable.WorkloadID = ""
 	portable.Spec = deepCopyMap(l.Spec)
 	portable.Runtime = deepCopyMap(l.Runtime)
 
-	return portable, resetCredentialIDs(portable.Spec) + resetCredentialIDs(portable.Runtime)
+	reset := resetCredentialIDs(portable.Spec) + resetCredentialIDs(portable.Runtime)
+	dropped := dropEndpointVar(portable.Spec) + dropEndpointVar(portable.Runtime)
+
+	return portable, reset, dropped > 0
+}
+
+// dropEndpointVar removes DATAROBOT_ENDPOINT from every environment variable list under node.
+func dropEndpointVar(node any) int {
+	dropped := 0
+
+	walkEnvVarLists(node, func(list []any) []any {
+		kept := make([]any, 0, len(list))
+
+		for _, item := range list {
+			if entry, ok := item.(map[string]any); ok && stringAt(entry, keyName) == endpointVarName {
+				dropped++
+
+				continue
+			}
+
+			kept = append(kept, item)
+		}
+
+		return kept
+	})
+
+	return dropped
 }
 
 // resetCredentialIDs resets every credential-backed environment variable under node.
 func resetCredentialIDs(node any) int {
 	reset := 0
 
-	switch typed := node.(type) {
-	case map[string]any:
-		for key, value := range typed {
-			if key == keyEnvironmentVars {
-				reset += resetCredentialEntries(value)
-
-				continue
-			}
-
-			reset += resetCredentialIDs(value)
-		}
-	case []any:
-		for _, item := range typed {
-			reset += resetCredentialIDs(item)
-		}
-	}
-
-	return reset
-}
-
-func resetCredentialEntries(vars any) int {
-	entries, _ := vars.([]any)
-	reset := 0
-
-	for _, item := range entries {
-		entry, ok := item.(map[string]any)
-		if !ok || stringAt(entry, keySource) != credentialSource {
-			continue
+	walkEnvVarEntries(node, func(entry map[string]any) {
+		if stringAt(entry, keySource) != credentialSource {
+			return
 		}
 
 		entry[keyDRCredentialID] = CredentialPlaceholder
 		reset++
-	}
+	})
 
 	return reset
 }

@@ -271,7 +271,7 @@ func redraftRepository(loaded Loaded, linked workload.Document) string {
 		return ""
 	}
 
-	return linked.String(keyArtifactRepositoryID)
+	return linked.String(manifest.ArtifactRepositoryIDKey)
 }
 
 // freshArtifact mints the artifact and points the project at it. The two are

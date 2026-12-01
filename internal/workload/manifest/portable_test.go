@@ -52,7 +52,7 @@ func portableFixture() Live {
 func TestLivePortable_UnbindsAndResetsCredentialReferences(t *testing.T) {
 	original := portableFixture()
 
-	portable, pending := original.Portable()
+	portable, pending, _ := original.Portable()
 
 	assert.Empty(t, portable.WorkloadID)
 	assert.Equal(t, 2, pending)
@@ -68,10 +68,33 @@ func TestLivePortable_UnbindsAndResetsCredentialReferences(t *testing.T) {
 	assert.Equal(t, map[string]any{"name": "API_KEY", "source": "api-key"}, vars[1])
 }
 
+func TestLivePortable_DropsTheSourceEndpoint(t *testing.T) {
+	original := portableFixture()
+
+	container := primaryContainerOf(original.Spec)
+	container[keyEnvironmentVars] = append(container[keyEnvironmentVars].([]any),
+		map[string]any{"name": "DATAROBOT_ENDPOINT", "value": "https://source.example.com/api/v2"})
+
+	portable, pending, dropped := original.Portable()
+
+	assert.True(t, dropped)
+	assert.Equal(t, 2, pending, "an endpoint is not a credential")
+
+	for _, item := range primaryContainerOf(portable.Spec)[keyEnvironmentVars].([]any) {
+		assert.NotEqual(t, "DATAROBOT_ENDPOINT", item.(map[string]any)[keyName])
+	}
+
+	assert.Len(t, container[keyEnvironmentVars], 5, "the original keeps it")
+
+	_, _, droppedAgain := portableFixture().Portable()
+
+	assert.False(t, droppedAgain, "nothing to drop reports false")
+}
+
 func TestLivePortable_LeavesTheOriginalAlone(t *testing.T) {
 	original := portableFixture()
 
-	_, _ = original.Portable()
+	_, _, _ = original.Portable()
 
 	vars := primaryContainerOf(original.Spec)[keyEnvironmentVars].([]any)
 
@@ -80,7 +103,7 @@ func TestLivePortable_LeavesTheOriginalAlone(t *testing.T) {
 }
 
 func TestLivePortable_RendersAManifestWithNoBinding(t *testing.T) {
-	portable, _ := portableFixture().Portable()
+	portable, _, _ := portableFixture().Portable()
 
 	content, err := portable.Render()
 	require.NoError(t, err)

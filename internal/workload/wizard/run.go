@@ -1712,7 +1712,7 @@ func (a Answers) explicitBuild() bool {
 func FetchLive(workloadID string) (manifest.Live, error) {
 	workloadDoc, err := getWorkloadFn(workloadID)
 	if err != nil {
-		return manifest.Live{}, fmt.Errorf("cannot bind to workload %s: %w", workloadID, err)
+		return manifest.Live{}, fmt.Errorf("cannot read workload %s: %w", workloadID, err)
 	}
 
 	artifactID := workloadDoc.String("artifactId")

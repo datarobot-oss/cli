@@ -26,6 +26,16 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const (
+	manifestWritten = "written"
+	manifestKept    = "kept"
+	manifestNone    = "none"
+	manifestFailed  = "failed"
+
+	withManifestFlag = "with-manifest"
+	workloadIDFlag   = "workload-id"
+)
+
 var findWorkloadsFn = workload.FindWorkloadsByArtifact
 
 type portableManifest struct {
@@ -47,8 +57,8 @@ func getManifest(cmd *cobra.Command, art *workload.Artifact) (*portableManifest,
 
 // manifestWorkload is the workload to take the manifest from, "" when none is wanted or found.
 func manifestWorkload(cmd *cobra.Command, art *workload.Artifact) (string, error) {
-	withManifest, _ := cmd.Flags().GetBool("with-manifest")
-	workloadID, _ := cmd.Flags().GetString("workload-id")
+	withManifest, _ := cmd.Flags().GetBool(withManifestFlag)
+	workloadID, _ := cmd.Flags().GetString(workloadIDFlag)
 
 	switch {
 	case workloadID != "" && !withManifest:
@@ -66,13 +76,23 @@ func buildManifest(stderr io.Writer, workloadID string, art *workload.Artifact) 
 		return nil, err
 	}
 
-	if art.ArtifactRepositoryID != "" && live.RepositoryID != art.ArtifactRepositoryID {
+	if live.RepositoryID != "" && art.ArtifactRepositoryID != "" &&
+		live.RepositoryID != art.ArtifactRepositoryID {
 		fmt.Fprintf(stderr, "Warning: workload %s runs a different artifact lineage than %s.\n", workloadID, art.ID)
 	}
 
-	portable, pending := live.Portable()
+	portable, pending, endpointDropped := live.Portable()
 
-	applied, err := portable.Apply(portable.Defaults())
+	if endpointDropped {
+		fmt.Fprintf(stderr, "Note: dropped DATAROBOT_ENDPOINT from the manifest; it named the source install, "+
+			"and the target platform supplies its own.\n")
+	}
+
+	defaults := portable.Defaults()
+
+	warnPerInstallBuild(stderr, defaults.Build)
+
+	applied, err := portable.Apply(defaults)
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +109,18 @@ func buildManifest(stderr io.Writer, workloadID string, art *workload.Artifact) 
 	wizard.WarnSecretLiterals(stderr, live, live.Name, "the manifest")
 
 	return &portableManifest{workloadID: workloadID, name: live.Name, content: content, pending: pending}, nil
+}
+
+// warnPerInstallBuild names the build fields that belong to the source install.
+func warnPerInstallBuild(stderr io.Writer, build manifest.Build) {
+	switch build.Mode {
+	case manifest.BuildModeGenerated:
+		fmt.Fprintf(stderr, "Warning: the build names execution environment %s, which belongs to the source install; "+
+			"set one from the target install before deploying.\n", build.ExecutionEnvironmentID)
+	case manifest.BuildModeImage:
+		fmt.Fprintf(stderr, "Warning: the build pulls image %s, which may not be reachable from the target install.\n",
+			build.ImageURI)
+	}
 }
 
 // findWorkload returns the one workload that runs the artifact, "" when none does.
@@ -125,6 +157,8 @@ func (m *portableManifest) write(stderr io.Writer, dir string, result *initResul
 	if errors.Is(err, manifest.ErrExists) {
 		fmt.Fprintf(stderr, "%s already exists and was left as it is.\n", wizard.ShortPath(path))
 
+		result.ManifestStatus = manifestKept
+
 		return nil
 	}
 
@@ -133,6 +167,7 @@ func (m *portableManifest) write(stderr io.Writer, dir string, result *initResul
 	}
 
 	result.ManifestPath = path
+	result.ManifestStatus = manifestWritten
 	result.ManifestCredentialsPending = &m.pending
 
 	fmt.Fprintf(stderr, "✓ Wrote %s from workload %s (%s), with no workload binding.\n",

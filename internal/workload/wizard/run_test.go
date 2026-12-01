@@ -397,7 +397,7 @@ func TestRun_UnknownWorkloadID(t *testing.T) {
 	_, err := Run(headless(t.TempDir(), Answers{WorkloadID: "nope"}))
 	require.Error(t, err)
 
-	assert.Contains(t, err.Error(), "cannot bind to workload nope")
+	assert.Contains(t, err.Error(), "cannot read workload nope")
 }
 
 // boundWithLiveEnv stubs a workload whose artifact declares the given

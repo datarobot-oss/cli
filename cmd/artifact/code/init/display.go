@@ -18,7 +18,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"strings"
 
 	core "github.com/datarobot/cli/internal/doctor"
 	"github.com/datarobot/cli/internal/outputformat"
@@ -35,6 +34,9 @@ type initResult struct {
 	CatalogID        *string `json:"catalogId"`
 	CatalogVersionID *string `json:"catalogVersionId"`
 	Dir              string  `json:"dir"`
+
+	// Set only with --with-manifest: written, kept (a file was already there), none (no workload found) or failed (the write failed).
+	ManifestStatus string `json:"manifestStatus,omitempty"`
 
 	// Set only when --with-manifest wrote a file.
 	ManifestPath               string `json:"manifestPath,omitempty"`
@@ -105,7 +107,7 @@ func renderInitResult(stderr io.Writer, format outputformat.OutputFormat, result
 	}
 
 	// Sync cannot write to a locked artifact.
-	if strings.EqualFold(result.Status, "locked") {
+	if workload.IsLockedStatus(result.Status) {
 		step = tui.NextStep{
 			Command:     "dr artifact code checkout" + manifest.DirFlag(result.Dir),
 			Description: "Read the code of this locked artifact; sync cannot write to it",

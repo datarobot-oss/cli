@@ -128,7 +128,7 @@ func TestFlow_WorkloadIDFlagThatCannotBeRead(t *testing.T) {
 	_, _, err := model.result()
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrCancelled, "a failed bind is a failure, not a cancellation")
-	assert.Contains(t, err.Error(), "cannot bind to workload nope")
+	assert.Contains(t, err.Error(), "cannot read workload nope")
 }
 
 // A flag set the wizard can still ask about must not take the answers it

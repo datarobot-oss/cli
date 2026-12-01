@@ -82,9 +82,9 @@ Example:
 
 	c.Flags().String("dir", "", "Project directory (default: current directory).")
 	c.Flags().BoolP(cli.YesFlagName, "y", false, "Skip interactive prompts; use defaults.")
-	c.Flags().Bool("with-manifest", false,
+	c.Flags().Bool(withManifestFlag, false,
 		"Also write .datarobot.yaml from the workload that runs the artifact, to deploy the code to another install.")
-	c.Flags().String("workload-id", "", "With --with-manifest, use this workload instead of looking one up.")
+	c.Flags().String(workloadIDFlag, "", "With --with-manifest, use this workload instead of looking one up.")
 
 	// Bind only the env var (DATAROBOT_CLI_NON_INTERACTIVE) to viper. The --yes
 	// flag itself is read directly from cmd.Flags() in runInit so an explicit
@@ -97,7 +97,7 @@ Example:
 		return map[string]any{
 			"artifact_id":   telemetry.FirstArg(args),
 			"yes":           yes,
-			"with_manifest": cmd.Flags().Changed("with-manifest"),
+			"with_manifest": cmd.Flags().Changed(withManifestFlag),
 			"output_format": string(outputFormat),
 		}
 	})
@@ -156,8 +156,19 @@ func finishInit(
 ) error {
 	result := newInitResult(art, dir)
 
+	if withManifest, _ := cmd.Flags().GetBool(withManifestFlag); withManifest && portable == nil {
+		result.ManifestStatus = manifestNone
+	}
+
 	if portable != nil {
 		if err := portable.write(cmd.ErrOrStderr(), dir, &result); err != nil {
+			result.ManifestStatus = manifestFailed
+
+			// The link exists; keep stdout informative for JSON consumers.
+			if outputFormat == outputformat.OutputFormatJSON {
+				_ = renderInitResult(cmd.ErrOrStderr(), outputFormat, result)
+			}
+
 			return err
 		}
 

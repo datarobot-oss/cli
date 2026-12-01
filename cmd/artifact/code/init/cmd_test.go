@@ -29,6 +29,8 @@ import (
 	"github.com/datarobot/cli/internal/config/viperx"
 	core "github.com/datarobot/cli/internal/doctor"
 	"github.com/datarobot/cli/internal/drapi"
+	"github.com/datarobot/cli/internal/outputformat"
+	"github.com/datarobot/cli/internal/testutil"
 	"github.com/datarobot/cli/internal/workload"
 	wldoctor "github.com/datarobot/cli/internal/workload/doctor"
 	"github.com/datarobot/cli/internal/workload/manifest"
@@ -1230,6 +1232,7 @@ func TestRunE_WithManifest_JSONReportsTheFile(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(out), &result))
 	assert.Equal(t, filepath.Join(tmp, manifest.FileName), result["manifestPath"])
 	assert.InDelta(t, 1, result["manifestCredentialsPending"], 0)
+	assert.Equal(t, manifestWritten, result["manifestStatus"])
 }
 
 func TestRunE_WithoutManifest_JSONShapeIsUnchanged(t *testing.T) {
@@ -1243,6 +1246,7 @@ func TestRunE_WithoutManifest_JSONShapeIsUnchanged(t *testing.T) {
 
 	assert.NotContains(t, out, "manifestPath")
 	assert.NotContains(t, out, "manifestCredentialsPending")
+	assert.NotContains(t, out, "manifestStatus")
 }
 
 func TestRunE_WithManifest_UnknownWorkloadLinksNothing(t *testing.T) {
@@ -1413,4 +1417,114 @@ func TestRunE_WithManifest_WarnsWhenTheWorkloadRunsAnotherLineage(t *testing.T) 
 
 	assert.Contains(t, stderr, "different artifact lineage")
 	assert.FileExists(t, filepath.Join(tmp, manifest.FileName))
+}
+
+func manifestStatusOf(t *testing.T, out string) any {
+	t.Helper()
+
+	var result map[string]any
+
+	require.NoError(t, json.Unmarshal([]byte(out), &result))
+
+	return result["manifestStatus"]
+}
+
+func TestRunE_WithManifest_JSONStatusKept(t *testing.T) {
+	tmp := t.TempDir()
+
+	require.NoError(t, os.WriteFile(filepath.Join(tmp, manifest.FileName), []byte("name: mine\n"), 0o600))
+
+	withFakeArtifact(t, func(id string) (*workload.Artifact, error) { return fakeLineageArtifact(id), nil })
+	withFakeLive(t, manifestWorkloadDoc, manifestArtifactDoc)
+
+	cmd := newTestCmd(t, tmp, true, []string{"art-abc-123", "--with-manifest", "--workload-id", "68b0c1d2e3f4a5b6c7d8e9f0", "--output-format", "json"})
+
+	out := captureStdout(t, func() { require.NoError(t, cmd.Execute()) })
+
+	assert.Equal(t, manifestKept, manifestStatusOf(t, out))
+	assert.NotContains(t, out, "manifestPath")
+}
+
+func TestRunE_BareWithManifest_JSONStatusNone(t *testing.T) {
+	tmp := t.TempDir()
+
+	withFakeArtifact(t, func(id string) (*workload.Artifact, error) { return fakeLineageArtifact(id), nil })
+	withFakeFind(t)
+
+	cmd := newTestCmd(t, tmp, true, []string{"art-abc-123", "--with-manifest", "--output-format", "json"})
+
+	out := captureStdout(t, func() { require.NoError(t, cmd.Execute()) })
+
+	assert.Equal(t, manifestNone, manifestStatusOf(t, out))
+}
+
+func TestFinishInit_WriteFailureStillPrintsJSON(t *testing.T) {
+	testutil.SkipIfWindows(t, "directory permissions")
+	testutil.SkipIfRoot(t)
+
+	tmp := t.TempDir()
+
+	// The link is already made by the time finishInit runs; a read-only
+	// project root is what makes the manifest write fail.
+	require.NoError(t, os.Chmod(tmp, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(tmp, 0o700) })
+
+	cmd := newTestCmd(t, tmp, true, []string{"art-abc-123", "--with-manifest", "--output-format", "json"})
+	portable := &portableManifest{workloadID: "w", name: "n", content: []byte("name: n\n")}
+
+	var err error
+
+	out := captureStdout(t, func() {
+		err = finishInit(cmd, tmp, *fakeLineageArtifact("art-abc-123"), portable, outputformat.OutputFormatJSON)
+	})
+
+	require.ErrorContains(t, err, "could not write the manifest")
+	assert.Equal(t, manifestFailed, manifestStatusOf(t, out))
+}
+
+func TestRunE_WithManifest_NoLineageWarningWhenTheWorkloadStatesNoRepository(t *testing.T) {
+	tmp := t.TempDir()
+
+	withFakeArtifact(t, func(id string) (*workload.Artifact, error) { return fakeLineageArtifact(id), nil })
+	withFakeLive(t, manifestWorkloadDoc, strings.Replace(manifestArtifactDoc, `"artifactRepositoryId": "repo-1",`, "", 1))
+
+	cmd := newTestCmd(t, tmp, true, []string{"art-abc-123", "--with-manifest", "--workload-id", "68b0c1d2e3f4a5b6c7d8e9f0"})
+
+	_, stderr, err := runCapture(t, cmd)
+	require.NoError(t, err)
+
+	assert.NotContains(t, stderr, "lineage")
+}
+
+func TestRunE_WithManifest_DropsTheSourceEndpoint(t *testing.T) {
+	tmp := t.TempDir()
+
+	withFakeArtifact(t, func(id string) (*workload.Artifact, error) { return fakeLineageArtifact(id), nil })
+	withFakeLive(t, manifestWorkloadDoc, strings.Replace(manifestArtifactDoc,
+		`"environmentVars": [`,
+		`"environmentVars": [{"name": "DATAROBOT_ENDPOINT", "value": "https://source.example.com/api/v2"},`, 1))
+
+	cmd := newTestCmd(t, tmp, true, []string{"art-abc-123", "--with-manifest", "--workload-id", "68b0c1d2e3f4a5b6c7d8e9f0"})
+
+	_, stderr, err := runCapture(t, cmd)
+	require.NoError(t, err)
+
+	assert.Contains(t, stderr, "dropped DATAROBOT_ENDPOINT")
+
+	written, err := os.ReadFile(filepath.Join(tmp, manifest.FileName))
+	require.NoError(t, err)
+	assert.NotContains(t, string(written), "DATAROBOT_ENDPOINT")
+	assert.NotContains(t, string(written), "source.example.com")
+}
+
+func TestWarnPerInstallBuild(t *testing.T) {
+	var generated, image, dockerfile bytes.Buffer
+
+	warnPerInstallBuild(&generated, manifest.Build{Mode: manifest.BuildModeGenerated, ExecutionEnvironmentID: "ee-1"})
+	warnPerInstallBuild(&image, manifest.Build{Mode: manifest.BuildModeImage, ImageURI: "registry/x:1"})
+	warnPerInstallBuild(&dockerfile, manifest.Build{})
+
+	assert.Contains(t, generated.String(), "execution environment ee-1")
+	assert.Contains(t, image.String(), "registry/x:1")
+	assert.Empty(t, dockerfile.String())
 }

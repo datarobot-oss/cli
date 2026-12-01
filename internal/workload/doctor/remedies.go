@@ -54,8 +54,8 @@ const (
 
 	// RemedyArtifactLocked is shown when the linked artifact is locked
 	// (locking is one-way). Sync execution is refused but preview works; work
-	// against a draft instead, or relink to one.
-	RemedyArtifactLocked = "work against a draft artifact, or relink to one: dr artifact code doctor --relink <new-artifact-id>"
+	// against a draft instead, or read it with checkout.
+	RemedyArtifactLocked = "read its code with dr artifact code checkout, or relink to a draft to sync: dr artifact code doctor --relink <new-artifact-id>"
 
 	// RemedyCatalogMismatch is shown when the locally pinned catalog id no
 	// longer matches the artifact's codeRef: the pin is stale server-side.
