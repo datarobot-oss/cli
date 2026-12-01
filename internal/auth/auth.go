@@ -333,6 +333,21 @@ func reportEnvOverridesProfile(w io.Writer, creds *EnvCredentials) {
 		creds.EndpointVar, config.ProfileDescription(profile))))
 }
 
+// logEnvCredentialsInUse records at debug level that the environment
+// credentials are in use, and the selected profile they replace, so a --debug
+// run and the debug log show which credentials a command ran with.
+func logEnvCredentialsInUse(creds *EnvCredentials) {
+	profile := config.ActiveProfile()
+	if profile == "" {
+		log.Debugf("Using %s and DATAROBOT_API_TOKEN from the environment", creds.EndpointVar)
+
+		return
+	}
+
+	log.Debugf("Using %s and DATAROBOT_API_TOKEN from the environment, overriding %s",
+		creds.EndpointVar, config.ProfileDescription(profile))
+}
+
 // VerifyEnvCredentials checks if environment variable credentials are valid.
 // Returns credentials and nil error if valid, credentials and error otherwise.
 func VerifyEnvCredentials(ctx context.Context) (*EnvCredentials, error) {
@@ -371,8 +386,8 @@ func EnsureAuthenticatedE(cmd *cobra.Command, _ []string) error {
 // verification returns false without falling back to the stored credentials and
 // without starting the login flow: environment credentials are an explicit
 // instance request, and substituting the profile would silently run against
-// the wrong instance. A valid pair that replaces a selected profile prints a
-// warning on stderr.
+// the wrong instance. A valid pair is logged at debug level, and one that
+// replaces a selected profile also prints a warning on stderr.
 func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 	if viperx.GetBool(config.SkipAuthKey) {
 		log.Warn("Authentication checks are disabled via the '--skip-auth' flag. This may cause API calls to fail.")
@@ -384,6 +399,7 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 	creds, envErr := VerifyEnvCredentials(ctx)
 	if envErr == nil {
 		BindEnvCredentials()
+		logEnvCredentialsInUse(creds)
 		reportEnvOverridesProfile(os.Stderr, creds)
 
 		return true
