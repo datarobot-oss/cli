@@ -29,6 +29,7 @@ import (
 	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
+	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/testutil"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -304,6 +305,112 @@ func TestEnsureAuthenticated_EnvPairIsSilentWhenItReplacesNoSelectedProfile(t *t
 			assert.NotContains(t, stderr, "from the environment, not profile")
 		})
 	}
+}
+
+// captureDebugLog runs fn with the debug logger writing to a captured stderr
+// and returns what the logger wrote. It stops the logger before it returns, so
+// the debug log file is closed before the caller removes its temporary home.
+func captureDebugLog(t *testing.T, fn func()) string {
+	t.Helper()
+
+	viperx.Set("debug", true)
+	log.Start()
+
+	defer log.Stop()
+
+	return testutil.CaptureStderr(t, func() {
+		// Start bound the logger to the real stderr, so point it at the capture.
+		log.StartStderr()
+
+		fn()
+	})
+}
+
+// A --debug run shows which credentials a command ran with, including when the
+// stderr warning stays silent because no profile is selected. Each row differs
+// from the first in one thing only. The line names variables, never their values.
+func TestEnsureAuthenticated_EnvPairIsLoggedAtDebugLevel(t *testing.T) {
+	tests := []struct {
+		name        string
+		profile     string
+		endpointVar string
+		want        string
+	}{
+		{
+			name:        "a selected profile is overridden",
+			profile:     "target",
+			endpointVar: "DATAROBOT_ENDPOINT",
+			want:        "Using DATAROBOT_ENDPOINT and DATAROBOT_API_TOKEN from the environment, overriding profile \"target\"\n",
+		},
+		{
+			name:        "no profile is selected",
+			profile:     "",
+			endpointVar: "DATAROBOT_ENDPOINT",
+			want:        "Using DATAROBOT_ENDPOINT and DATAROBOT_API_TOKEN from the environment\n",
+		},
+		{
+			name:        "the endpoint comes from DATAROBOT_API_ENDPOINT",
+			profile:     "target",
+			endpointVar: "DATAROBOT_API_ENDPOINT",
+			want:        "Using DATAROBOT_API_ENDPOINT and DATAROBOT_API_TOKEN from the environment, overriding profile \"target\"\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server, cleanup := setupTestEnvironment(t)
+			defer cleanup()
+
+			viperx.Set(config.ProfileKey, tt.profile)
+			t.Setenv(tt.endpointVar, server.URL+"/api/v2")
+			t.Setenv("DATAROBOT_API_TOKEN", "valid-token")
+
+			var result bool
+
+			stderr := captureDebugLog(t, func() {
+				result = EnsureAuthenticated(context.Background())
+			})
+
+			assert.True(t, result, "the environment pair is valid, so authentication succeeds")
+			assert.Contains(t, stderr, tt.want)
+			assert.NotContains(t, stderr, "valid-token")
+			assert.NotContains(t, stderr, server.URL)
+		})
+	}
+}
+
+func TestEnsureAuthenticated_DebugLogLeavesTheProfileOverrideWarningInPlace(t *testing.T) {
+	server, cleanup := setupTestEnvironment(t)
+	defer cleanup()
+
+	viperx.Set(config.ProfileKey, "target")
+	t.Setenv("DATAROBOT_ENDPOINT", server.URL+"/api/v2")
+	t.Setenv("DATAROBOT_API_TOKEN", "valid-token")
+
+	stderr := captureDebugLog(t, func() {
+		EnsureAuthenticated(context.Background())
+	})
+
+	assert.Contains(t, stderr,
+		`Using DATAROBOT_ENDPOINT and DATAROBOT_API_TOKEN from the environment, not profile "target". Unset them to use the profile.`)
+}
+
+func TestEnsureAuthenticated_RejectedEnvPairIsNotLoggedAsInUse(t *testing.T) {
+	server, cleanup := setupTestEnvironment(t)
+	defer cleanup()
+
+	viperx.Set(config.ProfileKey, "target")
+	t.Setenv("DATAROBOT_ENDPOINT", server.URL+"/api/v2")
+	t.Setenv("DATAROBOT_API_TOKEN", "expired-token")
+
+	var result bool
+
+	stderr := captureDebugLog(t, func() {
+		result = EnsureAuthenticated(context.Background())
+	})
+
+	assert.False(t, result)
+	assert.NotContains(t, stderr, "Using DATAROBOT_ENDPOINT and DATAROBOT_API_TOKEN from the environment")
 }
 
 func TestReportEnvCredentialsError(t *testing.T) {
