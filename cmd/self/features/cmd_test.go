@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/datarobot/cli/internal/features"
 	"github.com/stretchr/testify/assert"
@@ -203,8 +204,52 @@ func TestFeaturesRejectsArgs(t *testing.T) {
 	require.Error(t, cmd.Execute())
 }
 
+func TestRenderFitsTerminalWidth(t *testing.T) {
+	clearGateEnv(t)
+
+	gates := gateOutputs()
+	graduated := graduatedOutputs()
+
+	for _, width := range []int{60, 80, 100, 120, 160} {
+		out := ansi.Strip(render(gates, graduated, width))
+
+		for _, line := range strings.Split(out, "\n") {
+			assert.LessOrEqual(t, lipgloss.Width(line), width, "width %d, line %q", width, line)
+		}
+
+		// Every env var must stay whole on one line so it can be read and pasted.
+		for _, g := range gates {
+			assert.Contains(t, out, g.EnvVar+"=true", "width %d", width)
+		}
+
+		for _, tomb := range graduated {
+			assert.Contains(t, out, tomb.Name, "width %d", width)
+		}
+	}
+}
+
+func TestRenderNarrowTerminalUsesList(t *testing.T) {
+	clearGateEnv(t)
+	t.Setenv(features.EnvVarName(features.GateEnclave), "true")
+
+	out := ansi.Strip(render(gateOutputs(), nil, 80))
+
+	assert.NotContains(t, out, "ENABLE WITH", "an 80-column terminal gets the list, not the table")
+	assert.Contains(t, out, "enclave  enabled")
+	assert.Contains(t, out, "Enable with: "+features.EnvVarName(features.GatePlatformDoctor)+"=true")
+}
+
+func TestRenderWideTerminalKeepsTable(t *testing.T) {
+	clearGateEnv(t)
+
+	out := ansi.Strip(render(gateOutputs(), nil, 120))
+
+	assert.Contains(t, out, "ENABLE WITH")
+	assert.Contains(t, rowFor(t, out, features.GatePlatformDoctor), features.EnvVarName(features.GatePlatformDoctor)+"=true")
+}
+
 func TestRenderEmptySections(t *testing.T) {
-	out := ansi.Strip(render(nil, nil))
+	out := ansi.Strip(render(nil, nil, 0))
 
 	assert.Contains(t, out, "No feature gates are registered")
 	assert.Contains(t, out, "No feature gates have graduated")
@@ -213,11 +258,16 @@ func TestRenderEmptySections(t *testing.T) {
 func TestRenderDocsColumnOnlyWhenADocsURLExists(t *testing.T) {
 	gates := []GateOutput{{Name: "a", Stage: "alpha", Since: "v1.0.0", EnvVar: "X", Description: "d"}}
 
-	assert.NotContains(t, ansi.Strip(render(gates, nil)), "DOCS")
+	assert.NotContains(t, ansi.Strip(render(gates, nil, 0)), "DOCS")
 
 	gates[0].DocsURL = "https://example.com/docs"
-	out := ansi.Strip(render(gates, nil))
+	out := ansi.Strip(render(gates, nil, 0))
 
 	assert.Contains(t, out, "DOCS")
 	assert.Contains(t, out, "https://example.com/docs")
+
+	gates[0].Description = strings.Repeat("long description ", 10)
+	narrow := ansi.Strip(render(gates, nil, 60))
+
+	assert.Contains(t, narrow, "Docs:        https://example.com/docs")
 }
