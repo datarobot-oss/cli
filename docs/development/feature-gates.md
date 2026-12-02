@@ -69,6 +69,12 @@ SetGate(cmd, name) ──▶ ALPHA (registered, hidden, opt-in)
                               back to ALPHA (tombstone replaced)
 ```
 
+## Listing Gates (`dr self features`)
+
+`dr self features` prints the registry as users see it: one row per active gate (name, stage, `Since`, enabled or disabled in the current environment, the env var that enables it, and the description), then a "Graduated (no longer needed)" table built from the tombstones. With `--output-format json`, stdout is a single object with `gates` and `graduated` arrays.
+
+The command reads `AllGates`, `AllTombstones`, `Enabled`, and `EnvVarName`, so a new `Gate` or `Tombstone` entry shows up with no extra wiring. Fill in `Description` with something a user can act on, since this is where they read it. A `DocsURL` adds a DOCS column to the table.
+
 ## Enabling a Feature
 
 ### Environment Variable (Primary Method)
