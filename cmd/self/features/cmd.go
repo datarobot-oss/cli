@@ -19,6 +19,7 @@ import (
 
 	"github.com/datarobot/cli/internal/features"
 	"github.com/datarobot/cli/internal/outputformat"
+	"github.com/datarobot/cli/tui"
 	"github.com/spf13/cobra"
 )
 
@@ -72,7 +73,9 @@ func run(cmd *cobra.Command, _ []string) error {
 			map[string]any{"graduated": graduated})
 	}
 
-	_, err := fmt.Fprint(cmd.OutOrStdout(), render(gates, graduated))
+	out := cmd.OutOrStdout()
+
+	_, err := fmt.Fprint(out, render(gates, graduated, tui.TerminalWidth(out)))
 
 	return err
 }
