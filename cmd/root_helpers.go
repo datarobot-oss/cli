@@ -104,17 +104,44 @@ func rejectUnknownCommand(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	gate, ok := features.FilteredGate(cmd, args[0])
+	if hint := gatedCommandHint(cmd, args[0]); hint != nil {
+		return hint
+	}
+
+	return fmt.Errorf("unknown command: %s", args[0])
+}
+
+// gateHintOnFlagError is the root FlagErrorFunc, inherited by every command.
+// Cobra parses flags before Args runs, so `dr enclave list --foo` fails on the
+// flag first; this swaps that error for the gate hint when the first
+// positional token names a filtered command.
+func gateHintOnFlagError(cmd *cobra.Command, err error) error {
+	args := cmd.Flags().Args()
+	if len(args) == 0 {
+		return err
+	}
+
+	if hint := gatedCommandHint(cmd, args[0]); hint != nil {
+		return hint
+	}
+
+	return err
+}
+
+// gatedCommandHint returns a *features.GatedCommandError when token names a
+// child of cmd that a disabled gate filtered out, or nil otherwise.
+func gatedCommandHint(cmd *cobra.Command, token string) error {
+	gate, ok := features.FilteredGate(cmd, token)
 	if !ok {
-		return fmt.Errorf("unknown command: %s", args[0])
+		return nil
 	}
 
 	// The hint says what to do, so the full usage block would only bury it.
 	cmd.SilenceUsage = true
 
 	return &features.GatedCommandError{
-		Token: args[0],
-		Path:  strings.TrimSpace(strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()) + " " + args[0]),
+		Token: token,
+		Path:  strings.TrimSpace(strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()) + " " + token),
 		Gate:  gate,
 	}
 }

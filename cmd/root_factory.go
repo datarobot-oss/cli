@@ -418,6 +418,9 @@ using pre-built templates. Get from idea to production in minutes, not hours.
 	// Allow invoking commands in a case-insensitive manner.
 	cobra.EnableCaseInsensitive = true
 
+	// An unknown flag after a gated command's name must still produce the gate hint.
+	cmd.SetFlagErrorFunc(gateHintOnFlagError)
+
 	// Disable Cobra's default completion command since we have our own under 'self'.
 	cmd.CompletionOptions.DisableDefaultCmd = true
 

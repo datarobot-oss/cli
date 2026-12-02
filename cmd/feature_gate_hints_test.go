@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/datarobot/cli/internal/cli"
@@ -155,4 +156,84 @@ func TestGatedCommandHint_NestedSubcommand(t *testing.T) {
 	assert.Equal(t, "group hidden", gated.Path)
 	assert.Contains(t, err.Error(), `"group hidden" is behind a feature gate`)
 	assert.NotContains(t, out.String(), "Usage:")
+}
+
+// TestGatedCommandHint_WithUnknownFlag covers flags the root does not know.
+// Cobra parses flags before Args runs, so without the root FlagErrorFunc these
+// would report "unknown flag" plus the root usage block instead of the hint.
+func TestGatedCommandHint_WithUnknownFlag(t *testing.T) {
+	t.Setenv(features.EnvVarName(features.GateEnclave), "")
+	t.Setenv(features.EnvVarName(features.GatePipeline), "")
+	t.Setenv(features.EnvVarName(features.GatePlatformDoctor), "")
+
+	tests := []struct {
+		args []string
+		gate string
+	}{
+		{args: []string{"enclave", "list", "--foo"}, gate: features.GateEnclave},
+		{args: []string{"enclave", "--foo"}, gate: features.GateEnclave},
+		{args: []string{"enclave", "-x", "list"}, gate: features.GateEnclave},
+		{args: []string{"pipeline", "run", "--file", "x"}, gate: features.GatePipeline},
+		{args: []string{"doctor", "--fix"}, gate: features.GatePlatformDoctor},
+	}
+
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			stdout, stderr, err := runIsolatedRoot(t, tt.args...)
+
+			var gated *features.GatedCommandError
+
+			require.ErrorAs(t, err, &gated)
+			assert.Equal(t, tt.gate, gated.Gate)
+			assert.Empty(t, stdout)
+			assert.Contains(t, stderr, "export "+features.EnvVarName(tt.gate)+"=true")
+			assert.NotContains(t, stderr, "Usage:")
+		})
+	}
+}
+
+func TestGatedCommandHint_WithUnknownFlagJSON(t *testing.T) {
+	t.Setenv(features.EnvVarName(features.GateEnclave), "")
+
+	stdout, stderr, err := runIsolatedRoot(t, "enclave", "list", "--foo", "--output-format", "json")
+
+	require.Error(t, err)
+	assert.Empty(t, stdout)
+
+	var payload map[string]any
+
+	require.NoError(t, json.Unmarshal([]byte(stderr), &payload), "stderr must be a single JSON value: %q", stderr)
+	assert.Contains(t, stderr, "DATAROBOT_CLI_FEATURE_ENCLAVE")
+}
+
+// TestUnknownFlag_UnchangedOutsideGates checks real flag errors keep their
+// message and usage output when no filtered command is involved.
+func TestUnknownFlag_UnchangedOutsideGates(t *testing.T) {
+	t.Setenv(features.EnvVarName(features.GateEnclave), "")
+
+	for _, args := range [][]string{{"foo", "--bar"}, {"self", "version", "--bogus"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout, stderr, err := runIsolatedRoot(t, args...)
+
+			require.Error(t, err)
+
+			var gated *features.GatedCommandError
+
+			assert.NotErrorAs(t, err, &gated)
+			assert.Contains(t, err.Error(), "unknown flag: --")
+			assert.Contains(t, stdout+stderr, "Usage:")
+		})
+	}
+
+	// With the gate on, a bad flag on the real command is a plain flag error.
+	t.Setenv(features.EnvVarName(features.GateEnclave), "true")
+
+	_, _, err := runIsolatedRoot(t, "enclave", "list", "--foo")
+
+	require.Error(t, err)
+
+	var gated *features.GatedCommandError
+
+	assert.NotErrorAs(t, err, &gated)
+	assert.Contains(t, err.Error(), "unknown flag: --foo")
 }
