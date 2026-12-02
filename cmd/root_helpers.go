@@ -21,6 +21,7 @@
 //   - setUnknownArgGuards: walks the command tree after registration and installs
 //     an Args validator + RunE on every pure-parent command so unrecognised
 //     positional arguments produce a clear error instead of silently showing help.
+//     A token naming a feature-gated command gets a hint naming the gate.
 package cmd
 
 import (
@@ -28,6 +29,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/datarobot/cli/internal/features"
 	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/misc/reader"
 	"github.com/datarobot/cli/internal/state"
@@ -87,16 +89,33 @@ func setUnknownArgGuards(root *cobra.Command) {
 		return
 	}
 
-	root.Args = func(_ *cobra.Command, args []string) error {
-		if len(args) == 0 {
-			return nil
-		}
-
-		return fmt.Errorf("unknown command: %s", args[0])
-	}
+	root.Args = rejectUnknownCommand
 
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
 		return cmd.Help()
+	}
+}
+
+// rejectUnknownCommand is the Args validator for pure-parent commands. A
+// token naming a child that a disabled feature gate filtered out gets a hint
+// with the enable env var; any other token gets the plain "unknown command".
+func rejectUnknownCommand(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+
+	gate, ok := features.FilteredGate(cmd, args[0])
+	if !ok {
+		return fmt.Errorf("unknown command: %s", args[0])
+	}
+
+	// The hint says what to do, so the full usage block would only bury it.
+	cmd.SilenceUsage = true
+
+	return &features.GatedCommandError{
+		Token: args[0],
+		Path:  strings.TrimSpace(strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()) + " " + args[0]),
+		Gate:  gate,
 	}
 }
 
