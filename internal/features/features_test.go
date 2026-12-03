@@ -163,3 +163,18 @@ func TestSetGate(t *testing.T) {
 		})
 	}
 }
+
+func TestNewEnvProviderRestoresTheDefault(t *testing.T) {
+	originalProvider := provider
+
+	defer func() { SetProvider(originalProvider) }()
+
+	SetProvider(&mockProvider{enabledFeatures: map[string]bool{"restore-me": true}})
+	assert.True(t, Enabled("restore-me"))
+
+	SetProvider(NewEnvProvider())
+	assert.False(t, Enabled("restore-me"), "the env provider must not see the mock's gate")
+
+	t.Setenv(EnvVarName("restore-me"), "true")
+	assert.True(t, Enabled("restore-me"))
+}

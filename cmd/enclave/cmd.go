@@ -40,7 +40,7 @@ inspect, deactivate, or delete it. An enclave becomes active on its own once
 the installer reports in from the cluster; there is no manual activate step.`,
 	}
 
-	features.SetGate(cmd, "enclave")
+	features.SetGate(cmd, features.GateEnclave)
 
 	cmd.AddCommand(
 		register.Cmd(),

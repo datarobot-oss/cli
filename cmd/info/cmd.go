@@ -31,7 +31,7 @@ var describeFn = platform.Describe
 
 // gate is the feature gate name. It is independent of the command name, so the
 // command can be renamed without silently hiding it.
-const gate = "platform-info"
+const gate = features.GatePlatformInfo
 
 func Cmd() *cobra.Command {
 	var outputFormat outputformat.OutputFormat

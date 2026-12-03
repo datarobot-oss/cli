@@ -39,7 +39,7 @@ type envVarProvider struct{}
 // Feature names are converted to uppercase with underscores replacing hyphens.
 // Format: DATAROBOT_CLI_FEATURE_<NAME> (e.g., DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA).
 func (p *envVarProvider) IsEnabled(name string) bool {
-	envKey := config.EnvPrefix + "FEATURE_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+	envKey := EnvVarName(name)
 	if v := os.Getenv(envKey); v != "" {
 		return strings.EqualFold(v, "true") || v == "1"
 	}
@@ -47,10 +47,25 @@ func (p *envVarProvider) IsEnabled(name string) bool {
 	return false
 }
 
+// EnvVarName returns the environment variable that enables a gate:
+// DATAROBOT_CLI_FEATURE_<NAME>, with hyphens mapped to underscores. It is the
+// single definition of the naming rule, shared by the provider, tests, and
+// gate-introspection surfaces.
+func EnvVarName(name string) string {
+	return config.EnvPrefix + "FEATURE_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+}
+
+// NewEnvProvider returns the default provider, which reads gates from
+// DATAROBOT_CLI_FEATURE_* environment variables. Code that swaps the global
+// provider (tests) uses it to put the default back.
+func NewEnvProvider() Provider {
+	return &envVarProvider{}
+}
+
 // provider is the global feature gate provider instance.
 // Default is environment variable provider.
 // Can be swapped for testing or to support other sources (e.g., config files, remote services).
-var provider Provider = &envVarProvider{}
+var provider = NewEnvProvider()
 
 // SetProvider sets the global feature gate provider.
 // Primarily useful for testing with custom implementations.
