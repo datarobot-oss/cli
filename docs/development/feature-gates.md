@@ -18,7 +18,7 @@ Commands can declare a feature gate using Cobra's built-in `Annotations` map. Du
 
 ```go
 Annotations: map[string]string{
-    features.AnnotationKey: "feature-name",
+    features.AnnotationKey: features.GateMyFeature,
 }
 ```
 
@@ -26,6 +26,48 @@ When a command is removed, it:
 - Does not appear in `dr --help`
 - Returns "unknown command" error if invoked directly
 - Is implicitly unavailable for subcommands if its parent is removed
+
+## The Gate Registry
+
+Gate names live in a central registry in [`internal/features/registry.go`](../../internal/features/registry.go). The registry is the single source of truth for gate names and their lifecycle:
+
+- **`Gate` records** describe active gates: name, stage, the version the gate shipped in, a one-line description, and an optional docs link.
+- **`Tombstone` records** describe graduated gates: the name and the first release that shipped without it. Tombstones exist so the CLI can diagnose stale `DATAROBOT_CLI_FEATURE_*` environment variables instead of silently ignoring them.
+- **Canonical name constants** (`features.GateEnclave`, `features.GatePipeline`, …) are what call sites pass to `features.SetGate`. A typo fails the registry-walk test (`cmd/feature_gates_test.go`) instead of silently hiding a command forever.
+
+The registry-walk test builds the full command tree with every registered gate enabled and asserts that every `feature-gate` annotation names a registered gate.
+
+### Active gates
+
+| Gate constant                 | Env var                                 | Gates         |
+| ----------------------------- | --------------------------------------- | ------------- |
+| `features.GateEnclave`        | `DATAROBOT_CLI_FEATURE_ENCLAVE`         | `dr enclave`  |
+| `features.GatePipeline`       | `DATAROBOT_CLI_FEATURE_PIPELINE`        | `dr pipeline` |
+| `features.GatePlatformInfo`   | `DATAROBOT_CLI_FEATURE_PLATFORM_INFO`   | `dr info`     |
+| `features.GatePlatformDoctor` | `DATAROBOT_CLI_FEATURE_PLATFORM_DOCTOR` | `dr doctor`   |
+
+### Graduated gates (tombstones)
+
+| Gate             | Graduated in | Used to gate                         |
+| ---------------- | ------------ | ------------------------------------ |
+| `workload`       | v0.9.0       | `dr workload`, `dr artifact`         |
+| `workload-alpha` | v0.13.1      | `workload config`, `up`, `promote`   |
+| `build-studio`   | v0.19.0      | `dr build-studio`                    |
+| `private-ca`     | v0.2.76      | private-CA TLS flags (runtime check) |
+
+Tombstones are lifecycle records, not permanent name reservations. If a gate is reintroduced (as `pipeline`'s was, after its first GA), the tombstone is replaced by a registry entry.
+
+## Gate Lifecycle
+
+```text
+SetGate(cmd, name) ──▶ ALPHA (registered, hidden, opt-in)
+                              │ drop annotation + add tombstone
+                              ▼
+                              GA (normal command) + TOMBSTONE (name, graduated version)
+                              │ gate reintroduced
+                              ▼
+                              back to ALPHA (tombstone replaced)
+```
 
 ## Enabling a Feature
 
@@ -37,20 +79,28 @@ Set the env var `DATAROBOT_CLI_FEATURE_<FEATURE_NAME>=true` or `=1`:
 DATAROBOT_CLI_FEATURE_ENCLAVE=true dr enclave --help
 ```
 
-Feature names are converted from lowercase with hyphens to uppercase with underscores:
-- `workload-alpha` → `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA`
-- `pipeline` → `DATAROBOT_CLI_FEATURE_PIPELINE` (AI Pipelines are in Private Preview on DataRobot 11.15 and later)
-- `platform-info` → `DATAROBOT_CLI_FEATURE_PLATFORM_INFO` (gates `dr info` while its name and output settle; see [the info docs](../commands/info.md))
-- `platform-doctor` → `DATAROBOT_CLI_FEATURE_PLATFORM_DOCTOR` (gates `dr doctor`; see [the doctor docs](../commands/doctor.md))
+Feature names are converted from lowercase with hyphens to uppercase with underscores (`features.EnvVarName` defines the rule):
+- `platform-info` → `DATAROBOT_CLI_FEATURE_PLATFORM_INFO`
 - `my-feature` → `DATAROBOT_CLI_FEATURE_MY_FEATURE`
+
+### Stale Variable Warnings
+
+A `DATAROBOT_CLI_FEATURE_*` variable that enables nothing would otherwise be silently ignored, leaving the user with a bare "unknown command". On every run, `ExecuteContext` scans the environment (`features.StaleEnvWarnings`) and prints one `Warning:` line to **stderr** per stale variable, so stdout and JSON output stay clean:
+
+- **Graduated gate** (a tombstone): `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA is no longer needed: the workload-alpha feature graduated in v0.13.1. Remove it from your environment.`
+- **Unknown gate** (no registry entry or tombstone, usually a typo or a gate from a newer release): `DATAROBOT_CLI_FEATURE_ENCLAV does not match any feature gate in this version of dr. Check the spelling, or upgrade dr if the gate belongs to a newer release.`
+
+Variables for active gates are never reported. Empty values are skipped, matching the provider, which treats an empty value as unset. Because the lookup reads the registry, adding a tombstone when a gate graduates is what turns on the "no longer needed" message for it.
 
 ### Config File (Future)
 
-Config file support (e.g., `drconfig.yaml`) is not yet implemented. See the TODO in `internal/features/features.go`. Currently, only environment variables work because feature gating happens during command registration (`init()`), before Viper configuration is loaded.
+Config file support (e.g., a `features:` map in `drconfig.yaml`) is not yet implemented. See the TODO in `internal/features/features.go`. Currently, only environment variables work because feature gating happens during command registration (`init()`), before Viper configuration is loaded.
 
 ## Adding a Feature-Gated Command
 
-1. **Create the command package** (e.g., `cmd/mycommand/cmd.go`):
+1. **Register the gate** in `internal/features/registry.go`: add a canonical name constant and a `Gate` entry (name, stage, `Since`, description).
+
+2. **Create the command package** (e.g., `cmd/mycommand/cmd.go`):
 
 ```go
 package mycommand
@@ -66,13 +116,13 @@ func Cmd() *cobra.Command {
         GroupID: "core",
         Short:   "My command",
         Annotations: map[string]string{
-            features.AnnotationKey: "my-command",
+            features.AnnotationKey: features.GateMyCommand,
         },
     }
 }
 ```
 
-2. **Register in `cmd/root.go`** alongside other commands:
+3. **Register in `cmd/root.go`** alongside other commands:
 
 ```go
 RootCmd.AddCommand(
@@ -104,21 +154,23 @@ func Cmd() *cobra.Command {
 
 When the parent command itself is gated and disabled, child commands are implicitly unavailable because the parent is never added to the tree.
 
-`cmd/workload/cmd.go` is set up this way: `dr workload` is not gated, and it registers its subcommands through a `cli.CommandAdder`, so a new alpha subcommand only needs `features.SetGate(c, "workload-alpha")` to stay behind `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true`. No workload subcommand is gated today.
+`cmd/workload/cmd.go` is set up this way: `dr workload` is not gated, and it registers its subcommands through a `cli.CommandAdder`, so a new alpha subcommand only needs `features.SetGate(c, features.GateWorkloadAlpha)` (registered first) to stay behind `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true`. No workload subcommand is gated today.
 
 ## Removing a Feature Gate (GA Release)
 
 When a feature is ready for general availability:
 
 1. Delete the `Annotations` map from the command
-2. Invert the command's gate tests so they assert it is present by default, move its telemetry paths into `expectedTrackedCommands` in `cmd/telemetry_wiring_test.go`, and drop the gate note from its docs page. The feature is then permanently available.
+2. **Add a `Tombstone` to the registry** (`internal/features/registry.go`) recording the gate name and the first release that ships without it — this is what makes stale env vars diagnosable instead of silently ignored
+3. Remove the gate's `Gate` entry and constant (a name cannot be both a gate and a tombstone)
+4. Invert the command's gate tests so they assert it is present by default, move its telemetry paths into `expectedTrackedCommands` in `cmd/telemetry_wiring_test.go`, and drop the gate note from its docs page. The feature is then permanently available.
 
 ```go
 // Before (gated)
 &cobra.Command{
     Use:     "mycommand",
     Annotations: map[string]string{
-        features.AnnotationKey: "my-command",
+        features.AnnotationKey: features.GateMyCommand,
     },
 }
 
@@ -133,8 +185,11 @@ When a feature is ready for general availability:
 
 Feature flags are tested via:
 
+- Unit tests in `internal/features/registry_test.go` pinning the registry and tombstone seeds
 - Unit tests in `internal/features/features_test.go` covering `Enabled()`
+- Unit tests in `internal/features/stale_test.go` covering the stale-variable scan, including one case per tombstone
 - Unit tests in `internal/cli/command_test.go` covering `CommandAdder`
+- The registry-walk test in `cmd/feature_gates_test.go`, which fails on any annotation naming an unregistered gate
 - Integration tests in `cmd/root_test.go` verifying runtime behavior
 - Manual testing with env vars: `DATAROBOT_CLI_FEATURE_<NAME>=true dr <command>`
 
@@ -144,3 +199,4 @@ Feature flags are tested via:
 - Feature flags are evaluated at CLI startup, not at runtime
 - Enabling a feature via env var affects the entire CLI session
 - Disabling a feature is not supported (only enabled or absent)
+- Stale-variable warnings cover environment variables only; a config-file `features:` map is not scanned until config file support lands

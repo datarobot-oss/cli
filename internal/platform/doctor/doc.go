@@ -16,6 +16,9 @@
 // "platform." and, like their order, are stable.
 package platformdoctor
 
+import "github.com/datarobot/cli/internal/features"
+
 // Gate is the feature gate behind `dr doctor`. A command that points to
-// `dr doctor` checks the same gate.
-const Gate = "platform-doctor"
+// `dr doctor` checks the same gate. It reuses the registry constant so the
+// gate name has a single source of truth.
+const Gate = features.GatePlatformDoctor

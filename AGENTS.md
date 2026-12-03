@@ -235,8 +235,10 @@ Refer to [.cursor/BUGBOT.md](.cursor/BUGBOT.md) for detailed rules and examples 
 Feature gates allow commands to be hidden until ready for release. For comprehensive documentation including implementation details, see [docs/development/feature-gates.md](docs/development/feature-gates.md).
 
 **Quick reference:**
-- Gate a command via `features.SetGate(cmd, "feature-name")` (sets the annotation on the command)
-- Enable via env var: `DATAROBOT_CLI_FEATURE_<NAME>=true` (e.g., `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true`)
+- Gate a command via `features.SetGate(cmd, features.GateX)`, using a canonical name registered in `internal/features/registry.go` (sets the annotation on the command)
+- Enable via env var: `DATAROBOT_CLI_FEATURE_<NAME>=true` (e.g., `DATAROBOT_CLI_FEATURE_PIPELINE=true`)
+- Gate names are registry-checked: `cmd/feature_gates_test.go` fails on any annotation naming an unregistered gate
+- Removing a gate at GA: delete the annotation, delete the `Gate` entry, and add a `Tombstone` to the registry (records the graduation release so stale env vars can be diagnosed later)
 - Currently supported: environment variables only (config file support planned)
 - Filtering happens via `cli.CommandAdder.AddCommand` at registration time — `CommandAdder` is the only filtering mechanism
 - To gate a **nested** subcommand, wrap the parent with `&cli.CommandAdder{Command: parent}` and call `adder.AddCommand(...)` instead of `parent.AddCommand(...)`

@@ -39,12 +39,20 @@ type envVarProvider struct{}
 // Feature names are converted to uppercase with underscores replacing hyphens.
 // Format: DATAROBOT_CLI_FEATURE_<NAME> (e.g., DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA).
 func (p *envVarProvider) IsEnabled(name string) bool {
-	envKey := config.EnvPrefix + "FEATURE_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+	envKey := EnvVarName(name)
 	if v := os.Getenv(envKey); v != "" {
 		return strings.EqualFold(v, "true") || v == "1"
 	}
 
 	return false
+}
+
+// EnvVarName returns the environment variable that enables a gate:
+// DATAROBOT_CLI_FEATURE_<NAME>, with hyphens mapped to underscores. It is the
+// single definition of the naming rule, shared by the provider, tests, and
+// gate-introspection surfaces.
+func EnvVarName(name string) string {
+	return config.EnvPrefix + "FEATURE_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 }
 
 // provider is the global feature gate provider instance.
