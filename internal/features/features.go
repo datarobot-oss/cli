@@ -55,10 +55,17 @@ func EnvVarName(name string) string {
 	return config.EnvPrefix + "FEATURE_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 }
 
+// NewEnvProvider returns the default provider, which reads gates from
+// DATAROBOT_CLI_FEATURE_* environment variables. Code that swaps the global
+// provider (tests) uses it to put the default back.
+func NewEnvProvider() Provider {
+	return &envVarProvider{}
+}
+
 // provider is the global feature gate provider instance.
 // Default is environment variable provider.
 // Can be swapped for testing or to support other sources (e.g., config files, remote services).
-var provider Provider = &envVarProvider{}
+var provider = NewEnvProvider()
 
 // SetProvider sets the global feature gate provider.
 // Primarily useful for testing with custom implementations.

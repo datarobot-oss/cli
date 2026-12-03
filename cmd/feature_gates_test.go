@@ -15,15 +15,36 @@
 package cmd
 
 import (
-	"os"
-	"strings"
+	"fmt"
 	"testing"
 
+	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/features"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// allowAllGates enables every gate by name, registered or not.
+type allowAllGates struct{}
+
+func (allowAllGates) IsEnabled(string) bool { return true }
+
+// useAllowAllGates swaps in allowAllGates for the test. cli.CommandAdder drops
+// a gated command whose gate is off at registration, so a command with an
+// unregistered gate would never reach the annotation walk under the default
+// env-var provider. Enabling everything keeps every gated command in the tree.
+// The swap is process-global; the default provider is restored on cleanup.
+//
+// This is a stopgap. Once cli.CommandAdder records the gate of each command it
+// filters out, the walk can read those recorded names from the tree and this
+// helper, with features.NewEnvProvider, can be removed.
+func useAllowAllGates(t *testing.T) {
+	t.Helper()
+
+	features.SetProvider(allowAllGates{})
+	t.Cleanup(func() { features.SetProvider(features.NewEnvProvider()) })
+}
 
 // TestFeatureGateAnnotationsAreRegistered walks the fully-built command tree
 // and fails on any feature-gate annotation that does not name a gate in the
@@ -31,30 +52,16 @@ import (
 // constant, and without this walk a typo or an unregistered name would
 // silently hide a command forever (the gate can never be enabled).
 //
-// The tree is built with every registered gate enabled so gated commands stay
-// in it and get walked too.
+// The tree is built with every gate enabled, registered or not, so gated
+// commands stay in it and get walked too.
 func TestFeatureGateAnnotationsAreRegistered(t *testing.T) {
-	// Neutralize every ambient DATAROBOT_CLI_FEATURE_* variable first (the
-	// repo's gitignored .env sets some), then enable exactly the registered
-	// gates, so the tree contains precisely the gated commands this repo has.
-	for _, kv := range os.Environ() {
-		key, _, _ := strings.Cut(kv, "=")
+	require.NotEmpty(t, features.AllGates(), "the registry must not be emptied")
 
-		if strings.HasPrefix(key, "DATAROBOT_CLI_FEATURE_") {
-			t.Setenv(key, "")
-		}
-	}
-
-	registered := features.AllGates()
-	require.NotEmpty(t, registered, "the registry must not be emptied")
-
-	for _, gate := range registered {
-		t.Setenv(features.EnvVarName(gate.Name), "true")
-	}
+	useAllowAllGates(t)
 
 	root := newIsolatedRootCmd()
 
-	walkFeatureGateAnnotations(t, root.Command)
+	assert.Empty(t, unregisteredGateAnnotations(root.Command))
 
 	// Prove the walk actually visited gated commands rather than a tree they
 	// were filtered out of.
@@ -64,17 +71,48 @@ func TestFeatureGateAnnotationsAreRegistered(t *testing.T) {
 	}
 }
 
-// walkFeatureGateAnnotations recursively asserts every feature-gate
-// annotation on cmd and its subtree names a registered gate.
-func walkFeatureGateAnnotations(t *testing.T, cmd *cobra.Command) {
-	t.Helper()
+// TestUnregisteredGateAnnotationsAreReported guards the walk itself: a nested
+// command with an unregistered gate must be reported, and a registered one on
+// the same parent must not be.
+func TestUnregisteredGateAnnotationsAreReported(t *testing.T) {
+	useAllowAllGates(t)
 
-	if gate, ok := cmd.Annotations[features.AnnotationKey]; ok {
-		assert.True(t, features.Registered(gate),
-			"%s carries feature-gate annotation %q, which is not in the features registry", cmd.CommandPath(), gate)
+	root := &cobra.Command{Use: "dr"}
+	parent := &cobra.Command{Use: "parent"}
+
+	(&cli.CommandAdder{Command: root}).AddCommand(parent)
+
+	typo := &cobra.Command{Use: "typo"}
+	features.SetGate(typo, "not-a-registered-gate")
+
+	registered := &cobra.Command{Use: "registered"}
+	features.SetGate(registered, features.GateEnclave)
+
+	(&cli.CommandAdder{Command: parent}).AddCommand(typo, registered)
+
+	require.NotNil(t, findCommandByPath(root, "dr parent typo"),
+		"the command with the unregistered gate must stay in the tree for the walk to see it")
+
+	violations := unregisteredGateAnnotations(root)
+
+	require.Len(t, violations, 1)
+	assert.Contains(t, violations[0], "dr parent typo")
+	assert.Contains(t, violations[0], "not-a-registered-gate")
+}
+
+// unregisteredGateAnnotations returns one message per feature-gate annotation
+// on cmd or its subtree that names a gate missing from the registry.
+func unregisteredGateAnnotations(cmd *cobra.Command) []string {
+	var violations []string
+
+	if gate, ok := cmd.Annotations[features.AnnotationKey]; ok && !features.Registered(gate) {
+		violations = append(violations, fmt.Sprintf(
+			"%s carries feature-gate annotation %q, which is not in the features registry", cmd.CommandPath(), gate))
 	}
 
 	for _, sub := range cmd.Commands() {
-		walkFeatureGateAnnotations(t, sub)
+		violations = append(violations, unregisteredGateAnnotations(sub)...)
 	}
+
+	return violations
 }

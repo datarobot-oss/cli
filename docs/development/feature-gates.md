@@ -35,7 +35,7 @@ Gate names live in a central registry in [`internal/features/registry.go`](../..
 - **`Tombstone` records** describe graduated gates: the name and the first release that shipped without it. Tombstones exist so the CLI can diagnose stale `DATAROBOT_CLI_FEATURE_*` environment variables instead of silently ignoring them.
 - **Canonical name constants** (`features.GateEnclave`, `features.GatePipeline`, …) are what call sites pass to `features.SetGate`. A typo fails the registry-walk test (`cmd/feature_gates_test.go`) instead of silently hiding a command forever.
 
-The registry-walk test builds the full command tree with every registered gate enabled and asserts that every `feature-gate` annotation names a registered gate.
+The registry-walk test builds the full command tree with every gate enabled, registered or not, and asserts that every `feature-gate` annotation names a registered gate. Enabling unregistered gates matters: `cli.CommandAdder` drops a command whose gate is off, so a typo'd gate would otherwise be filtered out before the walk could see it.
 
 ### Active gates
 
