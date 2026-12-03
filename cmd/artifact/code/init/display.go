@@ -34,6 +34,13 @@ type initResult struct {
 	CatalogID        *string `json:"catalogId"`
 	CatalogVersionID *string `json:"catalogVersionId"`
 	Dir              string  `json:"dir"`
+
+	// Set only with --with-manifest: written, kept (a file was already there), none (no workload found) or failed (the write failed).
+	ManifestStatus string `json:"manifestStatus,omitempty"`
+
+	// Set only when --with-manifest wrote a file.
+	ManifestPath               string `json:"manifestPath,omitempty"`
+	ManifestCredentialsPending *int   `json:"manifestCredentialsPending,omitempty"`
 }
 
 // alreadyLinkedJSON is the pinned JSON shape emitted on stdout when init
@@ -97,6 +104,14 @@ func renderInitResult(stderr io.Writer, format outputformat.OutputFormat, result
 		printLinkedEmptyArtifact(result.Name, result.ArtifactID)
 
 		step.Description = "Upload your files"
+	}
+
+	// Sync cannot write to a locked artifact.
+	if workload.IsLockedStatus(result.Status) {
+		step = tui.NextStep{
+			Command:     "dr artifact code checkout" + manifest.DirFlag(result.Dir),
+			Description: "Read the code of this locked artifact; sync cannot write to it",
+		}
 	}
 
 	tui.PrintNextSteps(stderr, step)

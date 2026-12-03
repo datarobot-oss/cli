@@ -60,12 +60,6 @@ const (
 	keyReadinessProbe  = "readinessProbe"
 	keyRoutes          = "routes"
 	keyStartupProbe    = "startupProbe"
-
-	// keyArtifactRepositoryID is the repository an artifact belongs to. The
-	// platform assigns it, so it is read here and never written to the file;
-	// a create that sends it back is what makes successive versions land in
-	// one repository instead of each opening its own.
-	keyArtifactRepositoryID = "artifactRepositoryId"
 )
 
 // keyArtifactType is what the plan calls a change of artifact kind. It is
@@ -106,12 +100,6 @@ type Live struct {
 	// reads the discriminator from the artifact and pops any type sent inside
 	// the spec, so the spec walk never sees it.
 	ArtifactType string
-
-	// ArtifactRepositoryID is the lineage the running version belongs to, ""
-	// when there is no artifact to read it from. A roll hands it to the
-	// version it mints, which is what makes the two successive versions of one
-	// thing rather than two unrelated artifacts sharing a name.
-	ArtifactRepositoryID string
 
 	// Endpoint is the workload's stable URL. The platform assigns it at
 	// creation and it survives every rollout, so it is safe to print before
@@ -218,18 +206,17 @@ func Look(workloadID string) (Live, error) {
 	state := stateFor(status)
 
 	return Live{
-		Live:                 live,
-		State:                state,
-		Status:               status,
-		Reason:               failureReason(workloadID, state),
-		ArtifactID:           artifactID,
-		ArtifactType:         liveArtifactType(artifactDoc),
-		ArtifactRepositoryID: artifactDoc.String(keyArtifactRepositoryID),
-		Endpoint:             workloadDoc.String(keyEndpoint),
-		Locked:               isLocked(artifactDoc.String(keyStatus)),
-		ImageURI:             containerImageURI(primary),
-		CodeVersionID:        containerCodeVersionID(primary),
-		ArtifactUpdatedAt:    timeOf(artifactDoc.String(keyUpdatedAt)),
+		Live:              live,
+		State:             state,
+		Status:            status,
+		Reason:            failureReason(workloadID, state),
+		ArtifactID:        artifactID,
+		ArtifactType:      liveArtifactType(artifactDoc),
+		Endpoint:          workloadDoc.String(keyEndpoint),
+		Locked:            isLocked(artifactDoc.String(keyStatus)),
+		ImageURI:          containerImageURI(primary),
+		CodeVersionID:     containerCodeVersionID(primary),
+		ArtifactUpdatedAt: timeOf(artifactDoc.String(keyUpdatedAt)),
 	}, nil
 }
 

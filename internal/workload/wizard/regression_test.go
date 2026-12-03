@@ -128,7 +128,7 @@ func TestFlow_WorkloadIDFlagThatCannotBeRead(t *testing.T) {
 	_, _, err := model.result()
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrCancelled, "a failed bind is a failure, not a cancellation")
-	assert.Contains(t, err.Error(), "cannot bind to workload nope")
+	assert.Contains(t, err.Error(), "cannot read workload nope")
 }
 
 // A flag set the wizard can still ask about must not take the answers it
@@ -1451,7 +1451,7 @@ func TestFlow_BindKeepsTheFlagsGivenBeforeTheFetch(t *testing.T) {
 func mustFetchLive(t *testing.T, id string) manifest.Live {
 	t.Helper()
 
-	live, err := fetchLive(id)
+	live, err := FetchLive(id)
 	require.NoError(t, err)
 
 	return live

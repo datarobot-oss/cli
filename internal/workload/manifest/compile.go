@@ -252,56 +252,65 @@ func (c *Compiled) decode() (map[string]any, error) {
 	return payload, nil
 }
 
-// expandCredentialShorthand rewrites every environmentVars entry carrying
-// the shorthand into the API object form. The walk is shape-agnostic so
-// environmentVars is found wherever the spec puts it: containerGroups,
-// components, or locations the platform adds later.
-func expandCredentialShorthand(value any) {
-	switch typed := value.(type) {
+// walkEnvVarLists replaces every environmentVars list under node with what fn
+// returns for it. The walk is shape-agnostic so environmentVars is found
+// wherever the spec puts it: containerGroups, components, or locations the
+// platform adds later.
+func walkEnvVarLists(node any, fn func(list []any) []any) {
+	switch typed := node.(type) {
 	case map[string]any:
 		for key, child := range typed {
-			if key == keyEnvironmentVars {
-				expandVarsList(child)
+			if list, ok := child.([]any); ok && key == keyEnvironmentVars {
+				typed[key] = fn(list)
+
+				continue
 			}
 
-			expandCredentialShorthand(child)
+			walkEnvVarLists(child, fn)
 		}
 	case []any:
 		for _, item := range typed {
-			expandCredentialShorthand(item)
+			walkEnvVarLists(item, fn)
 		}
 	}
 }
 
-func expandVarsList(value any) {
-	list, ok := value.([]any)
-	if !ok {
+// walkEnvVarEntries calls fn on every environmentVars entry under node.
+func walkEnvVarEntries(node any, fn func(entry map[string]any)) {
+	walkEnvVarLists(node, func(list []any) []any {
+		for _, item := range list {
+			if entry, ok := item.(map[string]any); ok {
+				fn(entry)
+			}
+		}
+
+		return list
+	})
+}
+
+// expandCredentialShorthand rewrites every environmentVars entry carrying
+// the shorthand into the API object form.
+func expandCredentialShorthand(value any) {
+	walkEnvVarEntries(value, expandVarsEntry)
+}
+
+func expandVarsEntry(entry map[string]any) {
+	raw, ok := entry[keyValue].(string)
+	if !ok || !strings.HasPrefix(raw, CredentialShorthandPrefix) {
 		return
 	}
 
-	for _, item := range list {
-		entry, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-
-		raw, ok := entry[keyValue].(string)
-		if !ok || !strings.HasPrefix(raw, CredentialShorthandPrefix) {
-			continue
-		}
-
-		id, key, ok := parseCredentialShorthand(raw)
-		if !ok {
-			// Unreachable after Compile's syntax gate; leaving the raw value
-			// in place is still safer than inventing a partial object.
-			continue
-		}
-
-		delete(entry, keyValue)
-		entry[keySource] = credentialSource
-		entry[keyDRCredentialID] = id
-		entry[keyKey] = key
+	id, key, ok := parseCredentialShorthand(raw)
+	if !ok {
+		// Unreachable after Compile's syntax gate; leaving the raw value
+		// in place is still safer than inventing a partial object.
+		return
 	}
+
+	delete(entry, keyValue)
+	entry[keySource] = credentialSource
+	entry[keyDRCredentialID] = id
+	entry[keyKey] = key
 }
 
 // parseCredentialShorthand splits dr-credential:<credential-id>/<key> into

@@ -31,6 +31,10 @@ const (
 	keyWorkloadID      = "workloadId"
 )
 
+// ArtifactRepositoryIDKey is the artifact lineage key; the platform assigns it, so
+// the manifest never writes it, but a roll in package up sends it back.
+const ArtifactRepositoryIDKey = "artifactRepositoryId"
+
 // Spec field names no validation rule reads, which is why the ledger does not
 // declare them. Both halves of the package still write them: the renderer
 // builds them out of a draft, and binding edits them in place on a live spec.

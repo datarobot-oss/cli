@@ -506,11 +506,11 @@ func incompatibleBound(live Live, plan *Plan) error {
 
 	plan.BoundRead, plan.BoundLocked = true, artifact.IsLocked()
 
-	if live.ArtifactRepositoryID != "" && artifact.ArtifactRepositoryID != "" &&
-		artifact.ArtifactRepositoryID != live.ArtifactRepositoryID {
+	if live.RepositoryID != "" && artifact.ArtifactRepositoryID != "" &&
+		artifact.ArtifactRepositoryID != live.RepositoryID {
 		plan.Incompatible = fmt.Sprintf("artifact %s belongs to repository %s, and workload %s runs %s from repository %s; "+
 			"a workload only takes a version of its own repository. Point artifactId in %s at one",
-			bound, artifact.ArtifactRepositoryID, live.WorkloadID, live.ArtifactID, live.ArtifactRepositoryID, manifest.FileName)
+			bound, artifact.ArtifactRepositoryID, live.WorkloadID, live.ArtifactID, live.RepositoryID, manifest.FileName)
 
 		return nil
 	}

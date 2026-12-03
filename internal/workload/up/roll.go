@@ -148,11 +148,11 @@ func candidateArtifact(
 // that. Cheaper and clearer to notice it here, where both types are already in
 // hand.
 func sameRepository(loaded Loaded, live Live) string {
-	if live.ArtifactRepositoryID == "" || !sameArtifactType(loaded, live) {
+	if live.RepositoryID == "" || !sameArtifactType(loaded, live) {
 		return ""
 	}
 
-	return live.ArtifactRepositoryID
+	return live.RepositoryID
 }
 
 // sameArtifactType reports whether the file still asks for the kind of thing

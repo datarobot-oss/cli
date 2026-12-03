@@ -258,7 +258,7 @@ func relinkFetchAndValidate(opts RelinkOptions, oldCfg wapi.Config) (*workload.A
 
 	if art.IsLocked() {
 		return nil, relinkSkipped(fmt.Sprintf(
-			"target artifact %s is locked; cannot sync to a locked artifact — use a draft or relink to one",
+			"target artifact %s is locked; cannot sync to a locked artifact — relink to a draft to sync, or read its code with checkout",
 			opts.NewArtifactID,
 		)), ErrRelinkAbort
 	}
