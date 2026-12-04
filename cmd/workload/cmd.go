@@ -29,6 +29,7 @@ import (
 	"github.com/datarobot/cli/cmd/workload/start"
 	"github.com/datarobot/cli/cmd/workload/status"
 	"github.com/datarobot/cli/cmd/workload/stop"
+	"github.com/datarobot/cli/cmd/workload/tokenpool"
 	"github.com/datarobot/cli/cmd/workload/up"
 	"github.com/datarobot/cli/internal/cli"
 	"github.com/spf13/cobra"
@@ -45,10 +46,10 @@ func Cmd() *cobra.Command {
 Manage and monitor workloads in your deployment infrastructure.`,
 	}
 
-	// Registered through the adder so a future alpha subcommand can be gated
-	// with features.SetGate(c, "workload-alpha"), which keeps it out of help,
+	// Registered through the adder so an alpha subcommand gated with
+	// features.SetGate(c, features.GateWorkloadAlpha) stays out of help,
 	// completion and dispatch until DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true.
-	// Nothing here is gated today.
+	// token-pool is the one gated today.
 	adder := &cli.CommandAdder{Command: cmd}
 	adder.AddCommand(
 		// Setup, and the one subcommand here that never calls the API: it
@@ -72,6 +73,9 @@ Manage and monitor workloads in your deployment infrastructure.`,
 		status.Cmd(),
 		stop.Cmd(),
 		up.Cmd(),
+
+		// Alpha: gated inside tokenpool.Cmd.
+		tokenpool.Cmd(),
 	)
 
 	return cmd
