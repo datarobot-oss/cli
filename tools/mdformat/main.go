@@ -18,6 +18,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -54,33 +55,20 @@ func processPath(path string, checkMode bool) error {
 	}
 
 	if info.IsDir() {
+		files, err := listMarkdownFiles(path)
+		if err != nil {
+			return err
+		}
+
 		// Collect every unformatted file rather than aborting at the first:
 		// a check that reports one offender per run sends CI into a
 		// fix-one-rerun loop.
 		var unformatted []string
 
-		walkErr := filepath.Walk(path, func(filePath string, fileInfo os.FileInfo, err error) error {
-			if err != nil {
-				return err
+		for _, filePath := range files {
+			if err := processFile(filePath, checkMode); err != nil {
+				unformatted = append(unformatted, filePath)
 			}
-
-			// Skip .factory, node_modules, and tmp directories: the first
-			// two are tool state, and tmp is the repo's gitignored scratch
-			// space, whose files are nobody's output.
-			if fileInfo.IsDir() && (fileInfo.Name() == ".factory" || fileInfo.Name() == "node_modules" || fileInfo.Name() == "tmp") {
-				return filepath.SkipDir
-			}
-
-			if !fileInfo.IsDir() && strings.HasSuffix(fileInfo.Name(), ".md") {
-				if err := processFile(filePath, checkMode); err != nil {
-					unformatted = append(unformatted, filePath)
-				}
-			}
-
-			return nil
-		})
-		if walkErr != nil {
-			return walkErr
 		}
 
 		if len(unformatted) > 0 {
@@ -91,6 +79,108 @@ func processPath(path string, checkMode bool) error {
 	}
 
 	return processFile(path, checkMode)
+}
+
+// skippedDirs are never descended into: the first two are tool state, and tmp
+// is the repo's gitignored scratch space, whose files are nobody's output.
+var skippedDirs = map[string]bool{".factory": true, "node_modules": true, "tmp": true}
+
+// listMarkdownFiles returns the markdown files under root that this tool owns.
+// Inside a git checkout it asks git, so gitignored files and nested worktrees
+// or repos (agent scratch such as .aj/workspaces/*) are never examined, while
+// tracked files and new not-yet-added files still are. Outside git it falls
+// back to a plain directory walk.
+func listMarkdownFiles(root string) ([]string, error) {
+	files, err := gitMarkdownFiles(root)
+	if err != nil {
+		files, err = walkMarkdownFiles(root)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	kept := files[:0]
+
+	for _, filePath := range files {
+		if !inSkippedDir(root, filePath) {
+			kept = append(kept, filePath)
+		}
+	}
+
+	return kept, nil
+}
+
+// inSkippedDir reports whether filePath sits below a directory in skippedDirs.
+func inSkippedDir(root, filePath string) bool {
+	rel, err := filepath.Rel(root, filePath)
+	if err != nil {
+		return false
+	}
+
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+
+	// The last element is the file itself, not a directory.
+	for _, part := range parts[:len(parts)-1] {
+		if skippedDirs[part] {
+			return true
+		}
+	}
+
+	return false
+}
+
+// gitMarkdownFiles lists markdown files git considers part of the working tree:
+// tracked plus untracked-but-not-ignored. Git collapses a nested repository or
+// worktree into a single directory entry, so its contents are never listed.
+func gitMarkdownFiles(root string) ([]string, error) {
+	cmd := exec.Command("git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ".")
+
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git ls-files: %w", err)
+	}
+
+	var files []string
+
+	for _, rel := range strings.Split(string(out), "\x00") {
+		if !strings.HasSuffix(rel, ".md") {
+			continue
+		}
+
+		filePath := filepath.Join(root, filepath.FromSlash(rel))
+
+		// A tracked file deleted from the working tree is still in the index.
+		if info, err := os.Stat(filePath); err != nil || info.IsDir() {
+			continue
+		}
+
+		files = append(files, filePath)
+	}
+
+	return files, nil
+}
+
+// walkMarkdownFiles is the non-git fallback; it also prunes skippedDirs early.
+func walkMarkdownFiles(root string) ([]string, error) {
+	var files []string
+
+	err := filepath.Walk(root, func(filePath string, fileInfo os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if fileInfo.IsDir() && skippedDirs[fileInfo.Name()] {
+			return filepath.SkipDir
+		}
+
+		if !fileInfo.IsDir() && strings.HasSuffix(fileInfo.Name(), ".md") {
+			files = append(files, filePath)
+		}
+
+		return nil
+	})
+
+	return files, err
 }
 
 func processFile(filePath string, checkMode bool) error {
