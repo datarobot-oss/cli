@@ -43,6 +43,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.ref }}
+          # GoReleaser stamps the binary with the latest reachable tag. In a
+          # shallow, tagless checkout that is v0.0.0, and plugins with a
+          # minimum dr version (xp needs >= 0.2.74) refuse to install, which
+          # breaks the Windows `dr build-studio` smoke test.
+          fetch-depth: 0
 
       # Trusted actions lane (#1031): when trusted-actions is set, the local
       # composite actions come from upstream main checked out into ci-tooling/
