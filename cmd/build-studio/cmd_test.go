@@ -351,13 +351,21 @@ func TestXPVersionWarning(t *testing.T) {
 	tests := []struct {
 		name    string
 		version string
+		managed bool
 		want    []string
 		notWant []string
 	}{
 		{
 			name:    "below Assist",
 			version: "2.2.0",
+			managed: true,
 			want:    []string{"xp 2.2.0", "Assist needs 2.3.0", "Analyze trace needs 2.5.0", "dr plugin update xp"},
+		},
+		{
+			name:    "not managed",
+			version: "2.2.0",
+			want:    []string{"xp 2.2.0", "Update the xp at /usr/local/bin/xp", "isn't a managed plugin"},
+			notWant: []string{"Update with: dr plugin update"},
 		},
 		{
 			name:    "between Assist and Analyze trace",
@@ -378,7 +386,7 @@ func TestXPVersionWarning(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := xpVersionWarning(tt.version)
+			got := xpVersionWarning(tt.version, tt.managed, "/usr/local/bin/xp")
 
 			if len(tt.want) == 0 {
 				assert.Empty(t, got)
@@ -510,4 +518,25 @@ func TestRunStudio_IgnoresOtherManagedXP(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, buf.String(), "xp 2.2.0 is older than Build Studio needs")
+	assert.Contains(t, buf.String(), "Update the xp at /managed/xp.sh")
+	assert.NotContains(t, buf.String(), "dr plugin update xp")
+}
+
+// TestRunStudio_ManagedXPGetsUpdateHint verifies that an old managed xp is
+// told to run `dr plugin update` (TestRunStudio_IgnoresOtherManagedXP covers
+// an xp that is not managed).
+func TestRunStudio_ManagedXPGetsUpdateHint(t *testing.T) {
+	buf, _ := studioWithXP(t, "2.2.0")
+
+	loadManagedPlugin = func(string) (*plugin.DiscoveredPlugin, error) {
+		p := discovered("xp", "/managed/xp.sh")
+		p.Manifest.Version = "2.2.0"
+
+		return &p, nil
+	}
+
+	_, err := runStudio(Cmd(), studioArgs{})
+
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "Update with: dr plugin update xp")
 }
