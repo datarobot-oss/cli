@@ -21,6 +21,7 @@
 //   - setUnknownArgGuards: walks the command tree after registration and installs
 //     an Args validator + RunE on every pure-parent command so unrecognised
 //     positional arguments produce a clear error instead of silently showing help.
+//     A token naming a feature-gated command gets a hint naming the gate.
 package cmd
 
 import (
@@ -28,6 +29,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/datarobot/cli/internal/features"
 	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/misc/reader"
 	"github.com/datarobot/cli/internal/state"
@@ -87,16 +89,60 @@ func setUnknownArgGuards(root *cobra.Command) {
 		return
 	}
 
-	root.Args = func(_ *cobra.Command, args []string) error {
-		if len(args) == 0 {
-			return nil
-		}
-
-		return fmt.Errorf("unknown command: %s", args[0])
-	}
+	root.Args = rejectUnknownCommand
 
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
 		return cmd.Help()
+	}
+}
+
+// rejectUnknownCommand is the Args validator for pure-parent commands. A
+// token naming a child that a disabled feature gate filtered out gets a hint
+// with the enable env var; any other token gets the plain "unknown command".
+func rejectUnknownCommand(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+
+	if hint := gatedCommandHint(cmd, args[0]); hint != nil {
+		return hint
+	}
+
+	return fmt.Errorf("unknown command: %s", args[0])
+}
+
+// gateHintOnFlagError is the root FlagErrorFunc, inherited by every command.
+// Cobra parses flags before Args runs, so `dr enclave list --foo` fails on the
+// flag first; this swaps that error for the gate hint when the first
+// positional token names a filtered command.
+func gateHintOnFlagError(cmd *cobra.Command, err error) error {
+	args := cmd.Flags().Args()
+	if len(args) == 0 {
+		return err
+	}
+
+	if hint := gatedCommandHint(cmd, args[0]); hint != nil {
+		return hint
+	}
+
+	return err
+}
+
+// gatedCommandHint returns a *features.GatedCommandError when token names a
+// child of cmd that a disabled gate filtered out, or nil otherwise.
+func gatedCommandHint(cmd *cobra.Command, token string) error {
+	gate, ok := features.FilteredGate(cmd, token)
+	if !ok {
+		return nil
+	}
+
+	// The hint says what to do, so the full usage block would only bury it.
+	cmd.SilenceUsage = true
+
+	return &features.GatedCommandError{
+		Token: token,
+		Path:  strings.TrimSpace(strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()) + " " + token),
+		Gate:  gate,
 	}
 }
 

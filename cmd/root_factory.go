@@ -409,13 +409,7 @@ using pre-built templates. Get from idea to production in minutes, not hours.
 		// setUnknownArgGuards' generic walk (that skips any command with a
 		// pre-existing RunE). So it gets the same "unknown command" Args
 		// validator explicitly here.
-		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) == 0 {
-				return nil
-			}
-
-			return fmt.Errorf("unknown command: %s", args[0])
-		},
+		Args: rejectUnknownCommand,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -423,6 +417,9 @@ using pre-built templates. Get from idea to production in minutes, not hours.
 
 	// Allow invoking commands in a case-insensitive manner.
 	cobra.EnableCaseInsensitive = true
+
+	// An unknown flag after a gated command's name must still produce the gate hint.
+	cmd.SetFlagErrorFunc(gateHintOnFlagError)
 
 	// Disable Cobra's default completion command since we have our own under 'self'.
 	cmd.CompletionOptions.DisableDefaultCmd = true
