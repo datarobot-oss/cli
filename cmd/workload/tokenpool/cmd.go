@@ -59,6 +59,7 @@ cluster cannot be reached for it answers 409.
 		setCmd(),
 		updateCmd(),
 		deleteCmd(),
+		autoSizeCmd(),
 		reservationCmd(),
 		entitlementCmd(),
 	)

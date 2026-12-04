@@ -61,6 +61,7 @@ type request struct {
 type fakeAPI struct {
 	mu    sync.Mutex
 	calls []request
+	seen  map[string]int
 }
 
 func (f *fakeAPI) requests() []request {
@@ -88,7 +89,15 @@ func (f *fakeAPI) sent() []request {
 func serve(t *testing.T, routes map[string]answer) *fakeAPI {
 	t.Helper()
 
-	f := &fakeAPI{}
+	return serveSeq(t, routes, nil)
+}
+
+// serveSeq is serve with routes whose answer changes from call to call: the
+// nth call to a route in seq gets its nth answer, the last one repeated.
+func serveSeq(t *testing.T, routes map[string]answer, seq map[string][]answer) *fakeAPI {
+	t.Helper()
+
+	f := &fakeAPI{seen: map[string]int{}}
 
 	all := map[string]answer{"GET /api/v2/account/info/": {http.StatusOK, `{"uid":"` + selfID + `"}`}}
 	for k, v := range routes {
@@ -106,11 +115,19 @@ func serve(t *testing.T, routes map[string]answer) *fakeAPI {
 			}
 		}
 
+		route := r.Method + " " + r.URL.EscapedPath()
+
 		f.mu.Lock()
 		f.calls = append(f.calls, request{method: r.Method, path: r.URL.EscapedPath(), body: body})
+		n := f.seen[route]
+		f.seen[route]++
 		f.mu.Unlock()
 
-		a, ok := all[r.Method+" "+r.URL.EscapedPath()]
+		a, ok := all[route]
+		if answers := seq[route]; len(answers) > 0 {
+			a, ok = answers[min(n, len(answers)-1)], true
+		}
+
 		if !ok {
 			t.Errorf("unexpected call: %s %s", r.Method, r.URL.EscapedPath())
 

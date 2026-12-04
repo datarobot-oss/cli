@@ -15,9 +15,11 @@
 package workload
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/drapi"
@@ -157,6 +159,25 @@ func DeleteTokenPool(workloadID string) error {
 	_, err := tokenPoolCall[struct{}](http.MethodDelete, "token pool", nil, workloadID)
 
 	return err
+}
+
+// AutoSizeTokenPool asks the workload's cluster to measure the workload with
+// a benchmark and size the pool from the result. It answers at once, with the
+// pool as it is when the run starts; the run itself happens on the cluster.
+func AutoSizeTokenPool(workloadID string) (*TokenPool, error) {
+	return tokenPoolCall[TokenPool](http.MethodPost, "token pool auto-size", map[string]any{}, workloadID, "autoSize")
+}
+
+// WaitForTokenPool reads the pool every interval until done says it has
+// arrived or timeout passes, forgiving a few transient failures in a row as
+// the workload waits do. The last pool read comes back with any error.
+func WaitForTokenPool(
+	ctx context.Context,
+	workloadID string,
+	interval, timeout time.Duration,
+	done func(*TokenPool) bool,
+) (*TokenPool, error) {
+	return pollUntil(ctx, workloadID, GetTokenPool, interval, timeout, done, nil)
 }
 
 // ListTokenReservations reads the reservations on the pool.

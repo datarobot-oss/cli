@@ -365,6 +365,7 @@ dr workload token-pool get    [<workload-id>] [--output-format text|json]
 dr workload token-pool set    [<workload-id>] [pool flags] [--yes] [--output-format text|json]
 dr workload token-pool update [<workload-id>] [pool flags] [--clear-latency-targets] [--output-format text|json]
 dr workload token-pool delete [<workload-id>] [--yes]
+dr workload token-pool auto-size [<workload-id>] [--wait] [--poll-interval <d>] [--poll-timeout <d>] [--output-format text|json]
 
 dr workload token-pool reservation list   [<workload-id>]
 dr workload token-pool reservation get    [<workload-id>] <name>
@@ -385,6 +386,7 @@ dr workload token-pool entitlement delete [<workload-id>] <user-id|me> [--yes]
 | `token-pool set`                | `PUT    /api/v2/workloads/{id}/tokenPool`                                 |
 | `token-pool update`             | `PATCH  /api/v2/workloads/{id}/tokenPool`                                 |
 | `token-pool delete`             | `DELETE /api/v2/workloads/{id}/tokenPool`                                 |
+| `token-pool auto-size`          | `POST   /api/v2/workloads/{id}/tokenPool/autoSize`                        |
 | `reservation list/create`       | `GET/POST /api/v2/workloads/{id}/tokenPool/reservations`                  |
 | `reservation get/update/delete` | `GET/PATCH/DELETE /api/v2/workloads/{id}/tokenPool/reservations/{name}`   |
 | `entitlement list/create`       | `GET/POST /api/v2/workloads/{id}/tokenPool/entitlements`                  |
@@ -404,6 +406,8 @@ The workload id may be left out in a project directory, as for every other subco
 - `--clear-latency-targets` (`update` only): remove the latency targets.
 
 `set` replaces every setting: one not given goes back to its default (tokens per minute and concurrency slots `auto`, no request limit, objective `balanced`, no latency targets). Because that can reset settings nobody named, `set` reads the pool first, lists each setting that will change on stderr, and asks before sending. `--yes` skips the question, not the list, which is not printed under `--output-format json`. A size left out becomes `auto`, which keeps the pool's current size and sizes it by estimate again, so the list says so rather than calling it a reset. A pool that does not exist yet has nothing to reset and is created without asking. `update` changes only the settings given.
+
+**Auto-size.** `auto-size` asks the workload's cluster to measure the workload with a benchmark and set the pool's size from the result. The run happens on the cluster; the command sends an empty body, prints the pool as the server answers it, and says sizing has started. With `--wait` it reads the pool every `--poll-interval` (10s by default) until its sizing source is `calibration` and its phase is no longer pending, or `--poll-timeout` (15m by default) passes, then prints the pool. The route is proposed and not yet on every server, so how the wait recognizes a finished run may change.
 
 **Reservations.** `create` needs at least one `--member` (repeat it, or separate ids with commas) and `--tokens-per-minute`, the capacity kept, a multiple of 60; one larger than the pool has left is refused. `--start` and `--end` take an RFC 3339 timestamp with a UTC offset; without `--start` the reservation holds from now, without `--end` until it is deleted. A reservation starts `Pending`; once it is `Active`, give each member an entitlement on it with `entitlement create --reservation <name>`. Only the window can change: `update` replaces it as a whole, so `--end` on its own makes the reservation hold from now, and `--clear-window` makes it hold from now until deleted. To change the members or capacity, delete the reservation and create it again; deleting it deletes its members' entitlements on it.
 

@@ -15,11 +15,13 @@
 package workload
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/datarobot/cli/internal/drapi"
 	"github.com/stretchr/testify/assert"
@@ -42,6 +44,7 @@ func TestTokenPool_MethodsAndRoutes(t *testing.T) {
 		{"put pool", http.MethodPut, pool, `{}`, func() error { _, err := PutTokenPool("wl-1", map[string]any{}); return err }},
 		{"patch pool", http.MethodPatch, pool, `{}`, func() error { _, err := UpdateTokenPool("wl-1", map[string]any{"objective": "latency"}); return err }},
 		{"delete pool", http.MethodDelete, pool, ``, func() error { return DeleteTokenPool("wl-1") }},
+		{"auto-size pool", http.MethodPost, pool + "/autoSize", `{}`, func() error { _, err := AutoSizeTokenPool("wl-1"); return err }},
 		{"list reservations", http.MethodGet, pool + "/reservations", `{"count":0,"data":[]}`, func() error { _, err := ListTokenReservations("wl-1"); return err }},
 		{"get reservation", http.MethodGet, pool + "/reservations/a%2Fb", `{"name":"a/b"}`, func() error { _, err := GetTokenReservation("wl-1", "a/b"); return err }},
 		{"create reservation", http.MethodPost, pool + "/reservations", `{"name":"r"}`, func() error { _, err := CreateTokenReservation("wl-1", map[string]any{"name": "r"}); return err }},
@@ -79,6 +82,45 @@ func TestTokenPool_MethodsAndRoutes(t *testing.T) {
 			require.NoError(t, c.call())
 		})
 	}
+}
+
+// An auto-size sends an empty object and decodes the pool it answers with.
+func TestAutoSizeTokenPool_SendsAnEmptyBody(t *testing.T) {
+	serveAPI(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		assert.NoError(t, err)
+		assert.JSONEq(t, `{}`, string(raw))
+		w.WriteHeader(http.StatusAccepted)
+		fmt.Fprint(w, `{"sizing":{"source":"estimate","calibrationId":null},"status":{"phase":"Pending"}}`)
+	}))
+
+	pool, err := AutoSizeTokenPool("wl-1")
+	require.NoError(t, err)
+	assert.Equal(t, "estimate", pool.Sizing.Source)
+	assert.Equal(t, "Pending", *pool.Status.Phase)
+}
+
+// The wait reads the pool until done says so, and hands back the last read.
+func TestWaitForTokenPool_StopsWhenDone(t *testing.T) {
+	calls := 0
+
+	serveAPI(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+
+		source := "estimate"
+		if calls >= 3 {
+			source = "calibration"
+		}
+
+		fmt.Fprint(w, `{"sizing":{"source":"`+source+`"}}`)
+	}))
+
+	pool, err := WaitForTokenPool(context.Background(), "wl-1", time.Millisecond, time.Minute, func(p *TokenPool) bool {
+		return p.Sizing.Source == "calibration"
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "calibration", pool.Sizing.Source)
+	assert.Equal(t, 3, calls)
 }
 
 // A null in a PATCH body is sent as null, which is how the API reads
