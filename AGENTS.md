@@ -237,6 +237,7 @@ Feature gates allow commands to be hidden until ready for release. For comprehen
 **Quick reference:**
 - Gate a command via `features.SetGate(cmd, features.GateX)` and register the name in `internal/features/registry.go`
 - Enable via env var: `DATAROBOT_CLI_FEATURE_<NAME>=true` (e.g., `DATAROBOT_CLI_FEATURE_PIPELINE=true`)
+- `dr self features` lists every registered gate, its status, and graduated gates, straight from the registry
 - Gate names are registry-checked: `cmd/feature_gates_test.go` fails on any annotation naming an unregistered gate
 - Removing a gate at GA: delete the annotation, delete the `Gate` entry, and add a `Tombstone` to the registry
 - Currently supported: environment variables only (config file support planned)
