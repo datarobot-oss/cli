@@ -21,7 +21,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/datarobot/cli/internal/plugin"
+	"github.com/muesli/termenv"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
@@ -431,6 +433,24 @@ func TestRunStudio_WarnsOnOldXPAndStillStarts(t *testing.T) {
 	assert.Zero(t, exitCode)
 	assert.Contains(t, buf.String(), "xp 2.3.1 is older than Build Studio needs: Analyze trace needs 2.5.0")
 	assert.Equal(t, []string{"--port", "9000"}, *gotArgs, "xp should still start with the same args")
+}
+
+// TestRunStudio_WarningStyledForStderr verifies that the warning and banner
+// are styled for stderr, where they are written, not for stdout: a stdout that
+// supports color must not put escape codes into a stderr that doesn't.
+func TestRunStudio_WarningStyledForStderr(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
+
+	buf, _ := studioWithXP(t, "2.3.1")
+
+	_, err := runStudio(Cmd(), studioArgs{})
+
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "older than Build Studio needs")
+	assert.NotContains(t, buf.String(), "\x1b[", "stderr is a buffer, so it should get no escape codes")
 }
 
 func TestRunStudio_NoWarningForCurrentXP(t *testing.T) {

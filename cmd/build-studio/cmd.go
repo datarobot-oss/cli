@@ -174,11 +174,15 @@ func runStudio(cmd *cobra.Command, args studioArgs) (int, error) {
 
 	// Warnings and the banner go to stderr so stdout stays reserved for xp's
 	// own output (e.g. under --output-format json).
+	// Styled for stderr, not stdout, so a redirected stderr gets no escape
+	// codes and a terminal stderr behind a piped stdout keeps its color.
+	styles := tui.StylesFor(stderr)
+
 	if msg := xpVersionWarning(xpVersionAtLaunch(xp)); msg != "" {
-		fmt.Fprintln(stderr, tui.WarnStyle.Render(msg))
+		fmt.Fprintln(stderr, styles.Warn.Render(msg))
 	}
 
-	fmt.Fprintln(stderr, tui.InfoStyle.Render("🔌 Running plugin: "+xpPluginName))
+	fmt.Fprintln(stderr, styles.Info.Render("🔌 Running plugin: "+xpPluginName))
 	log.Debug("Executing plugin", "name", xpPluginName, "executable", xp.Executable)
 
 	var execOpts []plugin.ExecOption

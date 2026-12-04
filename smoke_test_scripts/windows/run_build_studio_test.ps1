@@ -3,7 +3,9 @@
 # 1. `dr build-studio --help` prints the command's own help.
 # 2. `dr build-studio --yes --port <free port>` installs the xp and opencode
 #    plugins from the public plugin registry into a sandbox, and xp answers
-#    HTTP on that port. Skipped when the registry or DataRobot isn't reachable.
+#    HTTP on that port, with Assist (OpenCode) started. Skipped when there is
+#    no token or the registry or DataRobot isn't reachable, except in CI, where
+#    either fails the test.
 #
 # The live start needs DataRobot credentials, because xp requires them:
 # DATAROBOT_ENDPOINT (defaults to https://app.datarobot.com/api/v2) and
@@ -93,14 +95,18 @@ Write-SuccessMsg "dr build-studio --help prints the command's help"
 $endpoint = if ($env:DATAROBOT_ENDPOINT) { $env:DATAROBOT_ENDPOINT } else { "https://app.datarobot.com/api/v2" }
 $token = if ($env:DATAROBOT_API_TOKEN) { $env:DATAROBOT_API_TOKEN } else { $env:DR_API_TOKEN }
 
+# In CI a missing token or an unreachable host fails the test instead of
+# skipping it, so the step can't pass without the live start having run.
 if ([string]::IsNullOrEmpty($token)) {
+    if ($env:CI) {
+        Write-ErrorMsg "Neither DATAROBOT_API_TOKEN nor DR_API_TOKEN is set, so the live start can't run."
+        exit 1
+    }
     Write-InfoMsg "Skipping the live start: neither DATAROBOT_API_TOKEN nor DR_API_TOKEN is set."
     exit 0
 }
 
-# Any HTTP answer, even an error status, means the host is reachable. In CI
-# an unreachable host fails the test instead of skipping it, so the step
-# can't pass without the live start having run.
+# Any HTTP answer, even an error status, means the host is reachable.
 $endpointHost = ([System.Uri]$endpoint).GetLeftPart([System.UriPartial]::Authority)
 foreach ($probe in @($RegistryUrl, $endpointHost)) {
     if ((Get-HttpStatus -Url $probe) -eq 0) {
@@ -134,6 +140,7 @@ $env:DATAROBOT_ENDPOINT = $endpoint
 $env:DATAROBOT_API_TOKEN = $token
 
 $proc = $null
+$status = 0
 try {
     Write-InfoMsg "Running: dr build-studio --yes --port $port --plain-output (sandbox $sandbox)"
     $dr = (Get-Command dr -CommandType Application | Select-Object -First 1).Source
@@ -147,7 +154,6 @@ try {
     $null = $proc.Handle
 
     $deadline = (Get-Date).AddSeconds($StartTimeoutSec)
-    $status = 0
     while ((Get-Date) -lt $deadline) {
         $status = Get-HttpStatus -Url $url
         if ($status -eq 200) {
@@ -193,10 +199,19 @@ try {
         Where-Object { $_.Path -and $_.Path.StartsWith($sandbox, [System.StringComparison]::OrdinalIgnoreCase) } |
         ForEach-Object { & taskkill.exe /PID $_.Id /T /F 2>&1 | Out-Null }
 
-    if ($failed) {
-        Show-Log -Title "dr build-studio stdout" -Path $stdoutLog
-        Show-Log -Title "dr build-studio stderr" -Path $stderrLog
+    # xp starts Assist (OpenCode) before it serves HTTP, and when that fails
+    # it only warns on stderr and keeps serving, so a 200 alone doesn't show
+    # that Build Studio works. Read the log once nothing writes to it.
+    if ($status -eq 200 -and (Test-Path $stderrLog) -and
+        (Select-String -Path $stderrLog -Pattern "assist startup failed" -SimpleMatch -Quiet)) {
+        Write-ErrorMsg "Build Studio answered HTTP 200, but Assist (OpenCode) failed to start"
+        $failed = $true
     }
+
+    # Always shown: a passing run's logs are the evidence that both plugins
+    # started on Windows.
+    Show-Log -Title "dr build-studio stdout" -Path $stdoutLog
+    Show-Log -Title "dr build-studio stderr" -Path $stderrLog
 
     foreach ($key in $saved.Keys) {
         if ($null -eq $saved[$key]) {

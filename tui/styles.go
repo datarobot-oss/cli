@@ -66,6 +66,7 @@ type WriterStyles struct {
 	Base  lipgloss.Style
 	Info  lipgloss.Style
 	Hint  lipgloss.Style
+	Warn  lipgloss.Style
 	Error lipgloss.Style
 }
 
@@ -82,6 +83,7 @@ func StylesFor(w io.Writer) WriterStyles {
 		Base:  BaseTextStyle.Renderer(r),
 		Info:  InfoStyle.Renderer(r),
 		Hint:  HintStyle.Renderer(r),
+		Warn:  WarnStyle.Renderer(r),
 		Error: ErrorStyle.Renderer(r),
 	}
 }
