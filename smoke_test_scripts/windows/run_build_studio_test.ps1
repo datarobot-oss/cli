@@ -3,9 +3,15 @@
 # 1. `dr build-studio --help` prints the command's own help.
 # 2. `dr build-studio --yes --port <free port>` installs the xp and opencode
 #    plugins from the public plugin registry into a sandbox, and xp answers
-#    HTTP on that port, with Assist (OpenCode) started. Skipped when there is
-#    no token or the registry or DataRobot isn't reachable, except in CI, where
+#    HTTP on that port without reporting that it failed to spawn Assist
+#    (OpenCode). It doesn't check that Assist is up: the opencode plugin may
+#    still exit afterwards (for example at its OpenCode install prompt, which
+#    has no terminal here), and xp keeps serving. Skipped when there is no
+#    token or the registry or DataRobot isn't reachable, except in CI, where
 #    either fails the test.
+#
+# Needs PowerShell 7 (pwsh): under Windows PowerShell 5.1, taskkill's stderr in
+# the cleanup becomes a terminating error and skips the rest of it.
 #
 # The live start needs DataRobot credentials, because xp requires them:
 # DATAROBOT_ENDPOINT (defaults to https://app.datarobot.com/api/v2) and
@@ -14,6 +20,8 @@
 # your own plugins or config.
 #
 #   $env:DR_API_TOKEN = "<token>"; .\smoke_test_scripts\windows\run_build_studio_test.ps1
+
+#Requires -Version 7
 
 $ErrorActionPreference = "Stop"
 
@@ -199,17 +207,18 @@ try {
         Where-Object { $_.Path -and $_.Path.StartsWith($sandbox, [System.StringComparison]::OrdinalIgnoreCase) } |
         ForEach-Object { & taskkill.exe /PID $_.Id /T /F 2>&1 | Out-Null }
 
-    # xp starts Assist (OpenCode) before it serves HTTP, and when that fails
-    # it only warns on stderr and keeps serving, so a 200 alone doesn't show
-    # that Build Studio works. Read the log once nothing writes to it.
+    # xp spawns Assist (OpenCode) before it serves HTTP, and when the spawn
+    # fails it only warns on stderr and keeps serving. This catches that, not
+    # an opencode that exits after the spawn (xp logs "bootstrap skipped").
+    # Read the log once nothing writes to it.
     if ($status -eq 200 -and (Test-Path $stderrLog) -and
         (Select-String -Path $stderrLog -Pattern "assist startup failed" -SimpleMatch -Quiet)) {
-        Write-ErrorMsg "Build Studio answered HTTP 200, but Assist (OpenCode) failed to start"
+        Write-ErrorMsg "Build Studio answered HTTP 200, but xp failed to spawn Assist (OpenCode)"
         $failed = $true
     }
 
-    # Always shown: a passing run's logs are the evidence that both plugins
-    # started on Windows.
+    # Always shown: a passing run's logs are the evidence of what both plugins
+    # did on Windows, including whether Assist came up.
     Show-Log -Title "dr build-studio stdout" -Path $stdoutLog
     Show-Log -Title "dr build-studio stderr" -Path $stderrLog
 
