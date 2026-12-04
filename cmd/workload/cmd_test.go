@@ -56,3 +56,23 @@ func TestCmd_RegistersEveryVerbWithoutTheGate(t *testing.T) {
 		assert.True(t, registered[name], "dr workload %s must be registered without the gate", name)
 	}
 }
+
+// token-pool is in alpha: out of the tree until its gate is set, and in it
+// once it is.
+func TestCmd_TokenPoolIsBehindTheAlphaGate(t *testing.T) {
+	has := func() bool {
+		for _, sub := range Cmd().Commands() {
+			if sub.Name() == "token-pool" {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	t.Setenv("DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA", "")
+	assert.False(t, has(), "token-pool must be hidden without the gate")
+
+	t.Setenv("DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA", "true")
+	assert.True(t, has(), "token-pool must be registered with the gate")
+}

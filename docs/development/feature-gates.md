@@ -39,23 +39,23 @@ The registry-walk test builds the full command tree with every gate enabled, reg
 
 ### Active gates
 
-| Gate constant                 | Env var                                 | Gates         |
-| ----------------------------- | --------------------------------------- | ------------- |
-| `features.GateEnclave`        | `DATAROBOT_CLI_FEATURE_ENCLAVE`         | `dr enclave`  |
-| `features.GatePipeline`       | `DATAROBOT_CLI_FEATURE_PIPELINE`        | `dr pipeline` |
-| `features.GatePlatformInfo`   | `DATAROBOT_CLI_FEATURE_PLATFORM_INFO`   | `dr info`     |
-| `features.GatePlatformDoctor` | `DATAROBOT_CLI_FEATURE_PLATFORM_DOCTOR` | `dr doctor`   |
+| Gate constant                 | Env var                                 | Gates                    |
+| ----------------------------- | --------------------------------------- | ------------------------ |
+| `features.GateEnclave`        | `DATAROBOT_CLI_FEATURE_ENCLAVE`         | `dr enclave`             |
+| `features.GatePipeline`       | `DATAROBOT_CLI_FEATURE_PIPELINE`        | `dr pipeline`            |
+| `features.GatePlatformInfo`   | `DATAROBOT_CLI_FEATURE_PLATFORM_INFO`   | `dr info`                |
+| `features.GatePlatformDoctor` | `DATAROBOT_CLI_FEATURE_PLATFORM_DOCTOR` | `dr doctor`              |
+| `features.GateWorkloadAlpha`  | `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA`  | `dr workload token-pool` |
 
 ### Graduated gates (tombstones)
 
-| Gate             | Graduated in | Used to gate                         |
-| ---------------- | ------------ | ------------------------------------ |
-| `workload`       | v0.9.0       | `dr workload`, `dr artifact`         |
-| `workload-alpha` | v0.13.1      | `workload config`, `up`, `promote`   |
-| `build-studio`   | v0.19.0      | `dr build-studio`                    |
-| `private-ca`     | v0.2.76      | private-CA TLS flags (runtime check) |
+| Gate           | Graduated in | Used to gate                         |
+| -------------- | ------------ | ------------------------------------ |
+| `workload`     | v0.9.0       | `dr workload`, `dr artifact`         |
+| `build-studio` | v0.19.0      | `dr build-studio`                    |
+| `private-ca`   | v0.2.76      | private-CA TLS flags (runtime check) |
 
-Tombstones are lifecycle records, not permanent name reservations. If a gate is reintroduced (as `pipeline`'s was, after its first GA), the tombstone is replaced by a registry entry.
+Tombstones are lifecycle records, not permanent name reservations. If a gate is reintroduced (as `pipeline`'s and `workload-alpha`'s were, after their first GA), the tombstone is replaced by a registry entry.
 
 ## Gate Lifecycle
 

@@ -40,20 +40,21 @@ Starting from source code rather than from a spec you already have? The [spec re
 
 ## Command groups
 
-| Command                | Endpoint                                     | Purpose                                             |
-| ---------------------- | -------------------------------------------- | --------------------------------------------------- |
-| `dr workload create`   | `POST   /api/v2/workloads/`                  | Deploy a workload from a spec.                      |
-| `dr workload get`      | `GET    /api/v2/workloads/{id}/`             | Show a single workload.                             |
-| `dr workload list`     | `GET    /api/v2/workloads/`                  | List workloads, optionally filtered by status.      |
-| `dr workload delete`   | `DELETE /api/v2/workloads/{id}/`             | Delete a workload.                                  |
-| `dr workload start`    | `POST   /api/v2/workloads/{id}/start`        | Start a stopped workload.                           |
-| `dr workload stop`     | `POST   /api/v2/workloads/{id}/stop`         | Stop a running workload.                            |
-| `dr workload settings` | `GET/PATCH /api/v2/workloads/{id}/settings/` | Show or change replicas, autoscaling and resources. |
-| `dr workload status`   | `GET    /api/v2/workloads/{id}/`             | Print the bare status value.                        |
-| `dr workload diagnose` | `GET    /api/v2/workloads/{id}/protons/…`    | Explain why a workload is in its state.             |
-| `dr workload endpoint` | `GET    /api/v2/workloads/{id}/`             | Print the endpoint URL.                             |
-| `dr workload logs`     | `GET    /api/v2/otel/workload/{id}/logs/`    | Show a workload's container logs.                   |
-| `dr workload events`   | `GET    /api/v2/workloads/{id}/events/`      | Show a workload's lifecycle events.                 |
+| Command                  | Endpoint                                     | Purpose                                                                            |
+| ------------------------ | -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `dr workload create`     | `POST   /api/v2/workloads/`                  | Deploy a workload from a spec.                                                     |
+| `dr workload get`        | `GET    /api/v2/workloads/{id}/`             | Show a single workload.                                                            |
+| `dr workload list`       | `GET    /api/v2/workloads/`                  | List workloads, optionally filtered by status.                                     |
+| `dr workload delete`     | `DELETE /api/v2/workloads/{id}/`             | Delete a workload.                                                                 |
+| `dr workload start`      | `POST   /api/v2/workloads/{id}/start`        | Start a stopped workload.                                                          |
+| `dr workload stop`       | `POST   /api/v2/workloads/{id}/stop`         | Stop a running workload.                                                           |
+| `dr workload settings`   | `GET/PATCH /api/v2/workloads/{id}/settings/` | Show or change replicas, autoscaling and resources.                                |
+| `dr workload status`     | `GET    /api/v2/workloads/{id}/`             | Print the bare status value.                                                       |
+| `dr workload diagnose`   | `GET    /api/v2/workloads/{id}/protons/…`    | Explain why a workload is in its state.                                            |
+| `dr workload endpoint`   | `GET    /api/v2/workloads/{id}/`             | Print the endpoint URL.                                                            |
+| `dr workload logs`       | `GET    /api/v2/otel/workload/{id}/logs/`    | Show a workload's container logs.                                                  |
+| `dr workload events`     | `GET    /api/v2/workloads/{id}/events/`      | Show a workload's lifecycle events.                                                |
+| `dr workload token-pool` | `GET/PATCH /api/v2/workloads/{id}/settings/` | Alpha: manage an llm workload's token governance. See [`token-pool`](#token-pool). |
 
 ## Subcommands
 
@@ -349,6 +350,52 @@ dr workload events [<workload-id>] [--dir <path>] [--limit N] [--type <text>]...
 - `--output-format <text|json>`: output format. Defaults to `text`. JSON is one `{"events": [...]}` document, with `[]` when nothing matched.
 
 The event route takes no filters of its own, so the trail is read whole and narrowed on your side. A workload's trail is short, a page or two at most, so this costs nothing you would notice.
+
+### `token-pool`
+
+> [!NOTE]
+> **Alpha.** `token-pool` is behind the `workload-alpha` feature gate: set `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true` to use it. The runtime fields it sets are new on the server, so its flags and output may still change.
+
+Manage the token governance of an `llm` workload: a token pool its callers share. It is also available under the alias `pool`. Token governance is part of the workload's runtime: `runtime.tokenGovernance` is what was asked for, and `runtime.resolvedTokenGovernance` is the platform's measurement of the pool's size. The pool's limits are either stated (`set`) or measured once the model serves (`auto-size`), never both; `disable` turns governance off. Only an `llm` workload takes token governance, and only on a cluster where it is enabled; the platform refuses it otherwise with `422` and says why, and the CLI prints that reason.
+
+Reading needs a role on the workload and changing it needs the owner role. The platform answers a caller without one as if the workload did not exist, with `404`.
+
+```bash
+dr workload token-pool get       [<workload-id>] [--output-format text|json]
+dr workload token-pool set       [<workload-id>] --max-tokens-per-1-minute <N> [limit flags] [--yes] [--wait] [--output-format text|json]
+dr workload token-pool auto-size [<workload-id>] [--yes] [--wait] [--output-format text|json]
+dr workload token-pool disable   [<workload-id>] [--yes] [--wait] [--output-format text|json]
+```
+
+| Command                | Endpoint                                  | Body sent                                                                           |
+| ---------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| `token-pool get`       | `GET    /api/v2/workloads/{id}/settings/` | none                                                                                |
+| `token-pool set`       | `PATCH  /api/v2/workloads/{id}/settings/` | the runtime, with `tokenGovernance: {"enabled": true, "limits": {...}}`             |
+| `token-pool auto-size` | `PATCH  /api/v2/workloads/{id}/settings/` | the runtime, with `tokenGovernance: {"enabled": true, "optimizeFor": "throughput"}` |
+| `token-pool disable`   | `PATCH  /api/v2/workloads/{id}/settings/` | the runtime, with `tokenGovernance: {"enabled": false}`                             |
+
+`get` prints `runtime.tokenGovernance` and `runtime.resolvedTokenGovernance` as the workload's current containers have them, one row per field under its name in the runtime, and names a settings change still being rolled out. `resolvedTokenGovernance.state` is `sizing` while the measurement runs, `ready` once the size is set, and `failed` with a `reason` otherwise.
+
+**Limit flags** (`set`). Each is a whole number above zero, and only the ones given are sent.
+
+- `--max-tokens-per-1-minute <N>` (required): tokens per minute the pool admits, input and output together.
+- `--max-requests-per-1-minute <N>`: requests per minute the pool admits. When not given, the platform derives it from the tokens per minute.
+- `--max-tokens-per-1-day <N>`, `--max-requests-per-1-day <N>`: the daily limits.
+- `--max-requests-in-flight <N>`: the most requests the pool lets run at the same time.
+
+**Auto-size.** `auto-size` asks for the pool's limits to be measured for throughput, the one target the platform has: the most tokens per minute the model serves, and the requests per minute and requests in flight at that point. The new containers start serving once the measurement is done.
+
+**How a change is made.** Each change reads the runtime and sends it back whole with `tokenGovernance` replaced, as `dr workload settings` does, leaving out `resolvedTokenGovernance` and the resolved bundle, which are the platform's answers rather than requests. `set` and `auto-size` also leave out the deprecated `tokenGrid`, which the platform does not take beside `tokenGovernance`; `disable` leaves it as it is. The platform carries the change out as a rolling replacement: new containers come up and the old ones keep answering until they are ready. That is why every change asks first; `--yes` skips the question, not the announcement on stderr, and `DATAROBOT_CLI_NON_INTERACTIVE=1` stands in for `--yes`. A change is refused while another replacement is in flight. Without `--wait` the command returns once the platform has accepted the change and names the replacement. With `--wait` it follows the replacement, waits for the workload to run on the new containers (`--poll-interval`, 10s by default; `--poll-timeout`, 30m by default, for the whole wait), then prints the token governance they have. A replacement that fails leaves the workload on the runtime it had, and a measurement that failed is reported with its reason; both exit non-zero.
+
+With `--output-format json`, stdout is one `{"tokenPool": {...}}` document: `workloadId`, `tokenGovernance` and `resolvedTokenGovernance` under the API's own field names, `replacement`, and for a change a `status` of `requested`, `applied` or `unconfirmed`.
+
+```bash
+export DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true
+dr workload token-pool auto-size --wait
+dr workload token-pool get
+dr workload token-pool set --max-tokens-per-1-minute 600000 --max-requests-in-flight 32 --yes
+dr workload token-pool disable
+```
 
 ## Working in a project directory
 
