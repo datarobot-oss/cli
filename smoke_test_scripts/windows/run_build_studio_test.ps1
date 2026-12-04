@@ -229,3 +229,6 @@ if ($failed) {
 }
 
 Write-SuccessMsg "dr build-studio smoke test passed"
+# GitHub's pwsh shell ends the step with `exit $LASTEXITCODE`, which here is
+# the cleanup taskkill's code for a process that had already exited.
+exit 0
