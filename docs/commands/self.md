@@ -99,6 +99,36 @@ Configuration initialized. Using config file: /Users/username/.config/datarobot/
 - Debug configuration issues
 - Confirm API endpoint and settings before deployment
 
+### `features`
+
+List the CLI's feature gates and whether each one is enabled.
+
+```bash
+dr self features
+```
+
+Some commands are hidden behind feature gates while they are in alpha. This command shows every gate in this version of `dr`: its stage, the release it shipped in, whether it is enabled in the current environment, the environment variable that enables it, and a short description. A second table lists graduated gates. Those features are generally available, so their `DATAROBOT_CLI_FEATURE_*` variables are no longer needed and can be removed.
+
+A gate is enabled only when its variable is `true` (any case) or `1`. Other values, such as `yes`, leave it disabled.
+
+The output fits the terminal width. When the terminal is too narrow for the gates table, each gate is listed as a short block instead, so the environment variable is never split across lines. Piped output is not wrapped.
+
+**Options:**
+
+- `--output-format`&mdash;output format (`text` or `json`, default: `text`). JSON output is a single object with a `gates` array and a `graduated` array.
+
+**Examples:**
+
+```bash
+# List gates, with one enabled
+DATAROBOT_CLI_FEATURE_ENCLAVE=true dr self features
+
+# List gates as JSON
+dr self features --output-format json
+```
+
+See [Feature gates](../development/feature-gates.md) for how gates work.
+
 ### `plugin`
 
 Plugin packaging and development tools for creating and publishing CLI plugins. These subcommands are for plugin authors and registry maintainers.

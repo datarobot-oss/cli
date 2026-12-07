@@ -200,6 +200,7 @@ dr
     │   ├── uninstall  Uninstall completions
     │   └── <shell>    Generate script (bash|zsh|fish|powershell)
     ├── config         Display configuration settings
+    ├── features       List feature gates and whether they are enabled
     ├── plugin         Plugin packaging and development tools
     │   ├── add        Add a packaged plugin version to a registry file
     │   ├── publish    Package and publish a plugin in one step
