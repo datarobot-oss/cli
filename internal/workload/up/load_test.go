@@ -446,3 +446,26 @@ func TestLoad_DryRunPreviewsTheEdit(t *testing.T) {
 	assert.Equal(t, 1, loaded.Env.KeysAdded)
 	assert.NotContains(t, loaded.Manifest.EnvVarNames(), "REGION")
 }
+
+func TestLoad_ExpandsEnvironmentVariables(t *testing.T) {
+	dir := t.TempDir()
+	writeManifest(t, dir, strings.Replace(boundManifest, "value: debug", "value: $DR_TEST_LOG_LEVEL", 1))
+
+	t.Setenv("DR_TEST_LOG_LEVEL", "info")
+
+	loaded, err := Load(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(loaded.Compiled.Payload), `{"name":"LOG_LEVEL","value":"info"}`)
+}
+
+func TestLoad_UnsetVariableFails(t *testing.T) {
+	dir := t.TempDir()
+	writeManifest(t, dir, strings.Replace(boundManifest, "value: debug", "value: ${DR_TEST_UNSET_VAR}", 1))
+
+	_, err := Load(dir)
+
+	var validation *manifest.ValidationError
+
+	require.ErrorAs(t, err, &validation)
+	assert.Contains(t, err.Error(), "environment variable DR_TEST_UNSET_VAR is not set")
+}
