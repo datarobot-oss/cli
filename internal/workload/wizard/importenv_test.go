@@ -1757,12 +1757,10 @@ func TestSyncEnv_StillRotatesThroughASharedEnvironmentThatDeclaresEverything(t *
 	require.Len(t, *sent, 1)
 }
 
-// llmGatewayModel is the LLM_MODEL the agent template ships. The entropy test
-// reads it as a random token, which is how it came to be called a secret.
+// llmGatewayModel is the agent template's LLM_MODEL. Its entropy scores it as a secret.
 const llmGatewayModel = "datarobot/anthropic/claude-sonnet-4-5-20250929"
 
-// declaringLiteral is a project whose manifest already carries name as the
-// literal value, the way the agent template writes it.
+// declaringLiteral is a project whose manifest already holds name as a literal.
 func declaringLiteral(t *testing.T, name, value string) string {
 	t.Helper()
 
@@ -1776,8 +1774,7 @@ func declaringLiteral(t *testing.T, name, value string) string {
 	return dir
 }
 
-// ALIFE-2089: the same model name in .env and the manifest is not drift,
-// however random the classifier thinks it looks.
+// An identical literal in .env and the manifest is not drift, even if it looks random.
 func TestRun_SameLiteralTheClassifierCallsSecretIsNotDrift(t *testing.T) {
 	require.Equal(t, EnvSecret, ClassifyEnv("LLM_MODEL", llmGatewayModel).Kind, "the premise: entropy convicts it")
 
@@ -1793,7 +1790,7 @@ func TestRun_SameLiteralTheClassifierCallsSecretIsNotDrift(t *testing.T) {
 	assert.NotContains(t, stderr.String(), "LLM_MODEL")
 }
 
-// ALIFE-2089: a sync leaves that literal a literal, and stores nothing.
+// A sync keeps that literal and stores nothing.
 func TestSyncEnv_KeepsALiteralTheClassifierCallsSecret(t *testing.T) {
 	dir := declaringLiteral(t, "LLM_MODEL", llmGatewayModel)
 	before := readManifest(t, dir)
@@ -1806,8 +1803,8 @@ func TestSyncEnv_KeepsALiteralTheClassifierCallsSecret(t *testing.T) {
 	assert.Equal(t, before, readManifest(t, dir))
 }
 
-// A value that proves itself a secret still leaves the file, even when the
-// manifest already holds it as a literal: that is the leak worth fixing.
+// A value that is a secret should still leave the file, even when the manifest
+// already holds it as a literal.
 func TestSyncEnv_StillMovesAnEvidentSecretOutOfALiteral(t *testing.T) {
 	const token = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz"
 

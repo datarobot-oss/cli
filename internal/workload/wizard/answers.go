@@ -335,10 +335,9 @@ func (a Answers) draft(detected Detected) (manifest.Draft, error) {
 // --skip-env still empties it. "Do not read the file" is a statement the user
 // makes; "this looks local to me" is a guess the classifier makes.
 //
-// parsed is the manifest being reconciled, or nil. A value it already carries
-// as a literal stays one unless the value proves itself a secret: otherwise an
-// LLM Gateway model name, which scores as random, would be moved into the
-// credential store on every sync.
+// parsed is the manifest being reconciled, or nil. A value it already holds as
+// a literal stays one unless it is clearly a secret, so high-entropy plain
+// values like model names are not moved into the credential store.
 func (a Answers) syncVars(detected Detected, parsed *manifest.Manifest) []manifest.EnvVar {
 	if a.SkipEnv {
 		return nil
@@ -364,9 +363,8 @@ func (a Answers) syncVars(detected Detected, parsed *manifest.Manifest) []manife
 	return out
 }
 
-// declaredLiterals is the plain string value the manifest gives each name it
-// declares as a literal. A reference, a platform key, a structured value and an
-// entry with no value are left out: none of them is a literal .env can match.
+// declaredLiterals maps each name the manifest declares as a plain string
+// literal to its value.
 func declaredLiterals(parsed *manifest.Manifest) map[string]string {
 	if parsed == nil {
 		return nil
@@ -386,10 +384,8 @@ func declaredLiterals(parsed *manifest.Manifest) map[string]string {
 }
 
 // keepsLiteral reports whether a value the classifier called secret should stay
-// the literal the manifest already holds. Only an identical value qualifies: it
-// is already in the file, so keeping it there discloses nothing new. A changed
-// value keeps the classifier's verdict, and an issuer's token shape or a
-// password in a URL always moves to the store.
+// a literal. Only an unchanged value that is not clearly a secret qualifies,
+// since it is already in the file.
 func keepsLiteral(literals map[string]string, v EnvVar) bool {
 	declared, ok := literals[v.Name]
 	if !ok || declared != v.Value {

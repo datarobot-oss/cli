@@ -711,8 +711,7 @@ func (o Options) compareValues( //nolint:cyclop // ordered rule list; the case o
 			changed = append(changed, declared.Name)
 
 		// The form has to change: a literal .env now reads as a secret, or a
-		// reference it now reads as plain. An unchanged literal the classifier
-		// only guessed at never gets here; syncVars keeps it a literal.
+		// reference it now reads as plain.
 		case declared.Secret() != want.Secret:
 			changed = append(changed, declared.Name)
 
