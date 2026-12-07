@@ -22,11 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,6 +39,12 @@ jobs:
           cd docs
           uv sync
           uv run properdocs build
+      # properdocs (same-dir plugin) copies docs/plugins/ into docs/dev-docs/plugins/.
+      # Production serves the registry from /plugins/, so the copy only doubles the
+      # artifact (~2.5 GB of tarballs -> ~5 GB), and an artifact that large is not yet
+      # listed when deploy-pages looks it up ("Found 0 artifact(s)").
+      - name: Drop duplicated plugin archives from the built site
+        run: rm -rf docs/dev-docs/plugins
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload artifact
@@ -50,6 +52,17 @@ jobs:
         with:
           # Upload entire docs directory (includes dev-preview/ and symlinks)
           path: 'docs/'
+
+  # Deploy runs in its own job, so the artifact has time to be indexed after upload;
+  # looking it up in the same job right after finalize intermittently found nothing.
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
