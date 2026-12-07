@@ -94,18 +94,41 @@ func TestFeaturesTextListsEveryGate(t *testing.T) {
 	}
 }
 
+// registeredGateNames returns the first n registered gate names, so tests
+// stay valid as individual gates graduate.
+func registeredGateNames(t *testing.T, n int) []string {
+	t.Helper()
+
+	all := features.AllGates()
+	require.GreaterOrEqual(t, len(all), n, "test needs at least %d registered gates", n)
+
+	names := make([]string, n)
+	for i := range names {
+		names[i] = all[i].Name
+	}
+
+	return names
+}
+
 func TestFeaturesStatusFollowsEnv(t *testing.T) {
 	clearGateEnv(t)
-	t.Setenv(features.EnvVarName(features.GateEnclave), "true")
-	t.Setenv(features.EnvVarName(features.GatePipeline), "1")
+
+	enabled := registeredGateNames(t, 2)
+
+	t.Setenv(features.EnvVarName(enabled[0]), "true")
+	t.Setenv(features.EnvVarName(enabled[1]), "1")
 
 	out, _ := runFeaturesCmd(t)
 	out = ansi.Strip(out)
 
-	assert.Contains(t, rowFor(t, out, features.GateEnclave), statusEnabled)
-	assert.Contains(t, rowFor(t, out, features.GatePipeline), statusEnabled)
-	assert.Contains(t, rowFor(t, out, features.GatePlatformInfo), statusDisabled)
-	assert.Contains(t, rowFor(t, out, features.GatePlatformDoctor), statusDisabled)
+	for _, g := range features.AllGates() {
+		want := statusDisabled
+		if g.Name == enabled[0] || g.Name == enabled[1] {
+			want = statusEnabled
+		}
+
+		assert.Contains(t, rowFor(t, out, g.Name), want, "gate %s", g.Name)
+	}
 }
 
 func TestFeaturesTextListsGraduatedGates(t *testing.T) {
@@ -140,7 +163,10 @@ func TestFeaturesTextListsGraduatedGates(t *testing.T) {
 
 func TestFeaturesJSONIsPureAndComplete(t *testing.T) {
 	clearGateEnv(t)
-	t.Setenv(features.EnvVarName(features.GateEnclave), "true")
+
+	enabled := registeredGateNames(t, 1)[0]
+
+	t.Setenv(features.EnvVarName(enabled), "true")
 
 	out, errOut := runFeaturesCmd(t, "--output-format", "json")
 
@@ -168,7 +194,7 @@ func TestFeaturesJSONIsPureAndComplete(t *testing.T) {
 		assert.Equal(t, g.Since, got.Since)
 		assert.Equal(t, features.EnvVarName(g.Name), got.EnvVar)
 		assert.Equal(t, g.Description, got.Description)
-		assert.Equal(t, g.Name == features.GateEnclave, got.Enabled, "gate %s", g.Name)
+		assert.Equal(t, g.Name == enabled, got.Enabled, "gate %s", g.Name)
 	}
 
 	for i, tomb := range features.AllTombstones() {
@@ -230,13 +256,16 @@ func TestRenderFitsTerminalWidth(t *testing.T) {
 
 func TestRenderNarrowTerminalUsesList(t *testing.T) {
 	clearGateEnv(t)
-	t.Setenv(features.EnvVarName(features.GateEnclave), "true")
+
+	names := registeredGateNames(t, 2)
+
+	t.Setenv(features.EnvVarName(names[0]), "true")
 
 	out := ansi.Strip(render(gateOutputs(), nil, 80))
 
 	assert.NotContains(t, out, "ENABLE WITH", "an 80-column terminal gets the list, not the table")
-	assert.Contains(t, out, "enclave  enabled")
-	assert.Contains(t, out, "Enable with: "+features.EnvVarName(features.GatePlatformDoctor)+"=true")
+	assert.Contains(t, out, names[0]+"  "+statusEnabled)
+	assert.Contains(t, out, "Enable with: "+features.EnvVarName(names[1])+"=true")
 }
 
 func TestRenderWideTerminalKeepsTable(t *testing.T) {
@@ -245,7 +274,9 @@ func TestRenderWideTerminalKeepsTable(t *testing.T) {
 	out := ansi.Strip(render(gateOutputs(), nil, 120))
 
 	assert.Contains(t, out, "ENABLE WITH")
-	assert.Contains(t, rowFor(t, out, features.GatePlatformDoctor), features.EnvVarName(features.GatePlatformDoctor)+"=true")
+	name := registeredGateNames(t, 1)[0]
+
+	assert.Contains(t, rowFor(t, out, name), features.EnvVarName(name)+"=true")
 }
 
 func TestRenderEmptySections(t *testing.T) {
