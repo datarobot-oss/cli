@@ -45,7 +45,7 @@ func TestSyncVars_CarriesThePlatformKeyAsTheKey(t *testing.T) {
 		ClassifyEnv("GREETING", "hi"),
 	}}
 
-	got := Answers{}.syncVars(detected)
+	got := Answers{}.syncVars(detected, nil)
 
 	assert.Equal(t, []manifest.EnvVar{
 		{Name: manifest.APIKeyEnvName, APIKey: true},

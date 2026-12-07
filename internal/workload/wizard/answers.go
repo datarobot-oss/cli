@@ -334,11 +334,17 @@ func (a Answers) draft(detected Detected) (manifest.Draft, error) {
 //
 // --skip-env still empties it. "Do not read the file" is a statement the user
 // makes; "this looks local to me" is a guess the classifier makes.
-func (a Answers) syncVars(detected Detected) []manifest.EnvVar {
+//
+// parsed is the manifest being reconciled, or nil. A value it already carries
+// as a literal stays one unless the value proves itself a secret: otherwise an
+// LLM Gateway model name, which scores as random, would be moved into the
+// credential store on every sync.
+func (a Answers) syncVars(detected Detected, parsed *manifest.Manifest) []manifest.EnvVar {
 	if a.SkipEnv {
 		return nil
 	}
 
+	literals := declaredLiterals(parsed)
 	out := make([]manifest.EnvVar, 0, len(detected.EnvVars))
 
 	for _, v := range detected.EnvVars {
@@ -347,10 +353,52 @@ func (a Answers) syncVars(detected Detected) []manifest.EnvVar {
 			continue
 		}
 
-		out = append(out, manifestVar(v.Name, v.Value, v.Kind == EnvSecret))
+		secret := v.Kind == EnvSecret
+		if secret && keepsLiteral(literals, v) {
+			secret = false
+		}
+
+		out = append(out, manifestVar(v.Name, v.Value, secret))
 	}
 
 	return out
+}
+
+// declaredLiterals is the plain string value the manifest gives each name it
+// declares as a literal. A reference, a platform key, a structured value and an
+// entry with no value are left out: none of them is a literal .env can match.
+func declaredLiterals(parsed *manifest.Manifest) map[string]string {
+	if parsed == nil {
+		return nil
+	}
+
+	literals := map[string]string{}
+
+	for _, d := range parsed.DeclaredEnvVars() {
+		if d.Secret() || d.APIKey || d.Structured || d.Unwritten {
+			continue
+		}
+
+		literals[d.Name] = d.Value
+	}
+
+	return literals
+}
+
+// keepsLiteral reports whether a value the classifier called secret should stay
+// the literal the manifest already holds. Only an identical value qualifies: it
+// is already in the file, so keeping it there discloses nothing new. A changed
+// value keeps the classifier's verdict, and an issuer's token shape or a
+// password in a URL always moves to the store.
+func keepsLiteral(literals map[string]string, v EnvVar) bool {
+	declared, ok := literals[v.Name]
+	if !ok || declared != v.Value {
+		return false
+	}
+
+	_, evident := evidentSecret(v.Value)
+
+	return !evident
 }
 
 // manifestVar is the manifest's form of one .env entry. The variable the
