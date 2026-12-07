@@ -24,11 +24,13 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/datarobot/cli/cmd/allcommands"
 	selfversion "github.com/datarobot/cli/cmd/self/version"
 	"github.com/datarobot/cli/internal/cli"
+	"github.com/datarobot/cli/internal/features"
 	"github.com/spf13/cobra"
 )
 
@@ -80,6 +82,15 @@ func init() {
 	RootCmd = productionFactory.Build()
 }
 
+// warnStaleFeatureGates tells the user about DATAROBOT_CLI_FEATURE_* variables
+// that no longer enable anything. It writes to w (stderr in production) so
+// stdout, and JSON output in particular, stays untouched.
+func warnStaleFeatureGates(w io.Writer, environ []string) {
+	for _, warning := range features.StaleEnvWarnings(environ) {
+		fmt.Fprintln(w, "Warning: "+warning)
+	}
+}
+
 // ExecuteContext executes the root command with the given context.
 // This is called by main.main(). It only needs to happen once per process.
 // executeRoot owns error reporting, so return its error without adding a
@@ -87,6 +98,7 @@ func init() {
 func ExecuteContext(ctx context.Context) error {
 	parseLeadingGlobalFlags(RootCmd.Command, os.Args[1:])
 	productionFactory.RegisterPlugins(RootCmd)
+	warnStaleFeatureGates(RootCmd.ErrOrStderr(), os.Environ())
 
 	return executeRoot(ctx, RootCmd.Command, os.Args[1:])
 }

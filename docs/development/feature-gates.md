@@ -89,6 +89,15 @@ Feature names are converted from lowercase with hyphens to uppercase with unders
 - `platform-info` → `DATAROBOT_CLI_FEATURE_PLATFORM_INFO`
 - `my-feature` → `DATAROBOT_CLI_FEATURE_MY_FEATURE`
 
+### Stale Variable Warnings
+
+A `DATAROBOT_CLI_FEATURE_*` variable that enables nothing would otherwise be silently ignored, leaving the user with a bare "unknown command". On every run, `ExecuteContext` scans the environment (`features.StaleEnvWarnings`) and prints one `Warning:` line to **stderr** per stale variable, so stdout and JSON output stay clean:
+
+- **Graduated gate** (a tombstone): `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA is no longer needed: the workload-alpha feature graduated in v0.13.1. Remove it from your environment.`
+- **Unknown gate** (no registry entry or tombstone, usually a typo or a gate from a newer release): `DATAROBOT_CLI_FEATURE_ENCLAV does not match any feature gate in this version of dr. Check the spelling, or upgrade dr if the gate belongs to a newer release.`
+
+Variables for active gates are never reported. Empty values are skipped, matching the provider, which treats an empty value as unset. Because the lookup reads the registry, adding a tombstone when a gate graduates is what turns on the "no longer needed" message for it.
+
 ### Config File (Future)
 
 Config file support (e.g., a `features:` map in `drconfig.yaml`) is not yet implemented. See the TODO in `internal/features/features.go`. Currently, only environment variables work because feature gating happens during command registration (`init()`), before Viper configuration is loaded.
@@ -198,6 +207,7 @@ Feature flags are tested via:
 
 - Unit tests in `internal/features/registry_test.go` pinning the registry and tombstone seeds
 - Unit tests in `internal/features/features_test.go` covering `Enabled()`
+- Unit tests in `internal/features/stale_test.go` covering the stale-variable scan, including one case per tombstone
 - Unit tests in `internal/cli/command_test.go` covering `CommandAdder`
 - The registry-walk test in `cmd/feature_gates_test.go`, which fails on any annotation naming an unregistered gate
 - Integration tests in `cmd/root_test.go` verifying runtime behavior
@@ -209,4 +219,4 @@ Feature flags are tested via:
 - Feature flags are evaluated at CLI startup, not at runtime
 - Enabling a feature via env var affects the entire CLI session
 - Disabling a feature is not supported (only enabled or absent)
-- Stale env vars for graduated gates are not yet warned about (planned; the tombstone data is already in place)
+- Stale-variable warnings cover environment variables only; a config-file `features:` map is not scanned until config file support lands

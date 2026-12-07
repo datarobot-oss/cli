@@ -15,7 +15,9 @@
 package cmd
 
 import (
+	"bytes"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/datarobot/cli/internal/cli"
@@ -115,4 +117,29 @@ func unregisteredGateAnnotations(cmd *cobra.Command) []string {
 	}
 
 	return violations
+}
+
+// TestWarnStaleFeatureGates covers the startup wiring: stale variables yield
+// one prefixed line each on the writer, and a clean environment stays silent.
+func TestWarnStaleFeatureGates(t *testing.T) {
+	var out bytes.Buffer
+
+	warnStaleFeatureGates(&out, []string{
+		"PATH=/usr/bin",
+		features.EnvVarName(features.GateEnclave) + "=true",
+		"DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true",
+		"DATAROBOT_CLI_FEATURE_NOPE=true",
+	})
+
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+
+	require.Len(t, lines, 2)
+	assert.Equal(t, "Warning: DATAROBOT_CLI_FEATURE_NOPE does not match any feature gate in this version of dr. "+
+		"Check the spelling, or upgrade dr if the gate belongs to a newer release.", lines[0])
+	assert.Contains(t, lines[1], "Warning: DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA is no longer needed")
+	assert.Contains(t, lines[1], "graduated in v0.13.1")
+
+	out.Reset()
+	warnStaleFeatureGates(&out, []string{"PATH=/usr/bin", features.EnvVarName(features.GatePipeline) + "=true"})
+	assert.Empty(t, out.String())
 }
