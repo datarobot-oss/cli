@@ -6,10 +6,11 @@ The file `dr workload config` writes and `dr workload up` deploys from. This pag
 
 `.datarobot.yaml` sits at the root of your project and is the **workload-create spec, verbatim**: the same document `dr workload create --spec-file` accepts, with every field documented in the [spec reference](workload-spec.md#workload-spec). Keys the CLI does not know are passed to the platform untouched, so a platform addition needs no CLI release.
 
-Two conveniences are layered on top, and both are the CLI's to manage:
+A few conveniences are layered on top, and the CLI manages them:
 
 - **`workloadId`** binds the file to a workload. `up` writes it after the first deploy, and every later deploy reads it to find the workload. It is stripped before anything is sent to the API. Commit it: a checkout without it creates a new workload on the next `up`.
 - **`dr-credential:<credential-id>/<key>`** as an environment variable value is shorthand for the credential-backed object form (`source: dr-credential`, `drCredentialId`, `key`). The object form is accepted too.
+- **`$NAME` and `${NAME}`** in a value are replaced with that environment variable when `up` reads the file, so a template can commit `useCaseId: $DATAROBOT_USE_CASE_ID` instead of an id that differs per deployment. An unset variable stops the run and names the line. `${NAME:-default}` takes `default` when the variable is unset or empty, and `$$` is a literal `$`. A `$` not followed by a name stays as written. Keys and `workloadId` are never expanded, and the file keeps its references: only what is sent changes.
 - **`source: api-key`** on an environment variable gives the workload its own API key, which the platform fills in at start; it carries no `value`. `config` and `--sync-env` write it for `DATAROBOT_API_TOKEN`, whatever your `.env` holds for that name.
 
 This is what `config` writes for a project with a Dockerfile:

@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/datarobot/cli/internal/workload/manifest"
@@ -226,6 +227,12 @@ func LoadRendered(content []byte, path string) (Loaded, error) {
 // compileLoaded runs the checks both loaders share, so a manifest previewed
 // from memory and one read from disk are judged by the same rules.
 func compileLoaded(m *manifest.Manifest, path string) (Loaded, error) {
+	// Before anything reads a value, so validation, the plan and the diff all
+	// see what is sent: an unchanged expanded value is "Already up to date".
+	if err := m.ExpandEnv(os.LookupEnv); err != nil {
+		return Loaded{}, err
+	}
+
 	if err := m.Validate(); err != nil {
 		return Loaded{}, err
 	}
