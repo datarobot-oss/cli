@@ -97,6 +97,12 @@ The v0.8.0 and v0.20.0 auth-profile threads are the references.
   - **Exception, verified twice (v0.22.1, v0.23.0):** with `parse` left unset, `<@U…>` in
     `post_message` text DOES arrive as a real `{"type": "user"}` mention element. Always
     verify the send response's blocks carry `type: user` before considering it done.
+- Send `markdown_text` only — `post_message` rejects a call that carries both `text` and
+  `markdown_text` (verified v0.24.0). `markdown_text` with `parse` unset is the default path.
+- A code span inside `*…*` does NOT render bold: Slack mrkdwn falls back to italic
+  (`*\`dr doctor\` — phrase*` produced `{italic: true, code: true}`, v0.24.0). Either keep
+  code spans out of the emphasis markers, or plan a post-then-edit: `slack__update_message`
+  with explicit rich_text blocks carrying `{"bold": true}` (and `{"code": true}` where wanted).
 - Markdown `[text](url)` links are NOT converted — they arrive as literal text. Convert to
   `<url|text>` or a bare URL when composing the post (bare links, `<url|text>`, bold, inline
   code, fenced blocks, and numbered lists all render correctly as plain mrkdwn).
