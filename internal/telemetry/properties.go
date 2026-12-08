@@ -15,6 +15,7 @@
 package telemetry
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"runtime"
@@ -74,7 +75,11 @@ func DetectShell() string {
 // CollectCommonProperties gathers all common telemetry properties from the
 // current environment. This function will return an error if any property
 // collection step fails.
-func CollectCommonProperties() *CommonProperties {
+//
+// ctx is the command's context: the account-info lookup below makes a real
+// API request in the root PersistentPreRunE, and it must abort when the user
+// presses Ctrl-C instead of holding the whole command for a request timeout.
+func CollectCommonProperties(ctx context.Context) *CommonProperties {
 	props := &CommonProperties{
 		SessionID:     generateSessionID(),
 		DeviceID:      getOrCreateDeviceID(),
@@ -88,7 +93,9 @@ func CollectCommonProperties() *CommonProperties {
 		// Seed the interaction mode with the environment variable so automation workflows
 		// are marked even if the command itself lacks a --yes flag.
 		NonInteractive: reader.IsNonInteractive(),
-		Shell:          DetectShell(),
+		// Shell detection spawns ps(1) and reads $SHELL — no cancellable I/O
+		// worth threading the command context into.
+		Shell: DetectShell(), //nolint:contextcheck // no cancellable work below DetectShell
 	}
 
 	// Get DataRobot instance info from config
@@ -97,7 +104,7 @@ func CollectCommonProperties() *CommonProperties {
 	}
 
 	// Retrieve account info (includes userID, orgID, tenantID)
-	result, err := retrieveAccountInfo()
+	result, err := retrieveAccountInfo(ctx)
 	if err == nil {
 		props.UserID = &result.UID
 

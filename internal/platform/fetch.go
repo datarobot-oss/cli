@@ -281,7 +281,7 @@ func newRequest(ctx context.Context, method, url string, authorize bool, in any)
 		return req, nil
 	}
 
-	if err = drapi.AuthorizeRequest(req); err != nil { //nolint:contextcheck // drapi takes no context
+	if err = drapi.AuthorizeRequest(req); err != nil {
 		return nil, err
 	}
 

@@ -458,7 +458,7 @@ func FollowWorkloadLogs(
 		return errors.New("an end time cannot be combined with following: a follow has no end")
 	}
 
-	fetch := func(maxEntries int, _, cursor, reqInfo string) ([]WorkloadLogEntry, error) { //nolint:contextcheck // drapi does not yet accept context; ctx gates the inter-poll sleeps
+	fetch := func(maxEntries int, _, cursor, reqInfo string) ([]WorkloadLogEntry, error) {
 		return fetchWorkloadLogs(workloadID, maxEntries, filter, cursor, reqInfo)
 	}
 

@@ -33,11 +33,15 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func checkCLICredentials(w io.Writer) bool {
+// checkCLICredentials evaluates the env-var credentials, then the config-file
+// credentials for the selected profile. ctx must be the command's context: it
+// is what lets Ctrl-C abort the in-flight verification request instead of
+// waiting out the request timeout (see the callers in RunE).
+func checkCLICredentials(ctx context.Context, w io.Writer) bool {
 	allValid := true
 
 	// Check environment variables first (same pattern as EnsureAuthenticated)
-	creds, err := auth.VerifyEnvCredentials(context.Background())
+	creds, err := auth.VerifyEnvCredentials(ctx)
 	if err == nil {
 		fmt.Fprintln(w, tui.BaseTextStyle.Render("✅ Environment variable authentication is valid."))
 
@@ -73,7 +77,7 @@ func checkCLICredentials(w io.Writer) bool {
 		allValid = false
 	}
 
-	_, err = config.GetAPIKey(context.Background())
+	_, err = config.GetAPIKey(ctx)
 	if err != nil {
 		// An absent stored token is a fresh install, not a verdict, so keep the login advice (as EnsureAuthenticated does).
 		if viperx.GetString(config.DataRobotAPIKey) == "" ||
@@ -148,7 +152,7 @@ func extractDotenvVars(dotenvPath string) (string, string, error) {
 	return dotenvToken, dotenvEndpoint, nil
 }
 
-func verifyDotenvToken(w io.Writer, dotenvEndpoint, dotenvToken string) bool {
+func verifyDotenvToken(ctx context.Context, w io.Writer, dotenvEndpoint, dotenvToken string) bool {
 	if _, err := config.SchemeHostOnly(dotenvEndpoint); err != nil {
 		fmt.Fprintln(w, tui.BaseTextStyle.Render("❌ Invalid DATAROBOT_ENDPOINT in '.env'."))
 		fmt.Fprint(w, tui.BaseTextStyle.Render("Run "))
@@ -158,7 +162,7 @@ func verifyDotenvToken(w io.Writer, dotenvEndpoint, dotenvToken string) bool {
 		return false
 	}
 
-	err := config.VerifyToken(context.Background(), dotenvEndpoint, dotenvToken)
+	err := config.VerifyToken(ctx, dotenvEndpoint, dotenvToken)
 	if err != nil {
 		// ReportUnjudged handles timeout, unreachable, and non-401 statuses; only a real 401 needs the dotenv-update advice.
 		if !auth.ReportUnjudged(w, dotenvEndpoint, "DATAROBOT_ENDPOINT in '.env'", err) {
@@ -174,7 +178,7 @@ func verifyDotenvToken(w io.Writer, dotenvEndpoint, dotenvToken string) bool {
 	return true
 }
 
-func checkDotenvCredentials(w io.Writer, repoRoot string) bool {
+func checkDotenvCredentials(ctx context.Context, w io.Writer, repoRoot string) bool {
 	dotenvPath := filepath.Join(repoRoot, ".env")
 
 	_, statErr := os.Stat(dotenvPath)
@@ -203,7 +207,7 @@ func checkDotenvCredentials(w io.Writer, repoRoot string) bool {
 		return false
 	}
 
-	if !verifyDotenvToken(w, dotenvEndpoint, dotenvToken) {
+	if !verifyDotenvToken(ctx, w, dotenvEndpoint, dotenvToken) {
 		return false
 	}
 
@@ -212,23 +216,35 @@ func checkDotenvCredentials(w io.Writer, repoRoot string) bool {
 	return true
 }
 
-func RunE(_ *cobra.Command, _ []string) error {
+func RunE(cmd *cobra.Command, _ []string) error {
+	// The signal-cancelled context main.go built. Every verification request
+	// below must carry it, or Ctrl-C cannot abort an unreachable endpoint's
+	// request and the command hangs out its timeout instead.
+	ctx := cmd.Context()
+
 	// Check .env credentials if in a repo
 	// If not, check the CLI credentials only
 	repoRoot, err := repo.FindRepoRoot()
 	if err != nil {
-		if checkCLICredentials(os.Stdout) {
+		if checkCLICredentials(ctx, os.Stdout) {
 			return nil
 		}
 
 		return cli.ErrSilent
 	}
 
-	if checkDotenvCredentials(os.Stdout, repoRoot) {
+	if checkDotenvCredentials(ctx, os.Stdout, repoRoot) {
 		return nil
 	}
 
-	if checkCLICredentials(os.Stdout) {
+	if ctx.Err() != nil {
+		// Ctrl-C struck during the '.env' leg: the remaining credentials leg
+		// would only re-report the same cancellation. Let the interrupt exit
+		// path in main report it instead of a second "Interrupted." line.
+		return cli.ErrSilent
+	}
+
+	if checkCLICredentials(ctx, os.Stdout) {
 		return nil
 	}
 

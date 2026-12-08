@@ -16,11 +16,13 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/datarobot/cli/internal/cli"
+	"github.com/datarobot/cli/tui"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -81,4 +83,79 @@ func TestRootSilencesErrorsForSingleReporting(t *testing.T) {
 
 	assert.True(t, RootCmd.SilenceErrors,
 		"RootCmd.SilenceErrors must stay true so executeRoot is the single error reporter")
+}
+
+// Ctrl-C reaches the process in one of two ways — a real SIGINT that cancels
+// main.go's root context, or, inside a raw-mode TUI, a keystroke that surfaces
+// as tui.ErrInterrupted with the context still live. Both must read as an
+// interrupt so main can die from the signal instead of exiting 1; nothing
+// else may.
+func TestWasInterrupted(t *testing.T) {
+	t.Parallel()
+
+	cancelledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Wrap both interrupt signatures the way real code does, through
+	// fmt.Errorf chains and RunE return paths.
+	wrappedCanceled := fmt.Errorf("auth check: %w", context.Canceled)
+	wrappedTUI := fmt.Errorf("dr workload up: %w", tui.ErrInterrupted)
+
+	tests := []struct {
+		name string
+		ctx  context.Context
+		err  error
+		want bool
+	}{
+		{
+			name: "a clean run is not an interrupt",
+			ctx:  context.Background(),
+			err:  nil,
+			want: false,
+		},
+		{
+			name: "an ordinary failure is not an interrupt",
+			ctx:  context.Background(),
+			err:  errors.New("boom"),
+			want: false,
+		},
+		{
+			name: "a cancelled root context is an interrupt even on success",
+			ctx:  cancelledCtx,
+			err:  nil,
+			want: true,
+		},
+		{
+			name: "an error wrapping context.Canceled is an interrupt",
+			ctx:  context.Background(),
+			err:  wrappedCanceled,
+			want: true,
+		},
+		{
+			name: "a TUI keystroke interrupt is an interrupt",
+			ctx:  context.Background(),
+			err:  tui.ErrInterrupted,
+			want: true,
+		},
+		{
+			name: "a wrapped TUI keystroke interrupt is an interrupt",
+			ctx:  context.Background(),
+			err:  wrappedTUI,
+			want: true,
+		},
+		{
+			name: "a deadline is a timeout, not an interrupt",
+			ctx:  context.Background(),
+			err:  context.DeadlineExceeded,
+			want: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.want, WasInterrupted(tt.ctx, tt.err))
+		})
+	}
 }

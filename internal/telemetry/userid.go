@@ -15,9 +15,13 @@
 package telemetry
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
@@ -83,15 +87,43 @@ type accountInfoResult struct {
 // GetAccountInfo fetches the DataRobot account info from GET /api/v2/account/info/.
 // It returns the full AccountInfo on success, or (*AccountInfo, error) on non-200 status,
 // empty uid, or network failure.
-func GetAccountInfo() (*AccountInfo, error) {
+//
+// The request is built on ctx — the caller's command context — rather than
+// going through drapi.Get (whose verb helpers build context-less requests):
+// this lookup runs in the root PersistentPreRunE before any command starts,
+// so a ctx-less request here is what made every dr command, not just auth
+// check, wait out a full request timeout after Ctrl-C (issue #1147).
+func GetAccountInfo(ctx context.Context) (*AccountInfo, error) {
 	url, err := config.GetEndpointURL("/api/v2/account/info/")
 	if err != nil {
 		return nil, err
 	}
 
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	// AuthorizeRequest resolves the token on req's own context, so the
+	// verification round-trip on a cold token cache cancels with it too.
+	if err := drapi.AuthorizeRequest(req); err != nil {
+		return nil, err
+	}
+
+	resp, err := drapi.Do(req, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("account info request returned HTTP %d", resp.StatusCode)
+	}
+
 	var info AccountInfo
 
-	if err := drapi.GetJSON(url, "", &info); err != nil {
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
 		return nil, err
 	}
 
@@ -102,13 +134,13 @@ func GetAccountInfo() (*AccountInfo, error) {
 	return &info, nil
 }
 
-func retrieveAccountInfo() (accountInfoResult, error) {
+func retrieveAccountInfo(ctx context.Context) (accountInfoResult, error) {
 	cached, hasMatchingCache := loadMatchingCache()
 	if hasMatchingCache && cached.isComplete() {
 		return cached.toResult(), nil
 	}
 
-	info, err := GetAccountInfo()
+	info, err := GetAccountInfo(ctx)
 	if err != nil {
 		log.Debugf("Failed to retrieve account info: %v", err)
 

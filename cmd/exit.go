@@ -15,6 +15,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/datarobot/cli/internal/cli"
+	"github.com/datarobot/cli/tui"
 )
 
 // ReportError writes a user-facing "Error: ..." line for err to w, unless err is
@@ -56,4 +58,42 @@ func Exit(code int) {
 
 	// This is the only place in the codebase that should call os.Exit.
 	os.Exit(code) //nolint:forbidigo
+}
+
+// WasInterrupted reports whether a run ended because the user pressed Ctrl-C,
+// which reaches the process in one of two ways. A real SIGINT cancels the root
+// context main.go built with signal.NotifyContext, so both the context and any
+// error wrapping context.Canceled are evidence. Inside a TUI, bubbletea puts
+// the terminal in raw mode, so Ctrl-C arrives as a keystroke instead of a
+// signal and surfaces as tui.ErrInterrupted with the context still live.
+//
+// main uses this to pick the interrupt exit path over the ordinary failure
+// exit, so shells and wrapper scripts can tell "cancelled" from "failed".
+func WasInterrupted(ctx context.Context, err error) bool {
+	return ctx.Err() != nil ||
+		errors.Is(err, context.Canceled) ||
+		errors.Is(err, tui.ErrInterrupted)
+}
+
+// ExitInterrupted flushes any pending telemetry events, then terminates the
+// process the way an interrupted program should die: from the signal itself,
+// not an ordinary exit. See dieFromInterrupt for the platform split.
+//
+// The flush is bounded (3s), which makes this the slowest part of the exit:
+// telemetry is best-effort, never allowed to block the CLI, but a first
+// Ctrl-C still gives the queued events their delivery attempt before the
+// process dies.
+//
+// There is deliberately no "mash Ctrl-C to force-kill" escape hatch. Between
+// the first SIGINT and the re-raise below, main.go's signal.NotifyContext
+// handler is still installed, so every additional SIGINT is delivered to an
+// already-cancelled context and does nothing — the exit takes the flush plus
+// the re-raise grace (~4s worst case), then dies. Shortening that would mean
+// dropping queued events mid-flight, which defeats the flush.
+func ExitInterrupted() {
+	if c := productionFactory.TelemetryClient(); c != nil {
+		c.Flush(3 * time.Second)
+	}
+
+	dieFromInterrupt()
 }

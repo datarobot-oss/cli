@@ -471,7 +471,7 @@ func WaitForWorkload(
 	// The error term is first and unguarded: an errored workload still reports
 	// whatever it was running, so requiring the artifact too would poll a dead
 	// workload to its timeout instead of failing on first sight.
-	stop := func(wl *Workload) bool { //nolint:contextcheck // drapi takes no context; see abandoned below
+	stop := func(wl *Workload) bool {
 		if IsWorkloadErrorStatus(wl.Status) {
 			return true
 		}
@@ -517,7 +517,7 @@ func WaitForWorkload(
 
 	wl, err := pollWorkload(ctx, workloadID, interval, timeout, stop, onTick)
 	if err != nil {
-		return wl, unpromoted(workloadID, wl, want, err) //nolint:contextcheck // drapi takes no context; see abandoned below
+		return wl, unpromoted(workloadID, wl, want, err)
 	}
 
 	if IsWorkloadErrorStatus(wl.Status) {
@@ -702,7 +702,7 @@ func pollWorkload(
 			return last, abandoned(workloadID, err)
 		}
 
-		wl, err := GetWorkload(workloadID) //nolint:contextcheck // drapi takes no context; see abandoned below
+		wl, err := GetWorkload(workloadID)
 		if err != nil {
 			if !budget.forgive(err) {
 				return last, fmt.Errorf("poll workload %s: %w", workloadID, err)
@@ -736,7 +736,7 @@ func pollWorkload(
 // back with it, so a caller can say where it had got to; what must not happen
 // is a nil error, which every caller reads as "it is up".
 //
-// It is also where the //nolint:contextcheck directives in this package's poll
+// It is also where the
 // loops point, because this is the function that says how far the context
 // reaches. The loops honour it; the requests they make do not. drapi takes no
 // context — GetJSON and roughly fifty call sites across the CLI would have to

@@ -15,6 +15,7 @@
 package telemetry
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -165,7 +166,7 @@ func TestTrack_DeviceIDNotEmptyAfterCollect(t *testing.T) {
 
 	AmplitudeAPIKey = ""
 
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 	client := NewClient(props)
 
 	assert.NotEmpty(t, client.props.DeviceID, "DeviceID should be set from OS machine ID or fallback")

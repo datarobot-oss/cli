@@ -24,8 +24,13 @@ import (
 // Authorization (Bearer token), User-Agent, and the optional
 // X-DataRobot-Api-Consumer-Trace. The request body is never read, so this
 // is safe to call on multipart upload requests.
+//
+// Token resolution takes the request's own context, so a caller that builds
+// req with http.NewRequestWithContext gets cancellation for the whole
+// authorize-and-send path: on a cold token cache the verification round-trip
+// aborts with the request instead of waiting out its timeout.
 func AuthorizeRequest(req *http.Request) error {
-	bearer, err := getToken()
+	bearer, err := getToken(req.Context())
 	if err != nil {
 		return err
 	}
