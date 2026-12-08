@@ -67,6 +67,14 @@ func (e *HTTPError) Error() string {
 // the readers.
 var token string
 
+// errToken caches the first failed token resolve alongside token. When the
+// configured credential is bad or expired, every config.GetAPIKey call backs
+// an API request with a VerifyToken probe of /api/v2/version/ — memoizing the
+// failure turns that per-call probe into a single one for the process
+// lifetime. SetToken clears it, so an injected fresh token (auth flows, test
+// seams) always gets a new attempt. Like token, every access takes tokenMu.
+var errToken error
+
 // GetToken returns the current cached API token.
 func GetToken() string {
 	tokenMu.Lock()
@@ -81,6 +89,10 @@ func SetToken(value string) {
 	defer tokenMu.Unlock()
 
 	token = value
+
+	// A newly injected token deserves a fresh verification attempt; drop any
+	// cached resolve failure so it cannot outlive the token it failed for.
+	errToken = nil
 }
 
 // resolveToken returns the API token used for outbound requests.

@@ -29,16 +29,21 @@ import (
 )
 
 // resetTokenCache clears the package-level token cache so tests don't leak
-// state into each other. The `token` variable is defined in get.go.
+// state into each other. The `token` and `errToken` variables are defined in
+// get.go; errToken must be reset alongside token or a cached resolve failure
+// from one test would fail every later test that resolves.
 func resetTokenCache(t *testing.T) {
 	t.Helper()
 
-	prev := token
+	prevToken := token
+	prevErr := errToken
 
 	token = ""
+	errToken = nil
 
 	t.Cleanup(func() {
-		token = prev
+		token = prevToken
+		errToken = prevErr
 	})
 }
 
@@ -165,4 +170,37 @@ func TestTokenAccessorsAreGuarded(t *testing.T) {
 	wg.Wait()
 
 	assert.Equal(t, want, GetToken())
+}
+
+// TestGetToken_MemoizesAuthFailure confirms a failed resolve is cached: the
+// second getToken returns the same error without re-resolving, even though
+// the config has been made resolvable in between (skip-auth cannot fail, so
+// any error on the second call must come from the cache). SetToken then
+// clears the cached failure, the way an auth flow injecting a fresh token
+// would, and the next resolve succeeds.
+func TestGetToken_MemoizesAuthFailure(t *testing.T) {
+	resetTokenCache(t)
+
+	// No endpoint, no token: VerifyToken rejects the empty token before any
+	// network I/O, so this failure is deterministic and offline.
+	viperx.Reset()
+	t.Cleanup(viperx.Reset)
+
+	_, err := getToken()
+	require.Error(t, err)
+
+	// Make the config resolvable; the cached failure must still win.
+	want := withSkipAuth(t, "recovered-token")
+
+	cached, err := getToken()
+	require.Error(t, err)
+	assert.Empty(t, cached)
+	assert.NotEqual(t, want, cached)
+
+	// SetToken clears the memoized failure, and the injected token is served.
+	SetToken("fresh-token")
+
+	got, err := getToken()
+	require.NoError(t, err)
+	assert.Equal(t, "fresh-token", got)
 }
