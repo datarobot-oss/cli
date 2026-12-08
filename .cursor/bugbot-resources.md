@@ -12,19 +12,21 @@ Lock acquisition and release errors must never be silently ignored.
 
 Phases that hold locks for extended periods must have context timeouts.
 
-## Requests on the Command's Critical Path Must Carry the Command Context
+## Requests the User Waits On Must Carry the Command Context
 
-A request made from `RunE`, a pre-run hook, or a poll loop the command gates
-must be built with the command's context (`cmd.Context()` via
-`http.NewRequestWithContext`), never `context.Background()` — a
-context-less request cannot be cancelled by Ctrl-C, so an unreachable
-endpoint makes the command wait out its full request timeout instead of
-exiting (issue #1147: `dr auth check` ignored SIGINT for ~60s). The verb
-helpers in `internal/drapi` build context-less requests by design; on a
-critical path, build the request yourself, authorize with
-`drapi.AuthorizeRequest` (which resolves the token on `req.Context()`), and
-send with `drapi.Do`. See docs/development/drapi-client.md, "Context and
-cancellation".
+Context follows the user's attention: any request the user can be waiting on
+— a `RunE`, a pre-run hook, a poll/wait loop the command gates — must be
+built with the command's context (`cmd.Context()` via
+`http.NewRequestWithContext`), never `context.Background()`. Context-less is
+for bounded background work only, where the client timeout is the backstop.
+
+The failure mode is issue #1147: a context-less request cannot be cancelled
+by Ctrl-C, so an unreachable endpoint made `dr auth check` wait out its full
+~60s timeout instead of exiting. The verb helpers in `internal/drapi` build
+context-less requests by design; where the user waits, build the request
+yourself, authorize with `drapi.AuthorizeRequest` (which resolves the token
+on `req.Context()`), and send with `drapi.Do`. See
+docs/development/drapi-client.md, "Context and cancellation".
 
 ## Double-Release Safety
 

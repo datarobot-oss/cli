@@ -42,12 +42,16 @@
 //
 // # Context and cancellation
 //
+// The rule: context follows the user's attention. Any request the user can
+// be waiting on — a RunE, a pre-run hook, a poll loop the command gates —
+// must be cancellable by Ctrl-C; context-less is for bounded background work
+// only, where the client timeout is the backstop.
+//
 // The verbs build their requests without a context (http.NewRequest, so
-// Background): a call through them cannot be cancelled by Ctrl-C and always
-// runs to its client timeout. That is fine for short, bounded calls, and a
-// bug on a command's critical path — there it became every dr command
-// waiting out a full request timeout after Ctrl-C (issue #1147). Where the
-// user is waiting, build the request with http.NewRequestWithContext,
+// Background), which keeps their signatures simple and is fine for short,
+// bounded one-shot calls. On a path the user waits on it is a bug — there it
+// became every dr command waiting out a full request timeout after Ctrl-C
+// (issue #1147). Build the request with http.NewRequestWithContext,
 // authorize it with AuthorizeRequest (which resolves the token on
 // req.Context(), so the cold-cache verification round-trip cancels too),
 // and send it with Do. internal/telemetry/userid.go's GetAccountInfo is the

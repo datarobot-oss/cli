@@ -30,16 +30,19 @@ an unbounded request.
 
 ## Context and cancellation
 
-The verb functions build their requests without a context (`http.NewRequest`,
-so `Background`), which keeps their signatures simple — but it also means a
-call through them cannot be cancelled: Ctrl-C cannot abort it, and it always
-runs to its client timeout. That is acceptable for short, bounded calls; it
-is a bug on a command's critical path, where it turned into every `dr`
-command waiting out a full request timeout after Ctrl-C (issue #1147).
+The rule is: **context follows the user's attention.** Any request the user
+can be waiting on — a `RunE`, a pre-run hook, a poll/wait loop the command
+gates — must be cancellable by Ctrl-C; context-less is for bounded
+background work only, where the client timeout is the backstop.
 
-If your request runs where the user is waiting — a `RunE`, a pre-run hook, a
-wait/poll loop the command's context gates — build the request yourself and
-send it through `drapi.Do`:
+The verb functions build their requests without a context (`http.NewRequest`,
+so `Background`), which keeps their signatures simple. That is acceptable for
+short, bounded one-shot calls; on a path the user waits on it is a bug — it
+is what made every `dr` command wait out a full request timeout after Ctrl-C
+(issue #1147).
+
+If the user waits on your request, build it yourself and send it through
+`drapi.Do`:
 
 ```go
 req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
