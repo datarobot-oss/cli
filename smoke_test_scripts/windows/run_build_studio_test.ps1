@@ -14,7 +14,8 @@
 # the cleanup becomes a terminating error and skips the rest of it.
 #
 # The live start needs DataRobot credentials, because xp requires them:
-# DATAROBOT_ENDPOINT (defaults to https://app.datarobot.com/api/v2) and
+# DATAROBOT_ENDPOINT, else DATAROBOT_API_ENDPOINT as the CLI reads them
+# (defaults to https://app.datarobot.com/api/v2), and
 # DATAROBOT_API_TOKEN, or DR_API_TOKEN as in the rest of the smoke suite.
 # Plugins install into a temporary XDG_CONFIG_HOME, so the test never touches
 # your own plugins or config.
@@ -100,7 +101,9 @@ foreach ($expected in @("Open Build Studio", "--yes")) {
 Write-SuccessMsg "dr build-studio --help prints the command's help"
 
 # ── 2. Live start ────────────────────────────────────────────────────────────
-$endpoint = if ($env:DATAROBOT_ENDPOINT) { $env:DATAROBOT_ENDPOINT } else { "https://app.datarobot.com/api/v2" }
+# Resolve the endpoint the way the CLI does (auth.GetEnvCredentials), so the
+# token is never sent to a different instance than the one it was set up for.
+$endpoint = if ($env:DATAROBOT_ENDPOINT) { $env:DATAROBOT_ENDPOINT } elseif ($env:DATAROBOT_API_ENDPOINT) { $env:DATAROBOT_API_ENDPOINT } else { "https://app.datarobot.com/api/v2" }
 $token = if ($env:DATAROBOT_API_TOKEN) { $env:DATAROBOT_API_TOKEN } else { $env:DR_API_TOKEN }
 
 # In CI a missing token or an unreachable host fails the test instead of
