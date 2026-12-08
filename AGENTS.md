@@ -243,6 +243,7 @@ Feature gates allow commands to be hidden until ready for release. For comprehen
 - Currently supported: environment variables only (config file support planned)
 - Filtering happens via `cli.CommandAdder.AddCommand` at registration time — `CommandAdder` is the only filtering mechanism
 - To gate a **nested** subcommand, wrap the parent with `&cli.CommandAdder{Command: parent}` and call `adder.AddCommand(...)` instead of `parent.AddCommand(...)`
+- Invoking a filtered command returns a hint naming its enable env var; this only works under a pure-parent command whose `Args` is the `handleUnknownCommand` guard (see "Invocation Hints" in the feature-gates doc)
 
 ## Pull Request Workflow
 

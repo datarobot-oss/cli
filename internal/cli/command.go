@@ -42,6 +42,9 @@ type CommandAdder struct {
 func (gc *CommandAdder) AddCommand(cmds ...*cobra.Command) {
 	for _, cmd := range cmds {
 		if gate, ok := cmd.Annotations[features.AnnotationKey]; ok && !features.Enabled(gate) {
+			// Remember the filtered child so invoking it explains the gate.
+			features.RecordFiltered(gc.Command, cmd, gate)
+
 			continue
 		}
 

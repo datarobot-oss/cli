@@ -153,6 +153,20 @@ When the parent command itself is gated and disabled, child commands are implici
 
 `cmd/workload/cmd.go` is set up this way: `dr workload` is not gated, and it registers its subcommands through a `cli.CommandAdder`, so a new alpha subcommand only needs `features.SetGate(c, features.GateWorkloadAlpha)` (registered first) to stay behind `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true`. No workload subcommand is gated today.
 
+## Invocation Hints
+
+A filtered command stays out of help and completion, but invoking it directly explains why it is missing instead of printing the root usage block:
+
+```text
+$ dr enclave list
+Error: unknown command: enclave
+
+"enclave" is behind a feature gate. To enable it:
+  export DATAROBOT_CLI_FEATURE_ENCLAVE=true
+```
+
+The hint only fires where the `handleUnknownCommand` guard (`cmd/root_helpers.go`) is in place: the root command and every pure parent that `setUnknownArgGuards` reaches. A parent command with its own `Run`, `RunE`, or explicit `Args` keeps its own validation, so a gated child under such a parent still reports whatever that validator returns.
+
 ## Removing a Feature Gate (GA Release)
 
 When a feature is ready for general availability:

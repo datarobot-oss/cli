@@ -404,18 +404,10 @@ using pre-built templates. Get from idea to production in minutes, not hours.
 			return f.persistentPostRun(cmd)
 		},
 
-		// RootCmd needs its own RunE (to show help on a bare "dr" invocation,
-		// after the first-run animation), which disqualifies it from
-		// setUnknownArgGuards' generic walk (that skips any command with a
-		// pre-existing RunE). So it gets the same "unknown command" Args
-		// validator explicitly here.
-		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) == 0 {
-				return nil
-			}
-
-			return fmt.Errorf("unknown command: %s", args[0])
-		},
+		// The default setUnknownArgGuards walk skips any command with a
+		// pre-existing RunE. RootCmd defines its own RunE to show help on a
+		// bare `dr` invocation, so we explicitly set its own Args.
+		Args: handleUnknownCommand,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -423,6 +415,9 @@ using pre-built templates. Get from idea to production in minutes, not hours.
 
 	// Allow invoking commands in a case-insensitive manner.
 	cobra.EnableCaseInsensitive = true
+
+	// An unknown flag after a gated command's name must still produce the gate hint.
+	cmd.SetFlagErrorFunc(gateHintOnFlagError)
 
 	// Disable Cobra's default completion command since we have our own under 'self'.
 	cmd.CompletionOptions.DisableDefaultCmd = true
