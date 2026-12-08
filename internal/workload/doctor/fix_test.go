@@ -605,7 +605,7 @@ func TestRunFix_ConfigWriteFails_ManifestUntouched(t *testing.T) {
 	before := stateFileHashes(t, dir)
 
 	prev := saveConfigFn
-	saveConfigFn = func(string, wapi.Config) error { return errors.New("disk full") }
+	saveConfigFn = func(string, string, wapi.Config) error { return errors.New("disk full") }
 
 	t.Cleanup(func() { saveConfigFn = prev })
 
@@ -628,7 +628,7 @@ func TestRunFix_ManifestWriteFails_ConfigAlreadyCleared(t *testing.T) {
 	require.NoError(t, wapi.SaveManifest(dir, validManifest("65f1a2b3c4d5e6f7a8b9c0ff")))
 
 	prev := saveManifestFn
-	saveManifestFn = func(string, wapi.Manifest) error { return errors.New("disk full") }
+	saveManifestFn = func(string, string, wapi.Manifest) error { return errors.New("disk full") }
 
 	t.Cleanup(func() { saveManifestFn = prev })
 

@@ -109,6 +109,10 @@ type Plan struct {
 	// pointed at the wrong instance rather than at a deleted workload.
 	PriorWorkloadID string
 
+	// ManifestFile is the file name of the environment this run reads, so the
+	// plan names the right file; empty means the default .datarobot.yaml.
+	ManifestFile string
+
 	// LinkedArtifact means this project already pushes to an artifact. Whether
 	// a create actually reuses it depends on the build mode: only a build
 	// consults the link, while a manifest naming a published image posts its
@@ -480,6 +484,7 @@ func Build(loaded Loaded, live Live, code CodeChange, opts Options) (Plan, error
 		Reason:          live.Reason,
 		Creates:         creates(live.State),
 		PriorWorkloadID: priorBinding(live),
+		ManifestFile:    manifest.FileNameFor(loaded.Environment),
 		Code:            code,
 		Locked:          live.Locked,
 		ForceBuild:      opts.ForceBuild,

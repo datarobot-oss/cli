@@ -53,7 +53,12 @@ type Manifest struct {
 // a *CorruptedError wrapping parse or semantic validation failures if the
 // file is unreadable, malformed, or invalid.
 func LoadManifest(projectDir string) (Manifest, error) {
-	path := manifestPath(projectDir)
+	return LoadManifestEnv(projectDir, "")
+}
+
+// LoadManifestEnv is LoadManifest for one environment.
+func LoadManifestEnv(projectDir, env string) (Manifest, error) {
+	path := manifestPath(projectDir, env)
 
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -84,7 +89,12 @@ func LoadManifest(projectDir string) (Manifest, error) {
 // SaveManifest atomically writes the manifest to manifest.json. Returns
 // ErrNotInitialized if the state directory does not exist.
 func SaveManifest(projectDir string, m Manifest) error {
-	if err := writeManifest(projectDir, m); err != nil {
+	return SaveManifestEnv(projectDir, "", m)
+}
+
+// SaveManifestEnv is SaveManifest for one environment.
+func SaveManifestEnv(projectDir, env string, m Manifest) error {
+	if err := writeManifest(projectDir, env, m); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return ErrNotInitialized
 		}
@@ -97,7 +107,7 @@ func SaveManifest(projectDir string, m Manifest) error {
 
 // writeManifest writes the manifest to manifest.json. Shared by SaveManifest
 // (which maps os.ErrNotExist → ErrNotInitialized) and by Initialize.
-func writeManifest(projectDir string, m Manifest) error {
+func writeManifest(projectDir, env string, m Manifest) error {
 	// Ensure JSON emits "files": {} rather than "files": null.
 	if m.Files == nil {
 		m.Files = map[string]FileMeta{}
@@ -108,5 +118,5 @@ func writeManifest(projectDir string, m Manifest) error {
 		return fmt.Errorf("marshal manifest: %w", err)
 	}
 
-	return fsutil.AtomicWriteFile(manifestPath(projectDir), data)
+	return fsutil.AtomicWriteFile(manifestPath(projectDir, env), data)
 }

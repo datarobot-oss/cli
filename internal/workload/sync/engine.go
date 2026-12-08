@@ -47,7 +47,14 @@ type Options struct {
 	// never be treated as a preview mode: previewOnly must not consider it,
 	// and a Verify run without DryRun/ShowDiffs still reaches Execute.
 	Verify bool
+
+	// Env is the environment whose state the engine reads and writes, "" for
+	// the default. It must have passed manifest.ValidateEnv.
+	Env string
 }
+
+// env is the environment the engine works in, "" for the default.
+func (e *Engine) env() string { return e.opts.Env }
 
 // Result is the outcome of a successful sync.
 type Result struct {

@@ -27,6 +27,7 @@ import (
 // crashed between staging its backups and clearing them.
 type rollbackCheck struct {
 	projectDir string
+	env        string
 }
 
 func (c *rollbackCheck) ID() string {
@@ -40,11 +41,11 @@ func (c *rollbackCheck) Name() string {
 // Run looks for a .rollback/ tree at every location wapi.StaleRollbackDirs
 // knows about (current and legacy), without touching any of its contents.
 func (c *rollbackCheck) Run(_ context.Context) core.Result {
-	if res, skip := skipIfUnlinked(c.projectDir); skip {
+	if res, skip := skipIfUnlinked(c.projectDir, c.env); skip {
 		return res
 	}
 
-	for _, dir := range wapi.StaleRollbackDirs(c.projectDir) {
+	for _, dir := range wapi.StaleRollbackDirsEnv(c.projectDir, c.env) {
 		if fsutil.DirExists(dir) {
 			return core.Result{
 				Status:  core.StatusFAIL,

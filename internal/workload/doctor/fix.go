@@ -56,13 +56,25 @@ const (
 // cannot start under them. --fix never touches the server; every write here
 // is local.
 func RunFix(ctx context.Context, projectDir string) []core.Action {
-	return runFixWithGoos(ctx, projectDir, runtime.GOOS)
+	return RunFixEnv(ctx, projectDir, "")
+}
+
+// RunFixEnv is RunFix for one environment's state.
+func RunFixEnv(ctx context.Context, projectDir, env string) []core.Action {
+	return runFixEnvWithGoos(ctx, projectDir, env, runtime.GOOS)
 }
 
 // runFixWithGoos is RunFix with the platform seam injected, so the windows
 // gate path (flock not enforced) stays unit-testable on any host.
 func runFixWithGoos(ctx context.Context, projectDir, goos string) []core.Action {
-	switch gate := newLockCheckWithGoos(projectDir, goos).Run(ctx); gate.Status {
+	return runFixEnvWithGoos(ctx, projectDir, "", goos)
+}
+
+func runFixEnvWithGoos(ctx context.Context, projectDir, env, goos string) []core.Action {
+	gateCheck := newLockCheckWithGoos(projectDir, goos)
+	gateCheck.env = env
+
+	switch gate := gateCheck.Run(ctx); gate.Status {
 	case core.StatusFAIL:
 		return skipAllRepairs(ReasonSyncInProgress)
 	case core.StatusWARN:
@@ -77,11 +89,11 @@ func runFixWithGoos(ctx context.Context, projectDir, goos string) []core.Action 
 
 	// No state directory means nothing to lock and nothing to repair; the
 	// repairs report that themselves.
-	if !wapi.Exists(projectDir) {
-		return []core.Action{fixManifest(projectDir), fixRollback(projectDir)}
+	if !wapi.ExistsEnv(projectDir, env) {
+		return []core.Action{fixManifest(projectDir, env), fixRollback(projectDir, env)}
 	}
 
-	lock, err := acquireRepairLock(projectDir, goos)
+	lock, err := acquireRepairLock(projectDir, env, goos)
 	if err != nil {
 		return skipAllRepairs(ReasonSyncInProgress)
 	}
@@ -89,8 +101,8 @@ func runFixWithGoos(ctx context.Context, projectDir, goos string) []core.Action 
 	defer func() { _ = lock.Release() }()
 
 	return []core.Action{
-		fixManifest(projectDir),
-		fixRollback(projectDir),
+		fixManifest(projectDir, env),
+		fixRollback(projectDir, env),
 	}
 }
 
@@ -110,8 +122,8 @@ func skipAllRepairs(reason string) []core.Action {
 
 // Seams for the two writes the manifest repair makes, so a test can fail one.
 var (
-	saveConfigFn   = wapi.SaveConfig
-	saveManifestFn = wapi.SaveManifest
+	saveConfigFn   = wapi.SaveConfigEnv
+	saveManifestFn = wapi.SaveManifestEnv
 )
 
 // fixManifest rebuilds manifest.json as an empty BASE and clears the config's
@@ -121,8 +133,8 @@ var (
 // working tree is never touched. It requires a valid config: a corrupt
 // config cannot name what the manifest should say, so the repair is skipped
 // with a relink remedy.
-func fixManifest(projectDir string) core.Action {
-	cfg, err := wapi.LoadConfig(projectDir)
+func fixManifest(projectDir, env string) core.Action {
+	cfg, err := wapi.LoadConfigEnv(projectDir, env)
 	if err != nil {
 		if errors.Is(err, wapi.ErrNotInitialized) {
 			return core.Action{ID: CheckIDManifest, Status: core.ActionSkipped, Reason: ReasonNoLinkedState}
@@ -138,7 +150,7 @@ func fixManifest(projectDir string) core.Action {
 		}
 	}
 
-	manifest, err := wapi.LoadManifest(projectDir)
+	manifest, err := wapi.LoadManifestEnv(projectDir, env)
 
 	needsRebuild := err != nil || manifestDivergesFromConfig(cfg, manifest)
 
@@ -155,7 +167,7 @@ func fixManifest(projectDir string) core.Action {
 	if cleared {
 		cfg.LastSyncedVersionID = nil
 
-		if err := saveConfigFn(projectDir, cfg); err != nil {
+		if err := saveConfigFn(projectDir, env, cfg); err != nil {
 			return core.Action{
 				ID:     CheckIDManifest,
 				Status: core.ActionSkipped,
@@ -169,7 +181,7 @@ func fixManifest(projectDir string) core.Action {
 		Files:   map[string]wapi.FileMeta{},
 	}
 
-	if err := saveManifestFn(projectDir, rebuilt); err != nil {
+	if err := saveManifestFn(projectDir, env, rebuilt); err != nil {
 		if !cleared {
 			return core.Action{
 				ID:     CheckIDManifest,
@@ -205,10 +217,10 @@ func manifestDivergesFromConfig(cfg wapi.Config, manifest wapi.Manifest) bool {
 // fixRollback clears an interrupted rollback by restoring the backed-up
 // files to the working tree and removing the .rollback/ tree(s). With no
 // rollback tree present it reports not-needed.
-func fixRollback(projectDir string) core.Action {
+func fixRollback(projectDir, env string) core.Action {
 	present := false
 
-	for _, dir := range wapi.StaleRollbackDirs(projectDir) {
+	for _, dir := range wapi.StaleRollbackDirsEnv(projectDir, env) {
 		if fsutil.DirExists(dir) {
 			present = true
 

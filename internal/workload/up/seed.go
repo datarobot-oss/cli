@@ -140,7 +140,7 @@ func seedApplies(loaded Loaded, live Live) bool {
 		return false
 	}
 
-	return live.ArtifactID != "" && !projectLinkedFn(loaded.ProjectDir)
+	return live.ArtifactID != "" && !projectLinkedFn(loaded.ProjectDir, loaded.Environment)
 }
 
 // artifactCodeRef reads the code catalog behind the artifact the workload is

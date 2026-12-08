@@ -954,7 +954,7 @@ func erroredLive(f fakes) fakes {
 // failed, with the platform's reason wired.
 func erroredBuiltRoll(tr *track) fakes {
 	f := erroredLive(builtRoll(tr))
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
 	f.reason = func(string) string { return "vllm-server: ErrImagePull: failed to resolve image: not found" }
 
@@ -967,7 +967,7 @@ func erroredBuiltRoll(tr *track) fakes {
 func unchangedTree(f fakes, tr *track) fakes {
 	f.code = func(Loaded, Live) (CodeChange, error) { return CodeChange{Applies: true}, nil }
 	f.sync = emptySync(tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
 
 	return f
@@ -1265,7 +1265,7 @@ func builtRoll(tr *track) fakes {
 	}
 	f.save = relinkStep(tr)
 	f.codeRef = carryCodeStep(tr)
-	f.sync = func(string) (*sync.Result, error) {
+	f.sync = func(string, string) (*sync.Result, error) {
 		tr.steps = append(tr.steps, "sync")
 
 		return &sync.Result{UploadedCount: 2, NewVersion: "ver-2"}, nil
@@ -1291,8 +1291,8 @@ func builtDrift() string {
 
 // emptySync is a sync that found nothing to do, which is the precondition of
 // every test about carrying code onto a version that has none of its own.
-func emptySync(tr *track) func(string) (*sync.Result, error) {
-	return func(string) (*sync.Result, error) {
+func emptySync(tr *track) func(string, string) (*sync.Result, error) {
+	return func(string, string) (*sync.Result, error) {
 		tr.steps = append(tr.steps, "sync")
 
 		return &sync.Result{}, nil
@@ -1303,8 +1303,8 @@ func emptySync(tr *track) func(string) (*sync.Result, error) {
 // the patch that gives that version the code the old one was running. Both
 // fixtures are shared with the create path's tests, so the step names the
 // suite pins stay in one place.
-func relinkStep(tr *track) func(string, wapi.Config) error {
-	return func(_ string, cfg wapi.Config) error {
+func relinkStep(tr *track) func(string, string, wapi.Config) error {
+	return func(_, _ string, cfg wapi.Config) error {
 		tr.steps = append(tr.steps, "relink")
 		tr.savedCfg = cfg
 
@@ -1324,10 +1324,10 @@ func carryCodeStep(tr *track) func(string, string, string) error {
 // syncedProject is a project that has pushed code before, linked to the
 // artifact named. It is what every roll of a built project starts from,
 // because the version now serving got its code the same way.
-func syncedProject(artifactID string) func(string) (wapi.Config, error) {
+func syncedProject(artifactID string) func(string, string) (wapi.Config, error) {
 	catalog, version := "cat1", "ver1"
 
-	return func(string) (wapi.Config, error) {
+	return func(string, string) (wapi.Config, error) {
 		return wapi.Config{
 			ArtifactID:          artifactID,
 			CatalogID:           &catalog,
@@ -1344,7 +1344,7 @@ func TestRun_RollsABuiltProjectOntoAFreshlyBuiltVersion(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
 
 	install(t, f)
@@ -1372,7 +1372,7 @@ func TestRun_RollsABuiltProjectOffALockedVersion(t *testing.T) {
 
 	f := builtRoll(&tr)
 	f.artifactD = func(string) (workload.Document, error) { return docOf(liveArtifactJSON), nil }
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
 
 	install(t, f)
@@ -1397,7 +1397,7 @@ func TestRun_RollNeverPushesIntoTheVersionThatIsServing(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
 
 	install(t, f)
@@ -1416,7 +1416,7 @@ func TestRun_RollReusesTheVersionAnEarlierAttemptLeft(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("art-abandoned")
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
@@ -1477,14 +1477,14 @@ func TestRun_ResumesADeployThatDiedAfterThePush(t *testing.T) {
 			f := builtRoll(&tr)
 			f.code = func(Loaded, Live) (CodeChange, error) { return CodeChange{Applies: true, Unserved: true}, nil }
 			f.sync = emptySync(&tr)
-			f.linked = func(string) bool { return true }
-			f.project = func(string) (wapi.Config, error) {
+			f.linked = func(string, string) bool { return true }
+			f.project = func(string, string) (wapi.Config, error) {
 				return wapi.Config{
 					ArtifactID: "art-abandoned", CatalogID: &catalog, LastSyncedVersionID: &pushed,
 					PendingRolloutArtifactID: ptr("art-abandoned"),
 				}, nil
 			}
-			f.save = func(_ string, cfg wapi.Config) error {
+			f.save = func(_, _ string, cfg wapi.Config) error {
 				saved = append(saved, cfg)
 
 				return nil
@@ -1505,7 +1505,7 @@ func TestRun_ResumesADeployThatDiedAfterThePush(t *testing.T) {
 			f.builds = func(string, int) ([]workload.Build, error) {
 				return []workload.Build{{ID: "bld-2", Status: workload.BuildStatusFailed}}, nil
 			}
-			f.recordBuilt = func(string) { recorded++ }
+			f.recordBuilt = func(string, string) { recorded++ }
 
 			install(t, f)
 
@@ -1552,7 +1552,7 @@ func TestRun_LeftoverDraftIsReusedWhenThePlatformHoistsTheType(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("art-abandoned")
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
@@ -1604,7 +1604,7 @@ func TestRun_LeftoverDraftIsReusedAcrossTypeSpellingAndSilence(t *testing.T) {
 			var tr track
 
 			f := builtRoll(&tr)
-			f.linked = func(string) bool { return true }
+			f.linked = func(string, string) bool { return true }
 			f.project = syncedProject("art-abandoned")
 			f.getArtifact = func(id string) (*workload.Artifact, error) {
 				return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
@@ -1670,7 +1670,7 @@ func TestRun_RollDoesNotReuseADraftTheFileHasMovedPast(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("art-abandoned")
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
@@ -1698,7 +1698,7 @@ func TestRun_RollDoesNotReuseADraftCarryingWhatTheFileDeleted(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("art-abandoned")
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
@@ -1778,7 +1778,7 @@ func TestRun_RollDoesNotReuseALockedLeftover(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("art-abandoned")
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusLocked}, nil
@@ -1799,7 +1799,7 @@ func TestRun_RollWithNothingToUploadCarriesTheCodeOver(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
 	f.sync = emptySync(&tr)
 
@@ -1822,8 +1822,8 @@ func TestRun_RollWithNoCodeToCarryStopsBeforeTheBuild(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
-	f.project = func(string) (wapi.Config, error) {
+	f.linked = func(string, string) bool { return true }
+	f.project = func(string, string) (wapi.Config, error) {
 		return wapi.Config{ArtifactID: "68a0000000000000000000a1"}, nil
 	}
 	f.sync = emptySync(&tr)
@@ -1845,9 +1845,9 @@ func TestRun_RollLinkFailureNamesTheStrandedVersion(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
-	f.save = func(string, wapi.Config) error { return errors.New("permission denied") }
+	f.save = func(string, string, wapi.Config) error { return errors.New("permission denied") }
 
 	install(t, f)
 
@@ -1866,7 +1866,7 @@ func TestRun_FailedBuildOnARollLeavesTheOldVersionServing(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
 	// WaitForBuild's own contract: a terminal failure comes back as the build
 	// and an error together.
@@ -2001,7 +2001,7 @@ func runtimeOnlyRollOf(tr *track, copied *workload.Artifact, live func() workloa
 
 	f.code = func(Loaded, Live) (CodeChange, error) { return CodeChange{Applies: true}, nil }
 	f.sync = emptySync(tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
 	f.getArtifact = liveTyped
 	f.copyArtifact = copyStep(tr, copied)
@@ -2571,9 +2571,9 @@ func TestRun_RecordingWhatABuildWasMadeFrom(t *testing.T) {
 				file, f = envDrift(), runtimeOnlyRoll(&tr)
 			}
 
-			f.linked = func(string) bool { return true }
+			f.linked = func(string, string) bool { return true }
 			f.project = syncedProject("68a0000000000000000000a1")
-			f.recordBuilt = func(dir string) { recorded = append(recorded, dir) }
+			f.recordBuilt = func(dir, _ string) { recorded = append(recorded, dir) }
 
 			if c.fails {
 				f.waitBuild = func(_ context.Context, _, id string, _, _ time.Duration, _ func(*workload.Build)) (*workload.Build, error) {
@@ -2605,7 +2605,7 @@ func TestRun_ALeftoverWithItsOwnCodeIsStillReAnchored(t *testing.T) {
 	// may hold code an earlier attempt synced and never built.
 	f.code = func(Loaded, Live) (CodeChange, error) { return CodeChange{Applies: true}, nil }
 	f.sync = emptySync(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("art-abandoned")
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		primary := true

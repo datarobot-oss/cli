@@ -413,6 +413,26 @@ Removing `useCaseId` from the file, and dropping the flag, stops managing the li
 
 > **Behaviour change.** Earlier releases read `useCaseId` in `.datarobot.yaml` only on the first deploy and ignored it afterwards. Now every `up` checks it: an invalid id refuses the run, and a link that can't be made stops the deploy, as described above. To keep the old behaviour, remove `useCaseId` from the file.
 
+### Several environments
+
+One checkout can deploy to several workloads, for example staging and production, or the same code on two installs. `.datarobot.yaml` is the default environment. Any other environment is a complete manifest named `.datarobot.<env>.yaml`, with its own `workloadId`, environment variables, replicas, and sizing.
+
+Select an environment with `--env <name>` or the `DATAROBOT_CLI_ENV` variable. The flag wins over the variable. A name is 1 to 32 lowercase letters, digits, `-`, or `_`. `--env` works with `up`, `config`, `delete`, and every command that reads the `workloadId` from the manifest. The profile (`--profile`) is chosen separately and does not change during a run.
+
+```bash
+# Create the staging environment from the default one, then deploy it.
+dr workload config --env staging --copy-from default
+dr workload config --env staging --sync-env
+dr workload up --env staging
+```
+
+- The copy has no `workloadId` and its credential references are unfinished, so `--sync-env` against the target install finishes them.
+- With `--env`, `--sync-env` reads `.env.<name>` and falls back to `.env`.
+- Each environment keeps its own sync state in `.datarobot/workload/envs/<env>/`. Deploying one environment never marks another as up to date.
+- `up --env <name>` never creates the file. A missing file is an error naming the `config --env` command.
+- `delete --env <name>` clears the binding in that file only. `--purge` removes only that environment's state.
+- `dr artifact code init`, `sync`, `versions`, `checkout`, and `doctor` take `--env` as well, so each environment links to its own artifact. `dr dotenv` takes `--env` too: it uses `.env.<name>` when that file exists and falls back to `.env`. The first write for an environment copies `.env` into `.env.<name>`, and `.env` is never changed.
+
 ### CI, scripts, and agents
 
 **`dr workload up --yes` asks nothing, including on a project that has never deployed.** With no manifest it answers the setup from the project, writes `.datarobot.yaml`, prints the path and the contents, and deploys. The file is written before anything is deployed, so what was inferred is on disk to read and to commit; nothing is deployed from a guess that leaves no trace.

@@ -29,6 +29,7 @@ import (
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/datarobot/cli/internal/telemetry"
 	"github.com/datarobot/cli/internal/workload"
+	"github.com/datarobot/cli/internal/workload/envflag"
 	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/spf13/cobra"
@@ -100,6 +101,7 @@ Example:
 	outputformat.AddFlag(c, &outputFormat)
 
 	c.Flags().String("dir", "", "Project directory (default: current directory).")
+	envflag.Add(c)
 	c.Flags().Bool("clean", false, "Remove checkout directories instead of downloading.")
 	c.Flags().BoolP(cli.YesFlagName, "y", false, "Skip interactive prompts.")
 
@@ -132,9 +134,16 @@ func runCheckout(cmd *cobra.Command, args []string, outputFormat outputformat.Ou
 		return err
 	}
 
-	format.StateNotice(cmd.ErrOrStderr(), wapi.EnsureMigrated(dir))
+	env, err := envflag.Get(cmd)
+	if err != nil {
+		return err
+	}
 
-	if !wapi.Exists(dir) {
+	if env == "" {
+		format.StateNotice(cmd.ErrOrStderr(), wapi.EnsureMigrated(dir))
+	}
+
+	if !wapi.ExistsEnv(dir, env) {
 		return fmt.Errorf("not linked to an artifact. Run 'dr artifact code init <id>%s' first", manifest.DirFlag(dir))
 	}
 
@@ -145,12 +154,12 @@ func runCheckout(cmd *cobra.Command, args []string, outputFormat outputformat.Ou
 			arg = args[0]
 		}
 
-		return runClean(cmd.OutOrStdout(), outputFormat, dir, arg)
+		return runClean(cmd.OutOrStdout(), outputFormat, dir, env, arg)
 	}
 
 	// Before the version question: a project with nothing synced has no
 	// version to name, and asking for one would only fail after the answer.
-	cfg, err := syncedCatalog(dir)
+	cfg, err := syncedCatalog(dir, env)
 	if err != nil {
 		return err
 	}
@@ -160,7 +169,7 @@ func runCheckout(cmd *cobra.Command, args []string, outputFormat outputformat.Ou
 		return err
 	}
 
-	return runDownload(cmd.OutOrStdout(), outputFormat, dir, cfg, verArg, deps)
+	return runDownload(cmd.OutOrStdout(), outputFormat, dir, env, cfg, verArg, deps)
 }
 
 func resolveProjectDir(dirFlag string, yes bool, prompt dirprompt.PromptFunc) (string, error) {
