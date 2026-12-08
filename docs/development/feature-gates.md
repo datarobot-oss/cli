@@ -159,15 +159,7 @@ Error: unknown command: enclave
   export DATAROBOT_CLI_FEATURE_ENCLAVE=true
 ```
 
-How it works:
-
-- When `cli.CommandAdder.AddCommand` filters a command, it calls `features.RecordFiltered`, which stores an annotation on the **parent** for the child's name and every alias. The record lives on the tree, not in a package-level map, so trees built with different gate states (parallel tests) never share it.
-- The parent's `Args` validator (`rejectUnknownCommand` in `cmd/root_helpers.go`, used by the root command and installed on every pure parent by `setUnknownArgGuards`) looks the first token up with `features.FilteredGate`. A match returns a `*features.GatedCommandError` and silences usage; anything else gets the plain `unknown command: <token>` error, unchanged.
-- Cobra parses flags before `Args` runs, so `dr enclave list --foo` would fail on the flag first. The root's `FlagErrorFunc` (`gateHintOnFlagError`, inherited by every command) returns the same hint when the first positional token names a filtered command, and passes every other flag error through untouched.
-- The hint is part of the error, so it goes to stderr, and under `--output-format json` it is carried inside the JSON error object. Stdout stays empty.
-- Nested gates work the same way: a gated subcommand registered through a nested `cli.CommandAdder` gets a hint naming its path, for example `"workload foo"`.
-
-The hint only fires where the guard is in place. A parent command with its own `Run`, `RunE`, or explicit `Args` keeps its own validation, so a gated child under such a parent still reports whatever that validator returns.
+The hint only fires where the `handleUnknownCommand` guard (`cmd/root_helpers.go`) is in place: the root command and every pure parent that `setUnknownArgGuards` reaches. A parent command with its own `Run`, `RunE`, or explicit `Args` keeps its own validation, so a gated child under such a parent still reports whatever that validator returns.
 
 ## Removing a Feature Gate (GA Release)
 

@@ -89,17 +89,17 @@ func setUnknownArgGuards(root *cobra.Command) {
 		return
 	}
 
-	root.Args = rejectUnknownCommand
+	root.Args = handleUnknownCommand
 
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
 		return cmd.Help()
 	}
 }
 
-// rejectUnknownCommand is the Args validator for pure-parent commands. A
+// handleUnknownCommand is the Args validator for pure-parent commands. A
 // token naming a child that a disabled feature gate filtered out gets a hint
 // with the enable env var; any other token gets the plain "unknown command".
-func rejectUnknownCommand(cmd *cobra.Command, args []string) error {
+func handleUnknownCommand(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		return nil
 	}

@@ -404,12 +404,10 @@ using pre-built templates. Get from idea to production in minutes, not hours.
 			return f.persistentPostRun(cmd)
 		},
 
-		// RootCmd needs its own RunE (to show help on a bare "dr" invocation,
-		// after the first-run animation), which disqualifies it from
-		// setUnknownArgGuards' generic walk (that skips any command with a
-		// pre-existing RunE). So it gets the same "unknown command" Args
-		// validator explicitly here.
-		Args: rejectUnknownCommand,
+		// The default setUnknownArgGuards walk skips any command with a
+		// pre-existing RunE. RootCmd defines its own RunE to show help on a
+		// bare `dr` invocation, so we explicitly set its own Args.
+		Args: handleUnknownCommand,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
