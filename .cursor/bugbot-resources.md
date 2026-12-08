@@ -12,6 +12,20 @@ Lock acquisition and release errors must never be silently ignored.
 
 Phases that hold locks for extended periods must have context timeouts.
 
+## Requests on the Command's Critical Path Must Carry the Command Context
+
+A request made from `RunE`, a pre-run hook, or a poll loop the command gates
+must be built with the command's context (`cmd.Context()` via
+`http.NewRequestWithContext`), never `context.Background()` — a
+context-less request cannot be cancelled by Ctrl-C, so an unreachable
+endpoint makes the command wait out its full request timeout instead of
+exiting (issue #1147: `dr auth check` ignored SIGINT for ~60s). The verb
+helpers in `internal/drapi` build context-less requests by design; on a
+critical path, build the request yourself, authorize with
+`drapi.AuthorizeRequest` (which resolves the token on `req.Context()`), and
+send with `drapi.Do`. See docs/development/drapi-client.md, "Context and
+cancellation".
+
 ## Double-Release Safety
 
 If a lock can be released multiple times, the operation must be idempotent or documented as non-idempotent.

@@ -81,7 +81,7 @@ sequenceDiagram
     F->>P: cobra fires PersistentPreRunE
     P->>P: deps.ConfigInitializer()
     P->>P: deps.TLSSetup()
-    P->>P: deps.TelemetryProps()
+    P->>P: deps.TelemetryProps(cmd.Context())
     P->>P: stamp CommandKind
     P->>P: deps.TelemetryClient(props)
     P->>P: deps.Animation()

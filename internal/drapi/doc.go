@@ -40,6 +40,19 @@
 // builds its own request should call Do(req, timeout) rather than
 // NewHTTPClient(timeout).Do(req) directly, for the same reason.
 //
+// # Context and cancellation
+//
+// The verbs build their requests without a context (http.NewRequest, so
+// Background): a call through them cannot be cancelled by Ctrl-C and always
+// runs to its client timeout. That is fine for short, bounded calls, and a
+// bug on a command's critical path — there it became every dr command
+// waiting out a full request timeout after Ctrl-C (issue #1147). Where the
+// user is waiting, build the request with http.NewRequestWithContext,
+// authorize it with AuthorizeRequest (which resolves the token on
+// req.Context(), so the cold-cache verification round-trip cancels too),
+// and send it with Do. internal/telemetry/userid.go's GetAccountInfo is the
+// worked example.
+//
 // # Errors
 //
 // A non-2xx response comes back as *HTTPError, which callers unpack with

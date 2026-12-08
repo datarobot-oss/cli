@@ -60,20 +60,34 @@ This approach ensures:
 
 ## Process exit and telemetry flush
 
-Amplitude events are queued in-process and flushed asynchronously. If a command calls `os.Exit` directly (plugins, task runner exit-code propagation) or if `RunE` returns an error that causes cobra to skip `PersistentPostRunE`, the queue would be silently dropped. Two mechanisms handle this:
+Amplitude events are queued in-process and flushed asynchronously. If a command calls `os.Exit` directly (plugins, task runner exit-code propagation) or if `RunE` returns an error that causes cobra to skip `PersistentPostRunE`, the queue would be silently dropped. Three mechanisms handle this:
 
 ### `cmd.Exit(code int)` — for `main.go`'s error path
 
 `cmd.Exit` lives in `cmd/exit.go` alongside the `telemetryClient` package-level variable that `PersistentPreRunE` sets. Use it only from `main.go` when `ExecuteContext` returns an error:
 
 ```go
-if err := cmd.ExecuteContext(ctx); err != nil {
+err := cmd.ExecuteContext(ctx)
+
+log.Stop()
+
+if cmd.WasInterrupted(ctx, err) {
+    cmd.ExitInterrupted() // flushes telemetry, then dies from the re-raised SIGINT
+}
+
+if err != nil {
     log.Stop()
     cmd.Exit(1) // flushes telemetry then calls os.Exit(1)
 }
 ```
 
 `cmd.Exit` is nil-safe: if `PersistentPreRunE` never ran (e.g. flag parse failure before any command executes) there are no queued events and it falls straight through to `os.Exit`.
+
+### `cmd.ExitInterrupted()` — for `main.go`'s Ctrl-C path
+
+`cmd.WasInterrupted(ctx, err)` recognizes both ways Ctrl-C reaches the process: a real SIGINT (which cancels the root context, or surfaces as `context.Canceled` in the returned error) and a TUI keystroke interrupt (`tui.ErrInterrupted`, which bubbletea reports in raw mode where Ctrl-C never becomes a signal). `cmd.ExitInterrupted` flushes the queue with the same 3-second bound as `cmd.Exit`, then restores the default SIGINT disposition and re-raises, so the parent sees a real signal death (shells report `$? = 130` and wrapper scripts can tell "cancelled" from "failed"). There is no mash-Ctrl-C force-kill: until the re-raise, main's `signal.NotifyContext` handler is still installed, so extra SIGINTs land in an already-cancelled context and do nothing — the exit takes flush plus re-raise grace (~4s worst case).
+
+The flush bound is what keeps telemetry best-effort on this path: queued events get their delivery attempt, but a dead network just burns the 3 seconds and the process dies on schedule. The pre-run collector (`telemetry.CollectCommonProperties`) takes the command's context for the same reason — its account-info lookup is a real API request, and it must abort with Ctrl-C rather than hold every `dr` command for a request timeout (issue #1147). A cancelled lookup degrades like any other network failure: cached identity is used, otherwise the events carry no user ID.
 
 ### `telemetry.ExitCommand(cmd *cobra.Command, args []string, code int)` — for cobra sub-commands
 
