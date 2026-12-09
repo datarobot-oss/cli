@@ -335,9 +335,9 @@ func (a Answers) draft(detected Detected) (manifest.Draft, error) {
 // --skip-env still empties it. "Do not read the file" is a statement the user
 // makes; "this looks local to me" is a guess the classifier makes.
 //
-// parsed is the manifest being reconciled, or nil. A value it already holds as
-// a literal stays one unless it is clearly a secret, so high-entropy plain
-// values like model names are not moved into the credential store.
+// parsed is the manifest being reconciled, or nil. A name it already holds as a
+// literal stays one when only the entropy test called the value secret (see
+// keepsLiteral), so model names are not moved into the credential store.
 func (a Answers) syncVars(detected Detected, parsed *manifest.Manifest) []manifest.EnvVar {
 	if a.SkipEnv {
 		return nil
@@ -363,38 +363,59 @@ func (a Answers) syncVars(detected Detected, parsed *manifest.Manifest) []manife
 	return out
 }
 
-// declaredLiterals maps each name the manifest declares as a plain string
-// literal to its value.
+// declaredLiterals maps each name the manifest declares only as plain string
+// literals of one value to that value. A name also declared another way, or
+// as two different literals, is left out, so the result never depends on the
+// order of the entries.
 func declaredLiterals(parsed *manifest.Manifest) map[string]string {
 	if parsed == nil {
 		return nil
 	}
 
 	literals := map[string]string{}
+	mixed := map[string]bool{}
 
 	for _, d := range parsed.DeclaredEnvVars() {
 		if d.Secret() || d.APIKey || d.Structured || d.Unwritten {
+			mixed[d.Name] = true
+
 			continue
 		}
 
+		if prior, seen := literals[d.Name]; seen && prior != d.Value {
+			mixed[d.Name] = true
+		}
+
 		literals[d.Name] = d.Value
+	}
+
+	for name := range mixed {
+		delete(literals, name)
 	}
 
 	return literals
 }
 
 // keepsLiteral reports whether a value the classifier called secret should stay
-// a literal. Only an unchanged value that is not clearly a secret qualifies,
-// since it is already in the file.
+// a literal. It overrules only the entropy verdict: a secret-like name or an
+// evident secret still moves to a credential. A changed value qualifies only
+// when the declared literal looked just as random, so a model swap stays plain
+// while a placeholder replaced by a real token does not.
 func keepsLiteral(literals map[string]string, v EnvVar) bool {
 	declared, ok := literals[v.Name]
-	if !ok || declared != v.Value {
+	if !ok {
 		return false
 	}
 
-	_, evident := evidentSecret(v.Value)
+	if secretNamePattern.MatchString(v.Name) && !pathishNamePattern.MatchString(v.Name) {
+		return false
+	}
 
-	return !evident
+	if _, evident := evidentSecret(v.Value); evident {
+		return false
+	}
+
+	return declared == v.Value || looksGenerated(strings.TrimSpace(declared))
 }
 
 // manifestVar is the manifest's form of one .env entry. The variable the
