@@ -37,11 +37,14 @@ var tokenMu sync.Mutex
 // getToken returns the memoized API token, resolving and caching it on first
 // use to avoid repeated VerifyToken() round-trips. The lock is held across
 // resolveToken so concurrent callers share one round-trip instead of each
-// making their own. A failed resolve is cached too (in errToken, get.go): an
-// invalid credential would otherwise re-probe /api/v2/version/ on every API
-// call the process makes. SetToken clears the cached failure, so an auth flow
-// or test injecting a fresh token gets a new attempt. The `token` and
-// `errToken` variables and resolveToken() are defined in get.go.
+// making their own. A definitive server verdict on the credential (see
+// definitiveTokenFailure in get.go) is cached too, in errToken: an invalid
+// credential would otherwise re-probe /api/v2/version/ on every API call the
+// process makes. Transient failures are returned uncached, so the next call
+// probes again rather than replaying a blip for the process's remaining
+// lifetime. SetToken clears the cached verdict, so an auth flow or test
+// injecting a fresh token gets a new attempt. The `token` and `errToken`
+// variables and resolveToken() are defined in get.go.
 func getToken() (string, error) {
 	tokenMu.Lock()
 	defer tokenMu.Unlock()
@@ -56,7 +59,9 @@ func getToken() (string, error) {
 
 	resolved, err := resolveToken()
 	if err != nil {
-		errToken = err
+		if definitiveTokenFailure(err) {
+			errToken = err
+		}
 
 		return "", err
 	}

@@ -17,6 +17,7 @@ package drapi
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -172,13 +173,91 @@ func TestTokenAccessorsAreGuarded(t *testing.T) {
 	assert.Equal(t, want, GetToken())
 }
 
-// TestGetToken_MemoizesAuthFailure confirms a failed resolve is cached: the
-// second getToken returns the same error without re-resolving, even though
-// the config has been made resolvable in between (skip-auth cannot fail, so
-// any error on the second call must come from the cache). SetToken then
-// clears the cached failure, the way an auth flow injecting a fresh token
-// would, and the next resolve succeeds.
-func TestGetToken_MemoizesAuthFailure(t *testing.T) {
+// verifyServer is a VerifyToken stand-in: an httptest server counting the
+// probes it received and answering codes in sequence (the last code repeats).
+type verifyServer struct {
+	*httptest.Server
+
+	requests int
+}
+
+func newVerifyServer(t *testing.T, codes ...int) *verifyServer {
+	t.Helper()
+
+	vs := &verifyServer{}
+	vs.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		vs.requests++
+
+		code := codes[len(codes)-1]
+		if vs.requests <= len(codes) {
+			code = codes[vs.requests-1]
+		}
+
+		w.WriteHeader(code)
+	}))
+	t.Cleanup(vs.Close)
+
+	prevURL := viperx.GetString(config.DataRobotURL)
+	prevKey := viperx.GetString(config.DataRobotAPIKey)
+
+	viperx.Set(config.DataRobotURL, vs.URL+"/api/v2")
+	viperx.Set(config.DataRobotAPIKey, "some-token")
+
+	t.Cleanup(func() {
+		viperx.Set(config.DataRobotURL, prevURL)
+		viperx.Set(config.DataRobotAPIKey, prevKey)
+	})
+
+	return vs
+}
+
+// TestGetToken_MemoizesDefinitiveRejection confirms a 401 from the VerifyToken
+// probe is cached: the second getToken returns the same error without another
+// probe, even though the config has been made resolvable in between.
+func TestGetToken_MemoizesDefinitiveRejection(t *testing.T) {
+	resetTokenCache(t)
+
+	vs := newVerifyServer(t, http.StatusUnauthorized)
+
+	_, err := getToken()
+	require.Error(t, err)
+	assert.Equal(t, 1, vs.requests)
+
+	// Make the credential resolvable; the cached verdict must still win, and
+	// the probe must not run a second time.
+	viperx.Set(config.DataRobotAPIKey, "recovered-token")
+
+	cached, err := getToken()
+	require.Error(t, err)
+	assert.Empty(t, cached)
+	assert.Equal(t, 1, vs.requests)
+}
+
+// TestGetToken_DoesNotCacheTransientFailures confirms a transient probe
+// failure (here a 500) is returned uncached: the next getToken probes again
+// and succeeds once the server recovers, instead of replaying the blip for
+// the process's remaining lifetime.
+func TestGetToken_DoesNotCacheTransientFailures(t *testing.T) {
+	resetTokenCache(t)
+
+	vs := newVerifyServer(t, http.StatusInternalServerError, http.StatusOK)
+
+	_, err := getToken()
+	require.Error(t, err)
+	assert.Equal(t, 1, vs.requests)
+
+	got, err := getToken()
+	require.NoError(t, err)
+	assert.Equal(t, "some-token", got)
+	assert.Equal(t, 2, vs.requests)
+}
+
+// TestGetToken_DoesNotCacheMissingCredentials confirms a resolve that failed
+// before reaching the server (no endpoint, empty token — VerifyToken rejects
+// it offline) is returned uncached: the config can change under it (the login
+// flow rewrites it mid-process), so the next getToken re-resolves instead of
+// replaying the stale failure.
+func TestGetToken_DoesNotCacheMissingCredentials(t *testing.T) {
 	resetTokenCache(t)
 
 	// No endpoint, no token: VerifyToken rejects the empty token before any
@@ -189,18 +268,10 @@ func TestGetToken_MemoizesAuthFailure(t *testing.T) {
 	_, err := getToken()
 	require.Error(t, err)
 
-	// Make the config resolvable; the cached failure must still win.
+	// Make the config resolvable; the fresh resolve must win.
 	want := withSkipAuth(t, "recovered-token")
-
-	cached, err := getToken()
-	require.Error(t, err)
-	assert.Empty(t, cached)
-	assert.NotEqual(t, want, cached)
-
-	// SetToken clears the memoized failure, and the injected token is served.
-	SetToken("fresh-token")
 
 	got, err := getToken()
 	require.NoError(t, err)
-	assert.Equal(t, "fresh-token", got)
+	assert.Equal(t, want, got)
 }

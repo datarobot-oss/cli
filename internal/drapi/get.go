@@ -17,6 +17,7 @@ package drapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -67,13 +68,36 @@ func (e *HTTPError) Error() string {
 // the readers.
 var token string
 
-// errToken caches the first failed token resolve alongside token. When the
-// configured credential is bad or expired, every config.GetAPIKey call backs
-// an API request with a VerifyToken probe of /api/v2/version/ — memoizing the
-// failure turns that per-call probe into a single one for the process
-// lifetime. SetToken clears it, so an injected fresh token (auth flows, test
-// seams) always gets a new attempt. Like token, every access takes tokenMu.
+// errToken caches the server's verdict on the configured credential
+// alongside token. When the credential is bad, every config.GetAPIKey call
+// backs an API request with a VerifyToken probe of /api/v2/version/ —
+// memoizing the verdict turns that per-call probe into a single one for the
+// process lifetime. Only definitive verdicts are cached (see
+// definitiveTokenFailure): a transient failure is returned uncached, so the
+// next call probes again instead of replaying a blip for the process's
+// remaining lifetime. SetToken clears it, so an injected fresh token (auth
+// flows, test seams) always gets a new attempt. Like token, every access
+// takes tokenMu.
 var errToken error
+
+// definitiveTokenFailure reports whether a token-resolve failure is the
+// server's verdict on the credential itself. A 401 rejects the token and a
+// 403 authenticates it but refuses access, so neither can succeed by
+// retrying, and the probe that produced the verdict is worth memoizing.
+// Everything else — transport errors, timeouts, 429 and 5xx responses, or a
+// credential that is not configured yet — can change from one call to the
+// next (the login flow rewrites the config mid-process, a server recovers),
+// so those failures are returned uncached and the next call probes again.
+func definitiveTokenFailure(err error) bool {
+	var statusErr *config.HTTPStatusError
+
+	if !errors.As(err, &statusErr) {
+		return false
+	}
+
+	return statusErr.StatusCode == http.StatusUnauthorized ||
+		statusErr.StatusCode == http.StatusForbidden
+}
 
 // GetToken returns the current cached API token.
 func GetToken() string {

@@ -29,6 +29,7 @@ import (
 	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
+	"github.com/datarobot/cli/internal/drapi"
 	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/misc/reader"
 	"github.com/datarobot/cli/internal/outputformat"
@@ -480,6 +481,14 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 		log.Error("Failed to write config file.", "error", err)
 		return false
 	}
+
+	// The credentials changed in-process: drop whatever the drapi token cache
+	// memoized before the login. Startup telemetry probes the API before this
+	// hook runs, so a pre-login resolve can have cached the old credential's
+	// verdict — without this reset the command would fail with that cached
+	// error right after reporting successful authentication. SetToken("") also
+	// resets the cached token, which was never valid.
+	drapi.SetToken("")
 
 	log.Info("Authentication successful")
 
