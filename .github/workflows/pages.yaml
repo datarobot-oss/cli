@@ -61,8 +61,13 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Must exceed the deploy-pages timeout below, or the job is killed before the action can report why.
+    timeout-minutes: 40
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          # The default is 10 minutes; with a ~2 GB artifact, runs on main were failing with
+          # "Timeout reached, aborting!" while the deployment was still being published.
+          timeout: 1800000
