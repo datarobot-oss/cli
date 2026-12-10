@@ -212,25 +212,82 @@ func newVerifyServer(t *testing.T, codes ...int) *verifyServer {
 }
 
 // TestGetToken_MemoizesDefinitiveRejection confirms a 401 from the VerifyToken
-// probe is cached: the second getToken returns the same error without another
-// probe, even though the config has been made resolvable in between.
+// probe is cached: repeated getToken calls with the same credentials return
+// the same error without another probe. The server would answer 200 from the
+// second request on, so a re-probe would show up as a success.
 func TestGetToken_MemoizesDefinitiveRejection(t *testing.T) {
 	resetTokenCache(t)
 
-	vs := newVerifyServer(t, http.StatusUnauthorized)
+	vs := newVerifyServer(t, http.StatusUnauthorized, http.StatusOK)
+
+	for range 3 {
+		cached, err := getToken()
+		require.Error(t, err)
+		assert.Empty(t, cached)
+	}
+
+	assert.Equal(t, 1, vs.requests)
+}
+
+// TestGetToken_ReprobesWhenTokenChanges is the setup-wizard login loop: the
+// wizard rewrites the stored key in viper after a 401 without calling
+// SetToken. The cached rejection judged the old key, so the next getToken must
+// probe again and succeed with the new one.
+func TestGetToken_ReprobesWhenTokenChanges(t *testing.T) {
+	resetTokenCache(t)
+
+	vs := newVerifyServer(t, http.StatusUnauthorized, http.StatusOK)
 
 	_, err := getToken()
 	require.Error(t, err)
 	assert.Equal(t, 1, vs.requests)
 
-	// Make the credential resolvable; the cached verdict must still win, and
-	// the probe must not run a second time.
 	viperx.Set(config.DataRobotAPIKey, "recovered-token")
 
-	cached, err := getToken()
+	got, err := getToken()
+	require.NoError(t, err)
+	assert.Equal(t, "recovered-token", got)
+	assert.Equal(t, 2, vs.requests)
+}
+
+// TestGetToken_ReprobesWhenEndpointChanges confirms the verdict is also tied
+// to the endpoint: the same key pointed at another instance is a different
+// credential and gets its own probe.
+func TestGetToken_ReprobesWhenEndpointChanges(t *testing.T) {
+	resetTokenCache(t)
+
+	rejecting := newVerifyServer(t, http.StatusUnauthorized)
+
+	_, err := getToken()
 	require.Error(t, err)
-	assert.Empty(t, cached)
-	assert.Equal(t, 1, vs.requests)
+	assert.Equal(t, 1, rejecting.requests)
+
+	accepting := newVerifyServer(t, http.StatusOK)
+
+	got, err := getToken()
+	require.NoError(t, err)
+	assert.Equal(t, "some-token", got)
+	assert.Equal(t, 1, accepting.requests)
+	assert.Equal(t, 1, rejecting.requests)
+}
+
+// TestSetToken_ClearsCachedRejection confirms SetToken still drops a cached
+// verdict explicitly even when the credentials are unchanged, so the next
+// getToken probes again and recovers.
+func TestSetToken_ClearsCachedRejection(t *testing.T) {
+	resetTokenCache(t)
+
+	vs := newVerifyServer(t, http.StatusUnauthorized, http.StatusOK)
+
+	_, err := getToken()
+	require.Error(t, err)
+
+	SetToken("")
+
+	got, err := getToken()
+	require.NoError(t, err)
+	assert.Equal(t, "some-token", got)
+	assert.Equal(t, 2, vs.requests)
 }
 
 // TestGetToken_DoesNotCacheTransientFailures confirms a transient probe

@@ -42,9 +42,12 @@ var tokenMu sync.Mutex
 // credential would otherwise re-probe /api/v2/version/ on every API call the
 // process makes. Transient failures are returned uncached, so the next call
 // probes again rather than replaying a blip for the process's remaining
-// lifetime. SetToken clears the cached verdict, so an auth flow or test
-// injecting a fresh token gets a new attempt. The `token` and `errToken`
-// variables and resolveToken() are defined in get.go.
+// lifetime. The verdict is remembered together with the credentials it judged
+// and ignored once the configured endpoint or token differs, so a login
+// that rewrites the config mid-process gets a fresh probe without anyone
+// clearing the cache; SetToken also clears it explicitly. The `token`,
+// `errToken` and `errTokenFor` variables and resolveToken() are defined in
+// get.go.
 func getToken() (string, error) {
 	tokenMu.Lock()
 	defer tokenMu.Unlock()
@@ -53,14 +56,24 @@ func getToken() (string, error) {
 		return token, nil
 	}
 
+	// Sampled before resolving, so a config change racing the probe leaves the
+	// verdict keyed to the credentials actually probed and the next call
+	// re-probes rather than trusting it.
+	creds := currentCredentials()
+
 	if errToken != nil {
-		return "", errToken
+		if errTokenFor == creds {
+			return "", errToken
+		}
+
+		errToken = nil
 	}
 
 	resolved, err := resolveToken()
 	if err != nil {
 		if definitiveTokenFailure(err) {
 			errToken = err
+			errTokenFor = creds
 		}
 
 		return "", err
