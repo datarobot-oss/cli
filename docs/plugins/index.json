@@ -30,6 +30,12 @@
       "description": "A local experimentation dashboard for DataRobot users to visualize and compare agent runs.",
       "versions": [
         {
+          "version": "2.7.0",
+          "url": "xp/xp-2.7.0.tar.xz",
+          "sha256": "f91a1b976e9c791c2c1770fe2f3c8763cc07e2841e7e94ccde76bc61db1d0437",
+          "releaseDate": "2026-12-10"
+        },
+        {
           "version": "2.6.0",
           "url": "xp/xp-2.6.0.tar.xz",
           "sha256": "b2f99f40a9cc87f8c0ca01df9c497d3a30476f02f69694477a2c9c042e45ef7f",
