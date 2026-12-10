@@ -96,6 +96,8 @@ A `DATAROBOT_CLI_FEATURE_*` variable that enables nothing would otherwise be sil
 - **Graduated gate** (a tombstone): `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA is no longer needed: the workload-alpha feature graduated in v0.13.1. Remove it from your environment.`
 - **Unknown gate** (no registry entry or tombstone, usually a typo or a gate from a newer release): `DATAROBOT_CLI_FEATURE_ENCLAV does not match any feature gate in this version of dr. Check the spelling against `dr self features`, or upgrade dr if the gate belongs to a newer release.`
 
+The warnings print the same way under `--output-format json`: stdout is untouched, and if the command then fails, the one-line JSON error follows them on stderr, which is the shared-stderr case [flags.md](flags.md#json-errors) describes. A caller picks the error out as the line that is valid JSON.
+
 Variables for active gates are never reported. Empty values are skipped, matching the provider, which treats an empty value as unset. Because the lookup reads the registry, adding a tombstone when a gate graduates is what turns on the "no longer needed" message for it.
 
 ### Config File (Future)
