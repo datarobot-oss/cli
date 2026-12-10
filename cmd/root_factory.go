@@ -80,8 +80,10 @@ type ConfigInitializerFunc func(cmd *cobra.Command) error
 type TLSSetupFunc func(cmd *cobra.Command) error
 
 // TelemetryPropsFunc collects the common telemetry properties for an
-// invocation. Replace in tests to return nil (disables telemetry).
-type TelemetryPropsFunc func() *telemetry.CommonProperties
+// invocation. The context is the command's, so the account-info request the
+// collector makes cancels on Ctrl-C instead of holding the command for a
+// request timeout. Replace in tests to return nil (disables telemetry).
+type TelemetryPropsFunc func(ctx context.Context) *telemetry.CommonProperties
 
 // TelemetryClientFunc builds a telemetry client from the collected properties.
 // Replace in tests to return a no-op client.
@@ -281,7 +283,7 @@ func NewIsolatedRootFactory(opts ...Option) *RootFactory {
 	defaults = append(defaults,
 		WithConfigInitializer(func(_ *cobra.Command) error { return nil }),
 		WithTLSSetup(func(_ *cobra.Command) error { return nil }),
-		WithTelemetryProps(func() *telemetry.CommonProperties { return nil }),
+		WithTelemetryProps(func(_ context.Context) *telemetry.CommonProperties { return nil }),
 		WithTelemetryClient(func(_ *telemetry.CommonProperties) *telemetry.Client {
 			return telemetry.NewTestClient(nil, nil)
 		}),
@@ -454,7 +456,9 @@ func (f *RootFactory) persistentPreRun(cmd *cobra.Command, args []string) error 
 
 	// Collect common properties for telemetry (and optional debug logging).
 	// Always collect even in dry-run mode; transmission is gated inside Client.
-	props := f.deps.TelemetryProps()
+	// The command context rides along so the collection's API request dies
+	// with Ctrl-C rather than blocking the pre-run for its full timeout.
+	props := f.deps.TelemetryProps(cmd.Context())
 
 	if props != nil {
 		// Stamp command_kind so every event knows whether it came from a core

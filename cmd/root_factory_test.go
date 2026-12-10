@@ -15,6 +15,7 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sync"
@@ -126,7 +127,7 @@ func TestPersistentPreRunStampsInteractionMode(t *testing.T) {
 	props := &telemetry.CommonProperties{}
 
 	root := NewIsolatedRootFactory(
-		WithTelemetryProps(func() *telemetry.CommonProperties { return props }),
+		WithTelemetryProps(func(_ context.Context) *telemetry.CommonProperties { return props }),
 	).Build()
 
 	stub := &cobra.Command{
@@ -152,7 +153,7 @@ func buildProfileAwareTree() *cli.CommandAdder {
 		WithConfigInitializer(defaultConfigInitializer),
 		WithViperBinder(bindViperFlags),
 		WithTLSSetup(func(_ *cobra.Command) error { return nil }),
-		WithTelemetryProps(func() *telemetry.CommonProperties { return nil }),
+		WithTelemetryProps(func(_ context.Context) *telemetry.CommonProperties { return nil }),
 		WithTelemetryClient(func(_ *telemetry.CommonProperties) *telemetry.Client {
 			return telemetry.NewTestClient(nil, nil)
 		}),

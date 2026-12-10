@@ -22,6 +22,7 @@
 package drapi
 
 import (
+	"context"
 	"net/http"
 	"sync"
 	"time"
@@ -39,7 +40,7 @@ var tokenMu sync.Mutex
 // resolveToken so concurrent callers share one round-trip instead of each
 // making their own. A failed resolve is not cached, so a later call retries.
 // The `token` variable and resolveToken() are defined in get.go.
-func getToken() (string, error) {
+func getToken(ctx context.Context) (string, error) {
 	tokenMu.Lock()
 	defer tokenMu.Unlock()
 
@@ -47,7 +48,7 @@ func getToken() (string, error) {
 		return token, nil
 	}
 
-	resolved, err := resolveToken()
+	resolved, err := resolveToken(ctx)
 	if err != nil {
 		return "", err
 	}

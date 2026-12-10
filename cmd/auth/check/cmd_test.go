@@ -16,9 +16,11 @@ package check
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
@@ -36,7 +38,7 @@ func TestCheckCLICredentials_QuotedEndpointNamesEndpointNotToken(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	valid := checkCLICredentials(&buf)
+	valid := checkCLICredentials(context.Background(), &buf)
 
 	require.False(t, valid)
 	assert.Contains(t, buf.String(), "DATAROBOT_ENDPOINT environment variable is invalid")
@@ -121,7 +123,7 @@ func TestCheckCLICredentials_NamesSelectionInAdvice(t *testing.T) {
 
 			var buf bytes.Buffer
 
-			valid := checkCLICredentials(&buf)
+			valid := checkCLICredentials(context.Background(), &buf)
 
 			require.False(t, valid)
 
@@ -169,7 +171,7 @@ func TestCheckCLICredentials_ClassifiesStoredProfileStatus(t *testing.T) {
 
 			var buf bytes.Buffer
 
-			valid := checkCLICredentials(&buf)
+			valid := checkCLICredentials(context.Background(), &buf)
 
 			require.False(t, valid)
 			assert.Contains(t, buf.String(), c.wantContains)
@@ -195,7 +197,7 @@ func TestCheckCLICredentials_FreshInstallKeepsLoginAdvice(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	valid := checkCLICredentials(&buf)
+	valid := checkCLICredentials(context.Background(), &buf)
 
 	require.False(t, valid)
 	assert.Contains(t, buf.String(), "No valid API key found")
@@ -226,7 +228,7 @@ func TestVerifyDotenvToken_ClassifiesStatus(t *testing.T) {
 
 			var buf bytes.Buffer
 
-			valid := verifyDotenvToken(&buf, server.URL+"/api/v2", "some-token")
+			valid := verifyDotenvToken(context.Background(), &buf, server.URL+"/api/v2", "some-token")
 
 			require.False(t, valid)
 			assert.Contains(t, buf.String(), c.wantContains)
@@ -236,4 +238,69 @@ func TestVerifyDotenvToken_ClassifiesStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+// blockedServer accepts connections and never answers, standing in for an
+// unreachable host (VPN down, stale endpoint). If a cancelled context does not
+// reach the request, the call can only end at the 30s client timeout — which
+// is exactly the hang issue #1147 reports — so the deadline below fails long
+// before that, turning "context was threaded" into an observable assertion.
+func blockedServer(t *testing.T) *httptest.Server {
+	t.Helper()
+
+	release := make(chan struct{})
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-release
+	}))
+
+	t.Cleanup(func() {
+		close(release)
+		server.Close()
+	})
+
+	return server
+}
+
+// A cancelled context must abort the env-credentials request immediately and
+// read as "Interrupted.", not as a network or token verdict.
+func TestCheckCLICredentials_CancelledContextAbortsTheRequest(t *testing.T) {
+	server := blockedServer(t)
+
+	t.Setenv("DATAROBOT_ENDPOINT", server.URL+"/api/v2")
+	t.Setenv("DATAROBOT_API_TOKEN", "dummy-token")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	var buf bytes.Buffer
+
+	start := time.Now()
+
+	valid := checkCLICredentials(ctx, &buf)
+
+	assert.False(t, valid)
+	assert.Contains(t, buf.String(), "Interrupted.")
+	assert.NotContains(t, buf.String(), "Check your network")
+	assert.Less(t, time.Since(start), 5*time.Second, "a cancelled context must not wait out the request timeout")
+}
+
+// Same contract for the '.env' leg: cancellation aborts the request and is
+// never misreported as bad credentials or a bad network.
+func TestVerifyDotenvToken_CancelledContextAbortsTheRequest(t *testing.T) {
+	server := blockedServer(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	var buf bytes.Buffer
+
+	start := time.Now()
+
+	valid := verifyDotenvToken(ctx, &buf, server.URL+"/api/v2", "some-token")
+
+	assert.False(t, valid)
+	assert.Contains(t, buf.String(), "Interrupted.")
+	assert.NotContains(t, buf.String(), "is invalid or expired")
+	assert.Less(t, time.Since(start), 5*time.Second, "a cancelled context must not wait out the request timeout")
 }

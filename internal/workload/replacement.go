@@ -384,7 +384,7 @@ func WaitForReplacement(
 			return wait.lastSeen, abandoned(workloadID, err)
 		}
 
-		done, err := wait.step() //nolint:contextcheck // drapi takes no context; see abandoned in workload.go
+		done, err := wait.step()
 		if done {
 			return wait.lastSeen, err
 		}

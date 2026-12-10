@@ -15,6 +15,7 @@
 package telemetry
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -205,7 +206,7 @@ func TestCollectCommonProperties_SetsDeviceID(t *testing.T) {
 
 	testutil.SetXDGEnv(t, "XDG_CONFIG_HOME", tmpDir)
 
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	assert.NotEmpty(t, props.DeviceID)
 }
@@ -217,7 +218,7 @@ func TestCollectCommonProperties_UserIDNilWhenUnauthenticated(t *testing.T) {
 
 	defer viperx.Reset()
 
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	assert.Nil(t, props.UserID)
 	assert.Nil(t, props.OrganizationID)
@@ -260,7 +261,7 @@ func TestCollectCommonProperties_UserIDFromCacheWhenAuthenticated(t *testing.T) 
 
 	require.NoError(t, err)
 
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	require.NotNil(t, props.UserID)
 	assert.Equal(t, "cross-test-uid", *props.UserID)
@@ -289,7 +290,7 @@ func TestCommonPropertiesAsMap_DefaultCommandKindIsEmpty(t *testing.T) {
 
 func TestCollectCommonProperties_GeneratesSessionID(t *testing.T) {
 	before := time.Now().UnixMilli()
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 	after := time.Now().UnixMilli()
 
 	assert.GreaterOrEqual(t, props.SessionID, before)
@@ -297,21 +298,21 @@ func TestCollectCommonProperties_GeneratesSessionID(t *testing.T) {
 }
 
 func TestCollectCommonProperties_SetsInstallMethod(t *testing.T) {
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	// Should use the package-level variable
 	assert.NotEmpty(t, props.InstallMethod)
 }
 
 func TestCollectCommonProperties_SetsCLIVersion(t *testing.T) {
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	// Should be populated from version package
 	assert.NotEmpty(t, props.CLIVersion)
 }
 
 func TestCollectCommonProperties_DefaultCommandKindIsEmpty(t *testing.T) {
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	// CommandKind is intentionally not populated by CollectCommonProperties;
 	// the root command sets it once it knows whether the dispatched command
@@ -320,7 +321,7 @@ func TestCollectCommonProperties_DefaultCommandKindIsEmpty(t *testing.T) {
 }
 
 func TestCollectCommonProperties_SetsOSName(t *testing.T) {
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	assert.NotEmpty(t, props.OSName)
 }
@@ -330,13 +331,13 @@ func TestDetectLanguage_ReturnsNonEmpty(t *testing.T) {
 }
 
 func TestCollectCommonProperties_SetsOSArch(t *testing.T) {
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	assert.Equal(t, runtime.GOARCH, props.OSArch)
 }
 
 func TestCollectCommonProperties_DetectsShell(t *testing.T) {
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	// Shell is detected via parent process name; in the test runner
 	// (go/task) it will be non-empty and not "unknown".
@@ -385,7 +386,7 @@ func TestCollectCommonProperties_TemplateNameFromState(t *testing.T) {
 
 	testutil.SetXDGEnv(t, "XDG_CONFIG_HOME", tmpDir)
 
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	require.NotNil(t, props.TemplateName)
 	assert.Equal(t, "telemetry-test-template", *props.TemplateName)
@@ -414,7 +415,7 @@ func TestCollectCommonProperties_TemplateNameNilOutsideProject(t *testing.T) {
 
 	testutil.SetXDGEnv(t, "XDG_CONFIG_HOME", tmpDir)
 
-	props := CollectCommonProperties()
+	props := CollectCommonProperties(context.Background())
 
 	assert.Nil(t, props.TemplateName)
 

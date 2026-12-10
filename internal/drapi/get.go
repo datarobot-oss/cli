@@ -87,12 +87,16 @@ func SetToken(value string) {
 // When --skip-auth (or DATAROBOT_CLI_SKIP_AUTH) is active we trust whatever
 // is in viper without contacting the server, so local development against
 // stub APIs that don't implement /version/ still works.
-func resolveToken() (string, error) {
+//
+// The context governs the verification round-trip GetAPIKey may make on a
+// cold cache: callers that thread an interruptible context here let Ctrl-C
+// abort token resolution instead of waiting out its request timeout.
+func resolveToken(ctx context.Context) (string, error) {
 	if viperx.GetBool(config.SkipAuthKey) {
 		return viperx.GetString(config.DataRobotAPIKey), nil
 	}
 
-	return config.GetAPIKey(context.Background())
+	return config.GetAPIKey(ctx)
 }
 
 // Get sends a GET request. timeout optionally overrides DefaultClientTimeout;

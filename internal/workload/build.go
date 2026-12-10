@@ -520,7 +520,7 @@ func WaitForBuild(
 
 		// The reads below carry no context; see abandoned in workload.go for
 		// how far it reaches and why the loop is still worth gating.
-		build, err := fetchArtifactBuild(artifactID, buildID, "") //nolint:contextcheck // drapi takes no context
+		build, err := fetchArtifactBuild(artifactID, buildID, "")
 		if err != nil {
 			return nil, fmt.Errorf("poll build %s: %w", buildID, err)
 		}
@@ -542,7 +542,7 @@ func WaitForBuild(
 		// deploys in between gets the build before this one, or an artifact
 		// with no runtime image at all. Waiting for the artifact to catch up
 		// is the whole point of --wait.
-		if buildIsDeployable(build) { //nolint:contextcheck // drapi takes no context; see abandoned in workload.go
+		if buildIsDeployable(build) {
 			return build, nil
 		}
 

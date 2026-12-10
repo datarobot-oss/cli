@@ -163,6 +163,15 @@ func ReportEnvCredentialsError(w io.Writer, creds *EnvCredentials, err error) {
 		return
 	}
 
+	// A cancellation is the user stopping the wait, not a verdict on the
+	// credentials: no ❌ and no network advice, just the fact. The process
+	// exits through the interrupt path, so this is the only word it says.
+	if errors.Is(err, context.Canceled) {
+		fmt.Fprintln(w, base.Render("Interrupted."))
+
+		return
+	}
+
 	// A quoted, scheme-less, or unparseable endpoint is the user's to fix, not
 	// the token. `$(dr auth export)` without the eval is the usual cause.
 	if reason := unusableEndpoint(creds.Endpoint, err); reason != "" {
@@ -198,6 +207,14 @@ func ReportUnjudged(w io.Writer, endpoint, endpointName string, err error) bool 
 		fmt.Fprint(w, base.Render("❌ Connection to "))
 		fmt.Fprint(w, info.Render(hostOrEndpoint(endpoint)))
 		fmt.Fprintln(w, base.Render(" timed out. Check your network and try again."))
+
+		return true
+	}
+
+	// A cancellation is the user stopping the wait, not a verdict on the
+	// credentials. True keeps the caller from layering token advice on top.
+	if errors.Is(err, context.Canceled) {
+		fmt.Fprintln(w, base.Render("Interrupted."))
 
 		return true
 	}

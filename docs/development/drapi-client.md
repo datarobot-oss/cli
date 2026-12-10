@@ -28,6 +28,39 @@ internally — the clamp cannot be bypassed by a caller. This was tightened
 specifically so a stray `0` or negative duration could never produce
 an unbounded request.
 
+## Context and cancellation
+
+The rule is: **context follows the user's attention.** Any request the user
+can be waiting on — a `RunE`, a pre-run hook, a poll/wait loop the command
+gates — must be cancellable by Ctrl-C; context-less is for bounded
+background work only, where the client timeout is the backstop.
+
+The verb functions build their requests without a context (`http.NewRequest`,
+so `Background`), which keeps their signatures simple. That is acceptable for
+short, bounded one-shot calls; on a path the user waits on it is a bug — it
+is what made every `dr` command wait out a full request timeout after Ctrl-C
+(issue #1147).
+
+If the user waits on your request, build it yourself and send it through
+`drapi.Do`:
+
+```go
+req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+// ...
+if err := drapi.AuthorizeRequest(req); err != nil {
+    return err
+}
+
+resp, err := drapi.Do(req, 0) // 0 → DefaultClientTimeout, ctx can still abort sooner
+```
+
+`AuthorizeRequest` resolves the bearer token on `req.Context()`, so the
+cold-cache verification round-trip (`GetAPIKey` → `VerifyToken`) cancels with
+the request too — cancellation covers the whole authorize-and-send path, not
+just the send. Working examples: `internal/telemetry/userid.go`
+(`GetAccountInfo`, the pre-run lookup), `internal/workload/usecase.go`, and
+`internal/platform/fetch.go`.
+
 ## The `HTTPError` / `errors.As` contract
 
 A non-2xx response becomes a `*drapi.HTTPError{StatusCode, URL, Detail, Body}`,
