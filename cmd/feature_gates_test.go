@@ -135,7 +135,7 @@ func TestWarnStaleFeatureGates(t *testing.T) {
 
 	require.Len(t, lines, 2)
 	assert.Equal(t, "Warning: DATAROBOT_CLI_FEATURE_NOPE does not match any feature gate in this version of dr. "+
-		"Check the spelling, or upgrade dr if the gate belongs to a newer release.", lines[0])
+		"Check the spelling against `dr self features`, or upgrade dr if the gate belongs to a newer release.", lines[0])
 	assert.Contains(t, lines[1], "Warning: DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA is no longer needed")
 	assert.Contains(t, lines[1], "graduated in v0.13.1")
 

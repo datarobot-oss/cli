@@ -58,7 +58,7 @@ func TestStaleEnvWarnings(t *testing.T) {
 			environ: []string{"DATAROBOT_CLI_FEATURE_ENCLAV=1"},
 			want: []string{
 				"DATAROBOT_CLI_FEATURE_ENCLAV does not match any feature gate in this version of dr. " +
-					"Check the spelling, or upgrade dr if the gate belongs to a newer release.",
+					"Check the spelling against `dr self features`, or upgrade dr if the gate belongs to a newer release.",
 			},
 		},
 		{
@@ -71,7 +71,7 @@ func TestStaleEnvWarnings(t *testing.T) {
 			want: []string{
 				"DATAROBOT_CLI_FEATURE_BUILD_STUDIO is no longer needed: the build-studio feature graduated in v0.19.0. Remove it from your environment.",
 				"DATAROBOT_CLI_FEATURE_ZZZ does not match any feature gate in this version of dr. " +
-					"Check the spelling, or upgrade dr if the gate belongs to a newer release.",
+					"Check the spelling against `dr self features`, or upgrade dr if the gate belongs to a newer release.",
 			},
 		},
 	}

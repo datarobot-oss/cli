@@ -78,7 +78,7 @@ func StaleEnvWarnings(environ []string) []string {
 
 		warnings = append(warnings, fmt.Sprintf(
 			"%s does not match any feature gate in this version of dr. "+
-				"Check the spelling, or upgrade dr if the gate belongs to a newer release.", key))
+				"Check the spelling against `dr self features`, or upgrade dr if the gate belongs to a newer release.", key))
 	}
 
 	return warnings

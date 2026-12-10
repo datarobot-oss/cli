@@ -94,7 +94,7 @@ Feature names are converted from lowercase with hyphens to uppercase with unders
 A `DATAROBOT_CLI_FEATURE_*` variable that enables nothing would otherwise be silently ignored, leaving the user with a bare "unknown command". On every run, `ExecuteContext` scans the environment (`features.StaleEnvWarnings`) and prints one `Warning:` line to **stderr** per stale variable, so stdout and JSON output stay clean:
 
 - **Graduated gate** (a tombstone): `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA is no longer needed: the workload-alpha feature graduated in v0.13.1. Remove it from your environment.`
-- **Unknown gate** (no registry entry or tombstone, usually a typo or a gate from a newer release): `DATAROBOT_CLI_FEATURE_ENCLAV does not match any feature gate in this version of dr. Check the spelling, or upgrade dr if the gate belongs to a newer release.`
+- **Unknown gate** (no registry entry or tombstone, usually a typo or a gate from a newer release): `DATAROBOT_CLI_FEATURE_ENCLAV does not match any feature gate in this version of dr. Check the spelling against `dr self features`, or upgrade dr if the gate belongs to a newer release.`
 
 Variables for active gates are never reported. Empty values are skipped, matching the provider, which treats an empty value as unset. Because the lookup reads the registry, adding a tombstone when a gate graduates is what turns on the "no longer needed" message for it.
 
