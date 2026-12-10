@@ -15,6 +15,7 @@
 package features
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -93,5 +94,36 @@ func TestStaleEnvWarningsCoversEveryTombstone(t *testing.T) {
 		if assert.Len(t, got, 1, tombstone.Name) {
 			assert.Contains(t, got[0], "graduated in "+tombstone.GraduatedIn, tombstone.Name)
 		}
+	}
+}
+
+// TestStaleEnvWarningsFoldsCaseWhereTheOSDoes covers Windows, where os.Getenv
+// matches names case-insensitively: a mixed-case variable for an active gate
+// really enables it and must not be reported, while the warning for a retired
+// gate still names the variable exactly as the user spelled it.
+func TestStaleEnvWarningsFoldsCaseWhereTheOSDoes(t *testing.T) {
+	original := envKeysCaseInsensitive
+
+	t.Cleanup(func() { envKeysCaseInsensitive = original })
+
+	environ := []string{
+		"DATAROBOT_CLI_FEATURE_Enclave=true",
+		"datarobot_cli_feature_workload_alpha=true",
+	}
+
+	envKeysCaseInsensitive = false
+
+	got := StaleEnvWarnings(environ)
+
+	if assert.Len(t, got, 1, "names are case-sensitive here, so only the upper-case prefix is scanned") {
+		assert.Contains(t, got[0], "DATAROBOT_CLI_FEATURE_Enclave does not match any feature gate")
+	}
+
+	envKeysCaseInsensitive = true
+
+	got = StaleEnvWarnings(environ)
+
+	if assert.Len(t, got, 1, "the mixed-case active gate is skipped; the retired one is reported") {
+		assert.True(t, strings.HasPrefix(got[0], "datarobot_cli_feature_workload_alpha is no longer needed"), got[0])
 	}
 }

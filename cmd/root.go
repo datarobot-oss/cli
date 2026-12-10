@@ -91,6 +91,13 @@ func warnStaleFeatureGates(w io.Writer, environ []string) {
 	}
 }
 
+// isCompletionRequest reports whether args invoke cobra's hidden shell
+// completion command. A shell runs it on every Tab press, so a warning there
+// would print over the prompt each time.
+func isCompletionRequest(args []string) bool {
+	return len(args) > 0 && (args[0] == cobra.ShellCompRequestCmd || args[0] == cobra.ShellCompNoDescRequestCmd)
+}
+
 // ExecuteContext executes the root command with the given context.
 // This is called by main.main(). It only needs to happen once per process.
 // executeRoot owns error reporting, so return its error without adding a
@@ -98,7 +105,10 @@ func warnStaleFeatureGates(w io.Writer, environ []string) {
 func ExecuteContext(ctx context.Context) error {
 	parseLeadingGlobalFlags(RootCmd.Command, os.Args[1:])
 	productionFactory.RegisterPlugins(RootCmd)
-	warnStaleFeatureGates(RootCmd.ErrOrStderr(), os.Environ())
+
+	if !isCompletionRequest(os.Args[1:]) {
+		warnStaleFeatureGates(RootCmd.ErrOrStderr(), os.Environ())
+	}
 
 	return executeRoot(ctx, RootCmd.Command, os.Args[1:])
 }

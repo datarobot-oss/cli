@@ -16,14 +16,25 @@ package features
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
-
-	"github.com/datarobot/cli/internal/config"
 )
 
-// envPrefix is the common prefix of every gate-enabling environment variable.
-var envPrefix = config.EnvPrefix + "FEATURE_"
+// envKeysCaseInsensitive reports whether the platform matches environment
+// variable names without regard to case. Windows does, so os.Getenv finds
+// DATAROBOT_CLI_FEATURE_Enclave when the provider asks for ..._ENCLAVE, and a
+// variable that really enables a gate must not be reported as unknown.
+var envKeysCaseInsensitive = runtime.GOOS == "windows"
+
+// foldEnvKey maps an environment variable name to the form the registry uses.
+func foldEnvKey(key string) string {
+	if envKeysCaseInsensitive {
+		return strings.ToUpper(key)
+	}
+
+	return key
+}
 
 // StaleEnvWarnings scans environ (in os.Environ form, "KEY=value") for
 // DATAROBOT_CLI_FEATURE_* variables that no longer enable anything and returns
@@ -51,12 +62,13 @@ func StaleEnvWarnings(environ []string) []string {
 
 	for _, kv := range environ {
 		key, value, _ := strings.Cut(kv, "=")
+		name := foldEnvKey(key)
 
-		if value == "" || len(key) <= len(envPrefix) || !strings.HasPrefix(key, envPrefix) {
+		if value == "" || len(name) <= len(envVarPrefix) || !strings.HasPrefix(name, envVarPrefix) {
 			continue
 		}
 
-		if _, ok := active[key]; ok {
+		if _, ok := active[name]; ok {
 			continue
 		}
 
@@ -68,7 +80,7 @@ func StaleEnvWarnings(environ []string) []string {
 	warnings := make([]string, 0, len(keys))
 
 	for _, key := range keys {
-		if tombstone, ok := retired[key]; ok {
+		if tombstone, ok := retired[foldEnvKey(key)]; ok {
 			warnings = append(warnings, fmt.Sprintf(
 				"%s is no longer needed: the %s feature graduated in %s. Remove it from your environment.",
 				key, tombstone.Name, tombstone.GraduatedIn))

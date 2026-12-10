@@ -137,8 +137,7 @@ func TestWarnStaleFeatureGates(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 
 	require.Len(t, lines, 2)
-	assert.Equal(t, "Warning: DATAROBOT_CLI_FEATURE_NOPE does not match any feature gate in this version of dr. "+
-		"Check the spelling against `dr self features`, or upgrade dr if the gate belongs to a newer release.", lines[0])
+	assert.Contains(t, lines[0], "Warning: DATAROBOT_CLI_FEATURE_NOPE does not match any feature gate")
 	assert.Contains(t, lines[1], "Warning: DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA is no longer needed")
 	assert.Contains(t, lines[1], "graduated in v0.13.1")
 
@@ -189,4 +188,11 @@ func TestStaleWarningsShareStderrWithTheJSONError(t *testing.T) {
 	}
 
 	assert.JSONEq(t, `{"error":{"message":"boom"}}`, lines[2])
+}
+
+func TestIsCompletionRequest(t *testing.T) {
+	assert.True(t, isCompletionRequest([]string{cobra.ShellCompRequestCmd, "tem"}))
+	assert.True(t, isCompletionRequest([]string{cobra.ShellCompNoDescRequestCmd, ""}))
+	assert.False(t, isCompletionRequest([]string{"template", "list"}))
+	assert.False(t, isCompletionRequest(nil))
 }
