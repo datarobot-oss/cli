@@ -1756,3 +1756,163 @@ func TestSyncEnv_StillRotatesThroughASharedEnvironmentThatDeclaresEverything(t *
 	assert.Equal(t, 1, result.EnvSecretsRotated)
 	require.Len(t, *sent, 1)
 }
+
+// llmGatewayModel is the agent template's LLM_MODEL. Its entropy scores it as a secret.
+const llmGatewayModel = "datarobot/anthropic/claude-sonnet-4-5-20250929"
+
+// declaringLiteral is a project whose manifest holds name as the literal
+// declared and whose .env holds it as env.
+func declaringLiteral(t *testing.T, name, declared, env string) string {
+	t.Helper()
+
+	// Set up under a plain name so setup writes a literal, then swap in ours.
+	dir := configured(t, "SLOT=placeholder\n")
+	text := strings.Replace(readManifest(t, dir), "name: SLOT", "name: "+name, 1)
+	text = strings.Replace(text, "value: placeholder", "value: "+declared, 1)
+
+	require.NoError(t, os.WriteFile(manifest.Path(dir), []byte(text), 0o600))
+	require.Contains(t, readManifest(t, dir), "value: "+declared)
+	writeEnvFile(t, dir, name+"="+env+"\n")
+
+	return dir
+}
+
+// An identical literal in .env and the manifest is not drift, even if it looks random.
+func TestRun_SameLiteralTheClassifierCallsSecretIsNotDrift(t *testing.T) {
+	require.Equal(t, EnvSecret, ClassifyEnv("LLM_MODEL", llmGatewayModel).Kind, "the premise: entropy convicts it")
+
+	dir := declaringLiteral(t, "LLM_MODEL", llmGatewayModel, llmGatewayModel)
+
+	stderr := &bytes.Buffer{}
+	opts := headless(dir, Answers{})
+	opts.Stderr = stderr
+
+	_, err := Run(opts)
+	require.NoError(t, err)
+
+	assert.NotContains(t, stderr.String(), "LLM_MODEL")
+}
+
+// A sync keeps that literal and stores nothing.
+func TestSyncEnv_KeepsALiteralTheClassifierCallsSecret(t *testing.T) {
+	dir := declaringLiteral(t, "LLM_MODEL", llmGatewayModel, llmGatewayModel)
+	before := readManifest(t, dir)
+	stored := credentialStore(t)
+
+	_, err := Run(syncing(dir, Answers{}))
+	require.NoError(t, err)
+
+	assert.Empty(t, *stored)
+	assert.Equal(t, before, readManifest(t, dir))
+}
+
+// A value that is a secret should still leave the file, even when the manifest
+// already holds it as a literal.
+func TestSyncEnv_StillMovesAnEvidentSecretOutOfALiteral(t *testing.T) {
+	const token = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz"
+
+	dir := declaringLiteral(t, "LLM_SETTING", token, token)
+	stored := credentialStore(t)
+
+	_, err := Run(syncing(dir, Answers{}))
+	require.NoError(t, err)
+
+	assert.Len(t, *stored, 1)
+
+	after := readManifest(t, dir)
+	assert.NotContains(t, after, token)
+	assert.Contains(t, after, manifest.CredentialShorthandPrefix)
+}
+
+// A secret-like name is a verdict of its own, so a literal under it still
+// moves to a credential even when .env holds the same value.
+func TestSyncEnv_MovesASecretNamedLiteralToACredential(t *testing.T) {
+	const password = "hunter2-prod-pw"
+
+	dir := declaringLiteral(t, "DB_PASSWORD", password, password)
+	stored := credentialStore(t)
+
+	_, err := Run(syncing(dir, Answers{}))
+	require.NoError(t, err)
+
+	assert.Len(t, *stored, 1)
+	assert.NotContains(t, readManifest(t, dir), password)
+}
+
+// Swapping one model for another is a plain value change, not a new secret.
+func TestSyncEnv_KeepsAChangedModelNameLiteral(t *testing.T) {
+	const otherModel = "datarobot/anthropic/claude-opus-4-1-20250805"
+
+	require.Equal(t, EnvSecret, ClassifyEnv("LLM_MODEL", otherModel).Kind, "the premise: entropy convicts it")
+
+	dir := declaringLiteral(t, "LLM_MODEL", llmGatewayModel, otherModel)
+	stored := credentialStore(t)
+
+	_, err := Run(syncing(dir, Answers{}))
+	require.NoError(t, err)
+
+	assert.Empty(t, *stored)
+
+	after := readManifest(t, dir)
+	assert.Contains(t, after, "value: "+otherModel)
+	assert.NotContains(t, after, manifest.CredentialShorthandPrefix)
+}
+
+// A random value that replaces a plain placeholder is new, so the entropy
+// verdict stands and it moves to a credential.
+func TestSyncEnv_MovesARandomValueThatReplacedAPlaceholder(t *testing.T) {
+	const token = "q8Zt3VxN7bKw2LmR9sYc"
+
+	require.Equal(t, EnvSecret, ClassifyEnv("LLM_SETTING", token).Kind, "the premise: entropy convicts it")
+
+	dir := declaringLiteral(t, "LLM_SETTING", "not-random", token)
+	stored := credentialStore(t)
+
+	_, err := Run(syncing(dir, Answers{}))
+	require.NoError(t, err)
+
+	assert.Len(t, *stored, 1)
+	assert.NotContains(t, readManifest(t, dir), token)
+}
+
+// A name declared more than once counts as a literal only when every entry is
+// the same literal, so the order of the entries cannot change the verdict.
+func TestDeclaredLiterals_NameDeclaredTwice(t *testing.T) {
+	const credential = "dr-credential:66f000000000000000000001/apiToken"
+
+	tests := []struct {
+		name          string
+		first, second string
+		want          bool
+	}{
+		{"literal then credential", llmGatewayModel, credential, false},
+		{"credential then literal", credential, llmGatewayModel, false},
+		{"two different literals", llmGatewayModel, "other", false},
+		{"two equal literals", llmGatewayModel, llmGatewayModel, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Plain values so setup writes two literals, then make them one name.
+			dir := configured(t, "FIRST=one\nSECOND=two\n")
+			text := readManifest(t, dir)
+
+			for _, r := range [][2]string{
+				{"name: FIRST", "name: LLM_MODEL"},
+				{"value: one", "value: " + tt.first},
+				{"name: SECOND", "name: LLM_MODEL"},
+				{"value: two", "value: " + tt.second},
+			} {
+				require.Contains(t, text, r[0])
+
+				text = strings.Replace(text, r[0], r[1], 1)
+			}
+
+			parsed, err := manifest.Parse([]byte(text), dir)
+			require.NoError(t, err)
+
+			_, kept := declaredLiterals(parsed)["LLM_MODEL"]
+			assert.Equal(t, tt.want, kept)
+		})
+	}
+}

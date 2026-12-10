@@ -524,7 +524,7 @@ func (o Options) warnEnvDrift(parsed *manifest.Manifest, detected Detected) {
 	// counts what a sync would actually add: SkipEnv silences it, and a
 	// variable the classifier called local-only is held back on purpose, so it
 	// is reported separately below rather than as something the flag would fix.
-	wanted := o.Answers.syncVars(detected)
+	wanted := o.Answers.syncVars(detected, parsed)
 
 	// Naming a flag that cannot run on this file would be an errand, not
 	// advice, and naming the variables it would add would be a guess. So the
@@ -679,7 +679,7 @@ func (o Options) compareValues( //nolint:cyclop // ordered rule list; the case o
 	parsed *manifest.Manifest, detected Detected,
 ) (changed, unverifiable []string) {
 	local := make(map[string]manifest.EnvVar, len(detected.EnvVars))
-	for _, v := range o.Answers.syncVars(detected) {
+	for _, v := range o.Answers.syncVars(detected, parsed) {
 		local[v.Name] = v
 	}
 
@@ -773,7 +773,7 @@ func (o Options) warnEnvHeldBack(parsed *manifest.Manifest, detected Detected, b
 func (o Options) editEnv(path string, parsed *manifest.Manifest, detected Detected) (Result, error) {
 	// configured has already refused a .env this could not read, so what
 	// reaches here is a parsed file and a parsed environment.
-	wanted := o.Answers.syncVars(detected)
+	wanted := o.Answers.syncVars(detected, parsed)
 
 	result := Result{Path: path, Action: ActionUnchanged, Draft: draftOf(parsed)}
 
