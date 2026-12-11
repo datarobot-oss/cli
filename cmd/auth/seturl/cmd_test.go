@@ -259,3 +259,45 @@ func TestSetURLRejectsNonHTTPSchemeArg(t *testing.T) {
 
 	require.ErrorIs(t, err, cli.ErrSilent)
 }
+
+// A rejected arg prints one short message that echoes the input as typed,
+// never an https:// the CLI prepended, and leaves the config untouched.
+func TestSetURL_RejectedArgMessages(t *testing.T) {
+	tests := []struct {
+		name string
+		arg  string
+		want string
+	}{
+		{"malformed", "not a url", `Invalid URL "not a url".`},
+		{"empty host", "file:///etc/passwd", `unsupported URL scheme "file"`},
+		{"wrong scheme", "ftp://app.datarobot.com", `unsupported URL scheme "ftp"`},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			configFile := seedSetURLConfig(t, "")
+
+			before, err := os.ReadFile(configFile)
+			require.NoError(t, err)
+
+			var runErr error
+
+			logged := testutil.CaptureStderr(t, func() {
+				log.StartStderr()
+
+				defer log.StopStderr()
+
+				_, _, runErr = runSetURL(t, tc.arg)
+			})
+
+			require.ErrorIs(t, runErr, cli.ErrSilent)
+			assert.Contains(t, logged, tc.want)
+			assert.NotContains(t, logged, "https://"+tc.arg, "the message must not name a URL the user never typed")
+
+			after, err := os.ReadFile(configFile)
+			require.NoError(t, err)
+
+			assert.Equal(t, string(before), string(after))
+		})
+	}
+}

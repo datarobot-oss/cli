@@ -369,6 +369,41 @@ func TestSchemeHostOnly_RejectsAURLWithoutAHost(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidURL)
 }
 
+// A rejected user URL echoes the input as typed and never names an https://
+// the CLI invented. Each failure still wraps ErrInvalidURL so pickers re-ask.
+func TestSetURLToConfig_RejectionMessages(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		wantErr  string
+		wantNoTx string
+	}{
+		{"malformed", "not a url", `Invalid URL "not a url".`, "https://"},
+		{"empty host", "https://", `Invalid URL "https://".`, ""},
+		{"empty host, wrong scheme", "file:///etc/passwd", `unsupported URL scheme "file"`, "Invalid URL"},
+		{"wrong scheme", "ftp://app.datarobot.com", `unsupported URL scheme "ftp"`, "Invalid URL"},
+		{"wrong scheme, upper case", "FTP://", `unsupported URL scheme "ftp"`, "Invalid URL"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+
+			err := SetURLToConfig(tc.input)
+
+			require.ErrorContains(t, err, tc.wantErr)
+			require.ErrorIs(t, err, ErrInvalidURL, "picker re-asks on ErrInvalidURL")
+
+			if tc.wantNoTx != "" {
+				assert.NotContains(t, err.Error(), tc.wantNoTx)
+			}
+
+			assert.Empty(t, viper.GetString(DataRobotURL), "a rejected URL must not be set")
+		})
+	}
+}
+
 // RequireHTTPScheme expects an already-normalized base URL (SchemeHostOnly runs
 // first), so a scheme-less string is rejected, not defaulted.
 func TestRequireHTTPScheme(t *testing.T) {
