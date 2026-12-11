@@ -15,7 +15,12 @@
 package cmd
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/datarobot/cli/internal/cli"
@@ -115,4 +120,79 @@ func unregisteredGateAnnotations(cmd *cobra.Command) []string {
 	}
 
 	return violations
+}
+
+// TestWarnStaleFeatureGates covers the startup wiring: stale variables yield
+// one prefixed line each on the writer, and a clean environment stays silent.
+func TestWarnStaleFeatureGates(t *testing.T) {
+	var out bytes.Buffer
+
+	warnStaleFeatureGates(&out, []string{
+		"PATH=/usr/bin",
+		features.EnvVarName(features.GateEnclave) + "=true",
+		"DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true",
+		"DATAROBOT_CLI_FEATURE_NOPE=true",
+	})
+
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+
+	require.Len(t, lines, 2)
+	assert.Contains(t, lines[0], "Warning: DATAROBOT_CLI_FEATURE_NOPE does not match any feature gate")
+	assert.Contains(t, lines[1], "Warning: DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA is no longer needed")
+	assert.Contains(t, lines[1], "graduated in v0.13.1")
+
+	out.Reset()
+	warnStaleFeatureGates(&out, []string{"PATH=/usr/bin", features.EnvVarName(features.GatePipeline) + "=true"})
+	assert.Empty(t, out.String())
+}
+
+// TestStaleWarningsShareStderrWithTheJSONError pins the JSON-mode contract:
+// stdout stays empty, each stale-gate warning is one "Warning:" line on stderr,
+// and the error envelope is still the single JSON line a caller can pick out
+// of that shared stderr (see docs/development/flags.md, "JSON errors").
+func TestStaleWarningsShareStderrWithTheJSONError(t *testing.T) {
+	t.Setenv(outputFormatEnvVar, "")
+
+	root := NewIsolatedRootFactory().Build()
+
+	root.AddCommand(&cobra.Command{
+		Use:           "stub",
+		Args:          cobra.NoArgs,
+		SilenceErrors: true,
+		RunE:          func(_ *cobra.Command, _ []string) error { return errors.New("boom") },
+	})
+
+	var stdout, stderr bytes.Buffer
+
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+
+	// Same order as ExecuteContext: warn first, then run the command.
+	warnStaleFeatureGates(root.ErrOrStderr(), []string{
+		"DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true",
+		"DATAROBOT_CLI_FEATURE_NOPE=true",
+	})
+
+	err := executeRoot(context.Background(), root.Command, []string{"stub", "--output-format", "json"})
+	require.Error(t, err)
+
+	assert.Empty(t, stdout.String())
+
+	lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
+
+	require.Len(t, lines, 3, "two warnings, then the error envelope: %q", stderr.String())
+
+	for _, line := range lines[:2] {
+		assert.True(t, strings.HasPrefix(line, "Warning: "), line)
+		assert.False(t, json.Valid([]byte(line)), "a warning must not parse as JSON: %q", line)
+	}
+
+	assert.JSONEq(t, `{"error":{"message":"boom"}}`, lines[2])
+}
+
+func TestIsCompletionRequest(t *testing.T) {
+	assert.True(t, isCompletionRequest([]string{cobra.ShellCompRequestCmd, "tem"}))
+	assert.True(t, isCompletionRequest([]string{cobra.ShellCompNoDescRequestCmd, ""}))
+	assert.False(t, isCompletionRequest([]string{"template", "list"}))
+	assert.False(t, isCompletionRequest(nil))
 }

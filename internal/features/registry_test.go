@@ -97,3 +97,33 @@ func TestRegistry_TombstoneNamesAreDistinctFromGates(t *testing.T) {
 			"tombstone %q must not also be a registered gate", tombstone.Name)
 	}
 }
+
+// TestRegistry_EnvVarNamesAreUnique pins that no two gate or tombstone names
+// share an environment variable. EnvVarName maps hyphens to underscores, so
+// "a-b" and "a_b" would collide, and both the provider and the stale-variable
+// scan key on the variable name.
+func TestRegistry_EnvVarNamesAreUnique(t *testing.T) {
+	gates := AllGates()
+	tombstones := AllTombstones()
+	names := make([]string, 0, len(gates)+len(tombstones))
+
+	for _, gate := range gates {
+		names = append(names, gate.Name)
+	}
+
+	for _, tombstone := range tombstones {
+		names = append(names, tombstone.Name)
+	}
+
+	seen := make(map[string]string, len(names))
+
+	for _, name := range names {
+		envVar := EnvVarName(name)
+
+		if other, dup := seen[envVar]; dup {
+			t.Errorf("%q and %q both map to %s", other, name, envVar)
+		}
+
+		seen[envVar] = name
+	}
+}
