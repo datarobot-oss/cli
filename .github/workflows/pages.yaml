@@ -22,11 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,6 +39,10 @@ jobs:
           cd docs
           uv sync
           uv run properdocs build
+      # The same-dir plugin copies docs/plugins/ into docs/dev-docs/plugins/. The registry
+      # is served from /plugins/, so the copy only doubles the artifact size.
+      - name: Drop duplicated plugin archives from the built site
+        run: rm -rf docs/dev-docs/plugins
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload artifact
@@ -50,6 +50,20 @@ jobs:
         with:
           # Upload entire docs directory (includes dev-preview/ and symlinks)
           path: 'docs/'
+
+  # A separate job gives the uploaded artifact time to be indexed before deploy-pages looks it up.
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    # Must exceed the deploy-pages timeout below so the action can report its own timeout.
+    timeout-minutes: 40
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          # The 10 minute default was too short for publishing a ~2 GB artifact.
+          timeout: 1800000
