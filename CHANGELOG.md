@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 # [Unreleased]
 
+## Added
+
+- **One project, several environments: `--env <name>` (or `DATAROBOT_CLI_ENV`) on `dr workload up`, `config`, `delete`, `status`, `get`, `endpoint`, `logs`, `events`, `start`, `stop`, `settings`, `diagnose`, and `promote`.** `--env staging` uses `.datarobot.staging.yaml`, a complete manifest with its own `workloadId`, and keeps its own sync state under `.datarobot/workload/envs/staging/`, so deploying one environment never reports another as up to date. `.datarobot.yaml` stays the default. Every `.datarobot.<env>.yaml` is excluded from code sync. `dr workload config --env <name> --copy-from <env|file>` creates the file with no `workloadId` and unfinished credential references; with `--env`, `--sync-env` reads `.env.<name>` and falls back to `.env`. `delete --env` clears only that environment's binding and state. `dr artifact code init/sync/versions/checkout/doctor` and `dr dotenv` take `--env` too. The `up` and `config` JSON envelopes gain an `environment` key (`null` for the default). See [Several environments](docs/commands/workload.md#several-environments).
+
 ## Changed
 
 - **`dr workload up` now acts on a top-level `useCaseId` in `.datarobot.yaml` on every deploy, not only the first.** Earlier releases sent it with the create and ignored it afterwards. Now an invalid `useCaseId` refuses the run, and on an existing workload `up` reads its Use Case links and adds the missing one before anything is rolled. If the link can't be made (it is refused, the Use Case is gone, or the links can't be read), the deploy stops before changing anything; `--dry-run` warns instead. Remove `useCaseId` from the file to keep the old behaviour. See [Linking to a Use Case](docs/commands/workload.md#linking-to-a-use-case).

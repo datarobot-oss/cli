@@ -25,20 +25,20 @@ import (
 // phase1Gather loads on-disk state, fetches the artifact, and computes
 // the drift flag that decides whether Phase 2 calls allFiles or fast-paths.
 func phase1Gather(e *Engine) error {
-	cfg, err := wapi.LoadConfig(e.projectDir)
+	cfg, err := wapi.LoadConfigEnv(e.projectDir, e.env())
 	if err != nil {
-		return fmt.Errorf("read %s: %w", wapi.ConfigPath(e.projectDir), err)
+		return fmt.Errorf("read %s: %w", wapi.ConfigPathEnv(e.projectDir, e.env()), err)
 	}
 
 	e.config = cfg
 
-	manifest, err := wapi.LoadManifest(e.projectDir)
+	manifest, err := wapi.LoadManifestEnv(e.projectDir, e.env())
 	if err != nil {
 		if errors.Is(err, wapi.ErrNotInitialized) {
 			return fmt.Errorf("manifest missing: %w", err)
 		}
 
-		return fmt.Errorf("read manifest.json in %s: %w", wapi.Dir(e.projectDir), err)
+		return fmt.Errorf("read manifest.json in %s: %w", wapi.EnvDir(e.projectDir, e.env()), err)
 	}
 
 	e.base = baseFromManifest(manifest)
@@ -66,7 +66,7 @@ func phase1Gather(e *Engine) error {
 				"artifact %s is locked (immutable); cannot sync.\n"+
 					"  Syncing needs an unlocked artifact: make one with 'dr artifact create' (or in the "+
 					"DataRobot UI), then delete %s and re-link with 'dr artifact code init <new-id>'",
-				art.ID, wapi.Dir(e.projectDir))
+				art.ID, wapi.EnvDir(e.projectDir, e.env()))
 		}
 
 		e.lockedNote = fmt.Sprintf(

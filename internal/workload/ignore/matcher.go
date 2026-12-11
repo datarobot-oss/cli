@@ -85,6 +85,7 @@ var systemPatterns = []string{
 	// it at depth would keep that directory out of every image for good.
 	"/.gitignore",
 	".datarobot.yaml",
+	".datarobot.*.yaml", // one manifest per environment, rewritten by up like the default
 }
 
 // system is systemPatterns compiled once. The same engine as the user file,

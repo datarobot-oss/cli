@@ -159,12 +159,12 @@ func TestImageStale(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			force(t, &projectLinkedFn, func(string) bool { return c.linked })
-			force(t, &loadProjectFn, func(string) (wapi.Config, error) {
+			force(t, &projectLinkedFn, func(string, string) bool { return c.linked })
+			force(t, &loadProjectFn, func(string, string) (wapi.Config, error) {
 				return wapi.Config{ArtifactID: "art-1", LastBuiltVersionID: c.built}, c.loadErr
 			})
 
-			assert.Equal(t, c.want, imageStale("/project", Live{CodeVersionID: c.live}))
+			assert.Equal(t, c.want, imageStale("/project", "", Live{CodeVersionID: c.live}))
 		})
 	}
 }
@@ -226,14 +226,14 @@ func TestUnserved(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			force(t, &projectLinkedFn, func(string) bool { return c.linked })
-			force(t, &loadProjectFn, func(string) (wapi.Config, error) {
+			force(t, &projectLinkedFn, func(string, string) bool { return c.linked })
+			force(t, &loadProjectFn, func(string, string) (wapi.Config, error) {
 				return wapi.Config{
 					ArtifactID: "art-2", LastSyncedVersionID: c.synced, PendingRolloutArtifactID: c.pending,
 				}, c.loadErr
 			})
 
-			got := unserved("/project", Live{ArtifactID: c.liveArt, CodeVersionID: c.liveCode})
+			got := unserved("/project", "", Live{ArtifactID: c.liveArt, CodeVersionID: c.liveCode})
 			assert.Equal(t, c.want, got)
 		})
 	}
@@ -247,15 +247,15 @@ func TestLinkProject_MarksTheVersionPending(t *testing.T) {
 	t.Run("relinked", func(t *testing.T) {
 		var saved wapi.Config
 
-		force(t, &projectLinkedFn, func(string) bool { return true })
-		force(t, &loadProjectFn, func(string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-1"}, nil })
-		force(t, &saveProjectFn, func(_ string, cfg wapi.Config) error {
+		force(t, &projectLinkedFn, func(string, string) bool { return true })
+		force(t, &loadProjectFn, func(string, string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-1"}, nil })
+		force(t, &saveProjectFn, func(_, _ string, cfg wapi.Config) error {
 			saved = cfg
 
 			return nil
 		})
 
-		require.NoError(t, linkProject("/project", made, newReporter(io.Discard, false)))
+		require.NoError(t, linkProject("/project", "", made, newReporter(io.Discard, false)))
 		assert.Equal(t, "art-2", saved.ArtifactID)
 		assert.Equal(t, ptr("art-2"), saved.PendingRolloutArtifactID, "in the same write as the link")
 	})
@@ -263,8 +263,8 @@ func TestLinkProject_MarksTheVersionPending(t *testing.T) {
 	t.Run("an earlier attempt picked up again", func(t *testing.T) {
 		var saved []wapi.Config
 
-		force(t, &projectLinkedFn, func(string) bool { return true })
-		force(t, &saveProjectFn, func(_ string, cfg wapi.Config) error {
+		force(t, &projectLinkedFn, func(string, string) bool { return true })
+		force(t, &saveProjectFn, func(_, _ string, cfg wapi.Config) error {
 			saved = append(saved, cfg)
 
 			return nil
@@ -273,11 +273,11 @@ func TestLinkProject_MarksTheVersionPending(t *testing.T) {
 		leftover := version{ID: "art-2"}
 
 		for _, pending := range []*string{nil, ptr("art-2")} {
-			force(t, &loadProjectFn, func(string) (wapi.Config, error) {
+			force(t, &loadProjectFn, func(string, string) (wapi.Config, error) {
 				return wapi.Config{ArtifactID: "art-2", PendingRolloutArtifactID: pending}, nil
 			})
 
-			require.NoError(t, linkProject("/project", leftover, newReporter(io.Discard, false)))
+			require.NoError(t, linkProject("/project", "", leftover, newReporter(io.Discard, false)))
 		}
 
 		require.Len(t, saved, 1, "marked once, and not again while the mark is there")
@@ -287,14 +287,14 @@ func TestLinkProject_MarksTheVersionPending(t *testing.T) {
 	t.Run("linked for the first time", func(t *testing.T) {
 		var opts wapi.InitOptions
 
-		force(t, &projectLinkedFn, func(string) bool { return false })
+		force(t, &projectLinkedFn, func(string, string) bool { return false })
 		force(t, &initProjectFn, func(_ string, o wapi.InitOptions) error {
 			opts = o
 
 			return nil
 		})
 
-		require.NoError(t, linkProject("/project", made, newReporter(io.Discard, false)))
+		require.NoError(t, linkProject("/project", "", made, newReporter(io.Discard, false)))
 		assert.Equal(t, wapi.InitOptions{ArtifactID: "art-2", RolloutPending: true}, opts)
 	})
 }
@@ -322,17 +322,17 @@ func TestClearServedRollout(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var saved *wapi.Config
 
-			force(t, &projectLinkedFn, func(string) bool { return c.linked })
-			force(t, &loadProjectFn, func(string) (wapi.Config, error) {
+			force(t, &projectLinkedFn, func(string, string) bool { return c.linked })
+			force(t, &loadProjectFn, func(string, string) (wapi.Config, error) {
 				return wapi.Config{ArtifactID: "art-2", PendingRolloutArtifactID: c.pending}, nil
 			})
-			force(t, &saveProjectFn, func(_ string, cfg wapi.Config) error {
+			force(t, &saveProjectFn, func(_, _ string, cfg wapi.Config) error {
 				saved = &cfg
 
 				return nil
 			})
 
-			clearServedRollout("/project", c.serving)
+			clearServedRollout("/project", "", c.serving)
 
 			if !c.clears {
 				assert.Nil(t, saved, "nothing to write")
@@ -374,17 +374,17 @@ func TestRecordBuiltVersion(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var saved *wapi.Config
 
-			force(t, &projectLinkedFn, func(string) bool { return c.linked })
-			force(t, &loadProjectFn, func(string) (wapi.Config, error) {
+			force(t, &projectLinkedFn, func(string, string) bool { return c.linked })
+			force(t, &loadProjectFn, func(string, string) (wapi.Config, error) {
 				return wapi.Config{ArtifactID: "art-1", LastSyncedVersionID: c.synced}, nil
 			})
-			force(t, &saveProjectFn, func(_ string, cfg wapi.Config) error {
+			force(t, &saveProjectFn, func(_, _ string, cfg wapi.Config) error {
 				saved = &cfg
 
 				return c.writeErr
 			})
 
-			require.NotPanics(t, func() { recordBuiltVersion("/project") })
+			require.NotPanics(t, func() { recordBuiltVersion("/project", "") })
 
 			if c.want == "" {
 				assert.Nil(t, saved, "nothing to record is nothing to write")

@@ -61,7 +61,7 @@ func TestResolve(t *testing.T) {
 	t.Run("explicit id wins over a bound manifest", func(t *testing.T) {
 		dir := project(t, boundManifest)
 
-		ref, err := resolve([]string{"typed-id"}, dir)
+		ref, err := resolve([]string{"typed-id"}, dir, "")
 		require.NoError(t, err)
 		assert.Equal(t, "typed-id", ref.ID)
 		assert.False(t, ref.FromManifest())
@@ -71,7 +71,7 @@ func TestResolve(t *testing.T) {
 		// Pins that an explicit id skips the search entirely: a foreign or
 		// broken manifest overhead must not fail a command that was told which
 		// workload it means.
-		ref, err := resolve([]string{"typed-id"}, project(t, ""))
+		ref, err := resolve([]string{"typed-id"}, project(t, ""), "")
 		require.NoError(t, err)
 		assert.Equal(t, "typed-id", ref.ID)
 	})
@@ -80,14 +80,14 @@ func TestResolve(t *testing.T) {
 		// "" is what an unset shell variable expands to and is the same string
 		// as no argument at all, so only arity separates them.
 		for _, blank := range []string{"", "   "} {
-			_, err := resolve([]string{blank}, project(t, boundManifest))
+			_, err := resolve([]string{blank}, project(t, boundManifest), "")
 			require.Error(t, err, "id %q", blank)
 			assert.Contains(t, err.Error(), "id is empty")
 		}
 	})
 
 	t.Run("a typed id is trimmed", func(t *testing.T) {
-		ref, err := resolve([]string{"  typed-id  "}, project(t, boundManifest))
+		ref, err := resolve([]string{"  typed-id  "}, project(t, boundManifest), "")
 		require.NoError(t, err)
 		assert.Equal(t, "typed-id", ref.ID)
 	})
@@ -95,7 +95,7 @@ func TestResolve(t *testing.T) {
 	t.Run("reads the manifest in dir", func(t *testing.T) {
 		dir := project(t, boundManifest)
 
-		ref, err := resolve(nil, dir)
+		ref, err := resolve(nil, dir, "")
 		require.NoError(t, err)
 		assert.Equal(t, boundID, ref.ID)
 		assert.True(t, ref.FromManifest())
@@ -107,20 +107,20 @@ func TestResolve(t *testing.T) {
 		nested := filepath.Join(dir, "svc", "internal")
 		require.NoError(t, os.MkdirAll(nested, 0o750))
 
-		ref, err := resolve(nil, nested)
+		ref, err := resolve(nil, nested, "")
 		require.NoError(t, err)
 		assert.Equal(t, boundID, ref.ID)
 	})
 
 	t.Run("no manifest names both remedies", func(t *testing.T) {
-		_, err := resolve(nil, project(t, ""))
+		_, err := resolve(nil, project(t, ""), "")
 		require.Error(t, err)
 		require.ErrorIs(t, err, manifest.ErrNotFound)
 		assert.Contains(t, err.Error(), "Pass a workload id")
 	})
 
 	t.Run("an unbound manifest says how to bind it, not that the file is missing", func(t *testing.T) {
-		_, err := resolve(nil, project(t, "name: my-app\n"))
+		_, err := resolve(nil, project(t, "name: my-app\n"), "")
 		require.Error(t, err)
 		require.NotErrorIs(t, err, manifest.ErrNotFound)
 		assert.Contains(t, err.Error(), "specifies no workloadId yet")
@@ -209,4 +209,44 @@ func assertNoGatedRemedy(t *testing.T, err error) {
 
 	assert.NotContains(t, err.Error(), "workload up")
 	assert.NotContains(t, err.Error(), "workload config")
+}
+
+func TestResolveEnv(t *testing.T) {
+	dir := project(t, boundManifest)
+	staging := filepath.Join(dir, manifest.FileNameFor("staging"))
+	require.NoError(t, os.WriteFile(staging, []byte("workloadId: 6aee1d34963fff3140df5bb1\nname: s\n"), 0o600))
+
+	ref, err := resolve(nil, dir, "staging")
+	require.NoError(t, err)
+	assert.Equal(t, "6aee1d34963fff3140df5bb1", ref.ID)
+	assert.Equal(t, staging, ref.Path)
+
+	_, err = resolve(nil, dir, "prod")
+	require.ErrorIs(t, err, manifest.ErrNotFound)
+}
+
+func TestEnvFlag(t *testing.T) {
+	cmd := &cobra.Command{Use: "x"}
+	AddEnvFlag(cmd)
+
+	got, err := EnvFlag(cmd)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	t.Setenv(EnvVarName, "qa")
+
+	got, err = EnvFlag(cmd)
+	require.NoError(t, err)
+	assert.Equal(t, "qa", got, "the variable selects when no flag is given")
+
+	require.NoError(t, cmd.Flags().Set(EnvFlagName, "prod"))
+
+	got, err = EnvFlag(cmd)
+	require.NoError(t, err)
+	assert.Equal(t, "prod", got, "the flag wins over the variable")
+
+	require.NoError(t, cmd.Flags().Set(EnvFlagName, "../x"))
+
+	_, err = EnvFlag(cmd)
+	require.Error(t, err)
 }

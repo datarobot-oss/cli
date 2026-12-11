@@ -29,6 +29,7 @@ import (
 	"github.com/datarobot/cli/internal/repo"
 	"github.com/datarobot/cli/internal/state"
 	"github.com/datarobot/cli/internal/telemetry"
+	"github.com/datarobot/cli/internal/workload/envflag"
 	"github.com/datarobot/cli/tui"
 	"github.com/spf13/cobra"
 )
@@ -48,6 +49,8 @@ Manage your '.env' file and application configuration:
 🎯 Your '.env' file contains API keys, database connections, and other settings
    your application needs to run properly.`,
 	}
+
+	envflag.AddPersistent(cmd)
 
 	cmd.AddCommand(
 		EditCmd,
@@ -69,7 +72,16 @@ var EditCmd = &cobra.Command{
 			return err
 		}
 
-		dotenvFile := filepath.Join(cwd, ".env")
+		env, err := envflag.Get(cmd)
+		if err != nil {
+			return err
+		}
+
+		dotenvFile, err := dotenvPath(cwd, env, true)
+		if err != nil {
+			return err
+		}
+
 		dotenvFileLines, contents := readDotenvFile(dotenvFile)
 		// Use ParseVariablesOnly to avoid auto-populating values during manual editing
 		variables := envbuilder.ParseVariablesOnly(dotenvFileLines)
@@ -135,12 +147,20 @@ This wizard will help you:
 			}
 		}
 
-		dotenvFile := filepath.Join(repositoryRoot, ".env")
+		env, err := envflag.Get(cmd)
+		if err != nil {
+			return err
+		}
+
+		readFile, err := dotenvPath(repositoryRoot, env, false)
+		if err != nil {
+			return err
+		}
 
 		// Check if we should skip when .env exists and all required variables are set
 		flagIfNeededSet, _ := cmd.Flags().GetBool("if-needed")
 		if flagIfNeededSet {
-			shouldSkipSetup, err := shouldSkipSetup(repositoryRoot, dotenvFile)
+			shouldSkipSetup, err := shouldSkipSetup(repositoryRoot, readFile)
 			if err != nil {
 				return err
 			}
@@ -149,6 +169,11 @@ This wizard will help you:
 				fmt.Println("Configuration already exists, skipping setup.")
 				return nil
 			}
+		}
+
+		dotenvFile, err := dotenvPath(repositoryRoot, env, true)
+		if err != nil {
+			return err
 		}
 
 		showAllPrompts, _ := cmd.Flags().GetBool("all")
@@ -274,8 +299,13 @@ This command will:
 💡 Use this when your credentials expire or you need to refresh your connection.`,
 	PreRunE: auth.EnsureAuthenticatedE,
 
-	RunE: func(_ *cobra.Command, _ []string) error {
-		dotenv, err := ensureInRepoWithDotenv()
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		env, err := envflag.Get(cmd)
+		if err != nil {
+			return err
+		}
+
+		dotenv, err := ensureInRepoWithDotenv(env, true)
 		if err != nil {
 			return cli.ErrSilent
 		}
@@ -297,8 +327,13 @@ var ValidateCmd = &cobra.Command{
 	SilenceErrors: true,
 	SilenceUsage:  true,
 
-	RunE: func(_ *cobra.Command, _ []string) error {
-		dotenv, err := ensureInRepoWithDotenv()
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		env, err := envflag.Get(cmd)
+		if err != nil {
+			return err
+		}
+
+		dotenv, err := ensureInRepoWithDotenv(env, false)
 		if err != nil {
 			return cli.ErrSilent
 		}

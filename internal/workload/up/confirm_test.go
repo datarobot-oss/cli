@@ -202,7 +202,7 @@ func countingFakes(calls *[]string) func(f fakes) fakes {
 		f.writeID = func(string, string) error { mark("writeID"); return nil }
 		f.build = func(string) (*workload.BuildTriggerResponse, error) { mark("build"); return nil, nil }
 		f.codeRef = func(string, string, string) error { mark("codeRef"); return nil }
-		f.sync = func(string) (*sync.Result, error) { mark("sync"); return nil, nil }
+		f.sync = func(string, string) (*sync.Result, error) { mark("sync"); return nil, nil }
 		f.settings = func(string, json.RawMessage) (*workload.Replacement, error) { mark("resize"); return nil, nil }
 		f.replace = func(string, string, json.RawMessage) (*workload.Replacement, error) { mark("replace"); return nil, nil }
 		f.promote = func(id string) (*workload.Workload, error) {
@@ -222,7 +222,7 @@ func countingFakes(calls *[]string) func(f fakes) fakes {
 		}
 		f.updateSpec = func(string, json.RawMessage) error { mark("updateSpec"); return nil }
 		f.link = func(string, wapi.InitOptions) error { mark("link"); return nil }
-		f.save = func(string, wapi.Config) error { mark("save"); return nil }
+		f.save = func(string, string, wapi.Config) error { mark("save"); return nil }
 
 		return f
 	}

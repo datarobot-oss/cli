@@ -27,6 +27,7 @@ import (
 // per-file metadata).
 type manifestCheck struct {
 	projectDir string
+	env        string
 }
 
 func (c *manifestCheck) ID() string {
@@ -42,11 +43,11 @@ func (c *manifestCheck) Name() string {
 // missing or corrupt manifest is a FAIL carrying the absolute path in
 // details.path, and is repairable by `--fix` (empty-BASE rebuild).
 func (c *manifestCheck) Run(_ context.Context) core.Result {
-	if res, skip := skipIfUnlinked(c.projectDir); skip {
+	if res, skip := skipIfUnlinked(c.projectDir, c.env); skip {
 		return res
 	}
 
-	_, err := wapi.LoadManifest(c.projectDir)
+	_, err := wapi.LoadManifestEnv(c.projectDir, c.env)
 
 	switch {
 	case err == nil:
@@ -55,11 +56,11 @@ func (c *manifestCheck) Run(_ context.Context) core.Result {
 			Summary: "manifest.json is valid",
 		}
 	case errors.Is(err, wapi.ErrNotInitialized):
-		return corruptFileResult("manifest.json is missing", wapi.ManifestPath(c.projectDir), RemedyManifest, true)
+		return corruptFileResult("manifest.json is missing", wapi.ManifestPathEnv(c.projectDir, c.env), RemedyManifest, true)
 	default:
 		return corruptFileResult(
 			"manifest.json is corrupt: "+corruptReason(err),
-			stateErrPath(err, wapi.ManifestPath(c.projectDir)),
+			stateErrPath(err, wapi.ManifestPathEnv(c.projectDir, c.env)),
 			RemedyManifest,
 			true,
 		)

@@ -38,6 +38,10 @@ type InitOptions struct {
 	// RolloutPending marks ArtifactID as a version a deploy is about to roll
 	// onto, which Config.PendingRolloutArtifactID records.
 	RolloutPending bool
+
+	// Env is the environment being linked, "" for the default. It must have
+	// passed manifest.ValidateEnv: it becomes a path segment.
+	Env string
 }
 
 // Initialize creates the state directory at projectDir and writes all the
@@ -65,7 +69,7 @@ func Initialize(projectDir string, opts InitOptions) error {
 		return fmt.Errorf("create project directory %s: %w", projectDir, err)
 	}
 
-	if err := createStateDir(projectDir); err != nil {
+	if err := createStateDir(projectDir, opts.Env); err != nil {
 		return err
 	}
 
@@ -83,15 +87,15 @@ func Initialize(projectDir string, opts InitOptions) error {
 		cfg.PendingRolloutArtifactID = stringPtr(opts.ArtifactID)
 	}
 
-	if err := writeConfig(projectDir, cfg); err != nil {
+	if err := writeConfig(projectDir, opts.Env, cfg); err != nil {
 		return err
 	}
 
-	if err := writeManifest(projectDir, Manifest{Version: ManifestVersion}); err != nil {
+	if err := writeManifest(projectDir, opts.Env, Manifest{Version: ManifestVersion}); err != nil {
 		return err
 	}
 
-	if err := fsutil.AtomicWriteFile(gitignorePath(projectDir), []byte(gitignoreContents)); err != nil {
+	if err := fsutil.AtomicWriteFile(gitignorePath(projectDir, opts.Env), []byte(gitignoreContents)); err != nil {
 		return err
 	}
 
@@ -106,7 +110,7 @@ func Initialize(projectDir string, opts InitOptions) error {
 		}
 	}
 
-	return AppendHistory(projectDir, HistoryEntry{
+	return AppendHistoryEnv(projectDir, opts.Env, HistoryEntry{
 		"ts":        now.Format(time.RFC3339),
 		"op":        "init",
 		"artifact":  opts.ArtifactID,
@@ -119,19 +123,26 @@ func Initialize(projectDir string, opts InitOptions) error {
 // createStateDir makes the state directory for a fresh link. Dir resolves to
 // the legacy location when one is present, so an un-migrated project reports
 // ErrAlreadyLinked rather than acquiring a second state directory.
-func createStateDir(projectDir string) error {
-	stateDir := Dir(projectDir)
+func createStateDir(projectDir, env string) error {
+	stateDir := EnvDir(projectDir, env)
 
 	if err := os.MkdirAll(filepath.Dir(stateDir), 0o755); err != nil {
 		return fmt.Errorf("create %s directory: %w", RootDirName, err)
 	}
 
-	if err := os.Mkdir(stateDir, 0o755); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return ErrAlreadyLinked
-		}
+	err := os.Mkdir(stateDir, 0o755)
+	if err == nil {
+		return nil
+	}
 
+	if !errors.Is(err, os.ErrExist) {
 		return fmt.Errorf("create %s directory: %w", stateDir, err)
+	}
+
+	// The default's directory also holds the named environments, so it can
+	// exist before the default is linked. That is not a link: Exists says so.
+	if ExistsEnv(projectDir, env) {
+		return ErrAlreadyLinked
 	}
 
 	return nil

@@ -45,6 +45,10 @@ type Loaded struct {
 	// shell happened to be sitting in.
 	ProjectDir string
 
+	// Environment is the environment the manifest belongs to, "" for the
+	// default .datarobot.yaml. It picks the state directory.
+	Environment string
+
 	// Env is what a --sync-env run did to this file before
 	// it was read, zero when neither was asked for.
 	Env EnvEdit
@@ -189,7 +193,12 @@ func (l Loaded) payload() (map[string]any, error) {
 // on, so the caller can print the file's own coordinates rather than a
 // paraphrase.
 func Load(dir string) (Loaded, error) {
-	path, err := manifest.Locate(dir)
+	return LoadEnv(dir, "")
+}
+
+// LoadEnv is Load for one environment: it reads .datarobot.<env>.yaml.
+func LoadEnv(dir, env string) (Loaded, error) {
+	path, err := manifest.LocateEnv(dir, env)
 	if err != nil {
 		if errors.Is(err, manifest.ErrNotFound) {
 			// Locate's own message says the same thing in different words, so
@@ -243,9 +252,10 @@ func compileLoaded(m *manifest.Manifest, path string) (Loaded, error) {
 	}
 
 	return Loaded{
-		Path:       path,
-		ProjectDir: filepath.Dir(path),
-		Manifest:   m,
-		Compiled:   compiled,
+		Path:        path,
+		ProjectDir:  filepath.Dir(path),
+		Environment: manifest.EnvOf(path),
+		Manifest:    m,
+		Compiled:    compiled,
 	}, nil
 }

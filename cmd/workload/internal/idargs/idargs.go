@@ -52,6 +52,8 @@ from --dir (the current directory by default).`
 func AddDirFlag(cmd *cobra.Command) {
 	cmd.Flags().String("dir", "",
 		"Project directory whose .datarobot.yaml specifies the workload id, searched upward from here.")
+
+	AddEnvFlag(cmd)
 }
 
 // Resolve returns the workload the command should act on, announcing one read
@@ -70,7 +72,12 @@ func Resolve(cmd *cobra.Command, args []string) (Ref, error) {
 		return Ref{}, err
 	}
 
-	ref, err := resolve(args, dir)
+	env, err := EnvFlag(cmd)
+	if err != nil {
+		return Ref{}, err
+	}
+
+	ref, err := resolve(args, dir, env)
 	if err != nil {
 		return Ref{}, err
 	}
@@ -217,6 +224,9 @@ type Ref struct {
 	Path string
 	// Dir is where the search started, for the --dir a remedy has to carry.
 	Dir string
+	// Env is the environment the command was asked to act in, "" for the
+	// default. It is set even for a typed id, so state work stays scoped.
+	Env string
 }
 
 // FromManifest reports whether the id was read from a manifest rather than
@@ -236,7 +246,7 @@ func (r Ref) FromManifest() bool {
 // The manifest is parsed but deliberately not validated: the ledger has no
 // rule about workloadId, and logs is what you reach for when a project is
 // broken.
-func resolve(args []string, dir string) (Ref, error) {
+func resolve(args []string, dir, env string) (Ref, error) {
 	if len(args) > 0 {
 		// Given-but-empty is an unset shell variable, not a request to fall
 		// back: acting on the manifest would target a workload the caller
@@ -248,10 +258,10 @@ func resolve(args []string, dir string) (Ref, error) {
 				"the workload id is empty. Pass an id, or omit it to use " + manifest.FileName)
 		}
 
-		return Ref{ID: id, Source: WorkloadIDSourceExplicit, Dir: dir}, nil
+		return Ref{ID: id, Source: WorkloadIDSourceExplicit, Dir: dir, Env: env}, nil
 	}
 
-	path, err := manifest.Locate(dir)
+	path, err := manifest.LocateEnv(dir, env)
 	if err != nil {
 		if errors.Is(err, manifest.ErrNotFound) {
 			// The sentinel leads rather than being nested: Locate says the same
@@ -285,7 +295,7 @@ func resolve(args []string, dir string) (Ref, error) {
 			DisplayPath(path))
 	}
 
-	return Ref{ID: id, Source: WorkloadIDSourceManifest, Path: path, Dir: dir}, nil
+	return Ref{ID: id, Source: WorkloadIDSourceManifest, Path: path, Dir: dir, Env: env}, nil
 }
 
 // Wrap names the manifest behind a 404 or 403, which otherwise reports an id

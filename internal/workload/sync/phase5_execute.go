@@ -62,7 +62,7 @@ func phase5Execute(e *Engine) error {
 		return err
 	}
 
-	rb, err := NewRollback(e.projectDir)
+	rb, err := NewRollbackEnv(e.projectDir, e.env())
 	if err != nil {
 		return err
 	}

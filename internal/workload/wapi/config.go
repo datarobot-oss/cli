@@ -66,7 +66,12 @@ type Config struct {
 // wrapping parse or semantic validation failures if the file is unreadable,
 // malformed, or invalid.
 func LoadConfig(projectDir string) (Config, error) {
-	path := configPath(projectDir)
+	return LoadConfigEnv(projectDir, "")
+}
+
+// LoadConfigEnv is LoadConfig for one environment.
+func LoadConfigEnv(projectDir, env string) (Config, error) {
+	path := configPath(projectDir, env)
 
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -93,7 +98,12 @@ func LoadConfig(projectDir string) (Config, error) {
 // SaveConfig atomically writes the config to the project's config.json. Returns
 // ErrNotInitialized if the state directory does not exist.
 func SaveConfig(projectDir string, c Config) error {
-	if err := writeConfig(projectDir, c); err != nil {
+	return SaveConfigEnv(projectDir, "", c)
+}
+
+// SaveConfigEnv is SaveConfig for one environment.
+func SaveConfigEnv(projectDir, env string, c Config) error {
+	if err := writeConfig(projectDir, env, c); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return ErrNotInitialized
 		}
@@ -107,13 +117,13 @@ func SaveConfig(projectDir string, c Config) error {
 // writeConfig writes the config to config.json. Shared by SaveConfig (which
 // maps os.ErrNotExist → ErrNotInitialized) and by Initialize (which has
 // just mkdir'd the state directory, so that error can't occur).
-func writeConfig(projectDir string, c Config) error {
+func writeConfig(projectDir, env string, c Config) error {
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
 	}
 
-	return fsutil.AtomicWriteFile(configPath(projectDir), data)
+	return fsutil.AtomicWriteFile(configPath(projectDir, env), data)
 }
 
 // stringPtr lets callers express "absent" as nil so optional Config fields

@@ -198,14 +198,14 @@ type fakes struct {
 	copyArtifact   func(string, string) (*workload.Artifact, error)
 	updateSpec     func(string, json.RawMessage) error
 	deleteArtifact func(string) error
-	recordBuilt    func(string)
+	recordBuilt    func(string, string)
 
-	linked    func(string) bool
-	project   func(string) (wapi.Config, error)
+	linked    func(string, string) bool
+	project   func(string, string) (wapi.Config, error)
 	link      func(string, wapi.InitOptions) error
-	save      func(string, wapi.Config) error
+	save      func(string, string, wapi.Config) error
 	codeRef   func(string, string, string) error
-	sync      func(string) (*sync.Result, error)
+	sync      func(string, string) (*sync.Result, error)
 	build     func(string) (*workload.BuildTriggerResponse, error)
 	waitBuild func(context.Context, string, string, time.Duration, time.Duration, func(*workload.Build)) (*workload.Build, error)
 	builds    func(string, int) ([]workload.Build, error)
@@ -310,7 +310,7 @@ func install(t *testing.T, f fakes) {
 	// A test that does not wire the build track must not be able to reach it
 	// by accident, and an unlinked project is the state a first deploy starts
 	// from.
-	force(t, &projectLinkedFn, func(string) bool { return false })
+	force(t, &projectLinkedFn, func(string, string) bool { return false })
 
 	// Unlike the seams below it, this one is reached by the lock path as well
 	// as the build track, so leaving it unset would send a test that gets
@@ -337,7 +337,7 @@ func install(t *testing.T, f fakes) {
 		return nil
 	})
 
-	force(t, &recordBuiltFn, func(string) {})
+	force(t, &recordBuiltFn, func(string, string) {})
 
 	// A leftover with no image sends the run to the build history, so a test
 	// that wired none would ask whatever tenant is logged in. Empty builds,
@@ -2363,7 +2363,7 @@ func wiredBuild(tr *track) fakes {
 
 			return nil
 		},
-		sync: func(string) (*sync.Result, error) {
+		sync: func(string, string) (*sync.Result, error) {
 			tr.steps = append(tr.steps, "sync")
 
 			return &sync.Result{UploadedCount: 3, NewVersion: "ver-1"}, nil
@@ -2438,8 +2438,8 @@ func TestRun_LinkedProjectReusesItsArtifact(t *testing.T) {
 	var tr track
 
 	f := wiredBuild(&tr)
-	f.linked = func(string) bool { return true }
-	f.project = func(string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-existing"}, nil }
+	f.linked = func(string, string) bool { return true }
+	f.project = func(string, string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-existing"}, nil }
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
 	}
@@ -2467,8 +2467,8 @@ func TestRun_ConflictOnAReusedArtifactExplainsTheLink(t *testing.T) {
 	var tr track
 
 	f := wiredBuild(&tr)
-	f.linked = func(string) bool { return true }
-	f.project = func(string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-existing"}, nil }
+	f.linked = func(string, string) bool { return true }
+	f.project = func(string, string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-existing"}, nil }
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
 	}
@@ -2499,8 +2499,8 @@ func TestRun_NameConflictOnALinkedProjectKeepsItsOwnMessage(t *testing.T) {
 	var tr track
 
 	f := wiredBuild(&tr)
-	f.linked = func(string) bool { return true }
-	f.project = func(string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-existing"}, nil }
+	f.linked = func(string, string) bool { return true }
+	f.project = func(string, string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-existing"}, nil }
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
 	}
@@ -2544,7 +2544,7 @@ func TestRun_ConflictOnAFreshArtifactIsNotBlamedOnTheLink(t *testing.T) {
 // which is what a deploy that locked its own artifact leaves behind. The
 // repository is the lineage the replacement has to join.
 func lockedLink(f fakes, tr *track) fakes {
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("art-locked")
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{
@@ -2635,7 +2635,7 @@ func TestRun_FirstDeployWithNothingToUploadStopsBeforeTheBuild(t *testing.T) {
 
 	// What the link this run just wrote holds: an artifact and nothing else,
 	// because no sync has ever produced a version to record.
-	f.project = func(string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-1"}, nil }
+	f.project = func(string, string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-1"}, nil }
 	f.codeRef = func(string, string, string) error {
 		t.Fatal("a first deploy has no earlier version whose code it could carry over")
 
@@ -2678,7 +2678,7 @@ func TestRun_RelinkFailureNamesTheFileToEditInstead(t *testing.T) {
 	var tr track
 
 	f := lockedLink(wiredBuild(&tr), &tr)
-	f.save = func(string, wapi.Config) error { return errors.New("permission denied") }
+	f.save = func(string, string, wapi.Config) error { return errors.New("permission denied") }
 
 	install(t, f)
 
@@ -2952,13 +2952,13 @@ func linkedAndSynced(tr *track) fakes {
 	f := wiredBuild(tr)
 
 	f.code = func(Loaded, Live) (CodeChange, error) { return CodeChange{Applies: true}, nil }
-	f.linked = func(string) bool { return true }
-	f.project = func(string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-1"}, nil }
+	f.linked = func(string, string) bool { return true }
+	f.project = func(string, string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-1"}, nil }
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
 	}
 	f.artifactD = linkedArtifactDoc
-	f.sync = func(string) (*sync.Result, error) {
+	f.sync = func(string, string) (*sync.Result, error) {
 		tr.steps = append(tr.steps, "sync")
 
 		return &sync.Result{NewVersion: "ver-1"}, nil
@@ -2984,7 +2984,7 @@ func TestRun_SyncConflictsAreReported(t *testing.T) {
 	var tr track
 
 	f := wiredBuild(&tr)
-	f.sync = func(string) (*sync.Result, error) {
+	f.sync = func(string, string) (*sync.Result, error) {
 		tr.steps = append(tr.steps, "sync")
 
 		return &sync.Result{UploadedCount: 1, ConflictCount: 1, ConflictCopies: []string{"app.py.LOCAL.170"}}, nil
@@ -3003,7 +3003,7 @@ func TestRun_SyncExecutableNoticeIsReported(t *testing.T) {
 	var tr track
 
 	f := wiredBuild(&tr)
-	f.sync = func(string) (*sync.Result, error) {
+	f.sync = func(string, string) (*sync.Result, error) {
 		tr.steps = append(tr.steps, "sync")
 
 		return &sync.Result{UploadedCount: 1, ExecutableNotice: "Image builds do not keep the executable bit yet; start.sh"}, nil
@@ -3029,7 +3029,7 @@ func TestRun_FirstDeployNamesTheSkippedSymlinks(t *testing.T) {
 	}
 
 	f := wiredBuild(&tr)
-	f.sync = func(string) (*sync.Result, error) {
+	f.sync = func(string, string) (*sync.Result, error) {
 		tr.steps = append(tr.steps, "sync")
 
 		return &sync.Result{UploadedCount: 1, SkippedSymlinks: skipped}, nil
@@ -3708,12 +3708,12 @@ func TestRun_LinkedArtifactThatNoLongerMatchesIsReplaced(t *testing.T) {
 	var tr track
 
 	f := wiredBuild(&tr)
-	f.linked = func(string) bool { return true }
-	f.project = func(string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-stale"}, nil }
+	f.linked = func(string, string) bool { return true }
+	f.project = func(string, string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-stale"}, nil }
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
 	}
-	f.save = func(_ string, cfg wapi.Config) error {
+	f.save = func(_, _ string, cfg wapi.Config) error {
 		tr.linkedTo = wapi.InitOptions{ArtifactID: cfg.ArtifactID}
 
 		return nil
@@ -3748,7 +3748,7 @@ func TestRun_LinkedArtifactThatNoLongerMatchesIsReplaced(t *testing.T) {
 // for 8080. The repository is the lineage the replacement has to join, exactly
 // as it is for a locked one.
 func divergedLink(f fakes, tr *track) fakes {
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("art-stale")
 	f.artifactD = func(id string) (workload.Document, error) {
 		return workload.Document{
@@ -3868,8 +3868,8 @@ func TestRun_UnreadableLinkedArtifactStopsRatherThanGuessing(t *testing.T) {
 	var tr track
 
 	f := wiredBuild(&tr)
-	f.linked = func(string) bool { return true }
-	f.project = func(string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-existing"}, nil }
+	f.linked = func(string, string) bool { return true }
+	f.project = func(string, string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-existing"}, nil }
 	f.artifactD = func(string) (workload.Document, error) { return nil, errors.New("gateway timeout") }
 	f.newArtifact = func(any) (*workload.Artifact, error) {
 		t.Fatal("a timeout is not a reason to start a new artifact lineage")
@@ -3926,8 +3926,8 @@ func TestRun_ArtifactCreatedWithoutAnIDIsRefusedBeforeLinking(t *testing.T) {
 	var tr track
 
 	f := wiredBuild(&tr)
-	f.linked = func(string) bool { return true }
-	f.project = func(string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-stale"}, nil }
+	f.linked = func(string, string) bool { return true }
+	f.project = func(string, string) (wapi.Config, error) { return wapi.Config{ArtifactID: "art-stale"}, nil }
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{ID: id, Status: workload.ArtifactStatusDraft}, nil
 	}
@@ -3935,7 +3935,7 @@ func TestRun_ArtifactCreatedWithoutAnIDIsRefusedBeforeLinking(t *testing.T) {
 		return workload.Document{"spec": map[string]any{"type": "service"}}, nil
 	}
 	f.newArtifact = func(any) (*workload.Artifact, error) { return &workload.Artifact{ID: ""}, nil }
-	f.save = func(string, wapi.Config) error {
+	f.save = func(string, string, wapi.Config) error {
 		t.Fatal("nothing may be written when there is no id to write")
 
 		return nil
