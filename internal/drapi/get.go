@@ -16,7 +16,10 @@ package drapi
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -67,6 +70,72 @@ func (e *HTTPError) Error() string {
 // the readers.
 var token string
 
+// errToken caches the server's verdict on the configured credential
+// alongside token. When the credential is bad, every config.GetAPIKey call
+// backs an API request with a VerifyToken probe of /api/v2/version/ —
+// memoizing the verdict turns that per-call probe into a single one for the
+// process lifetime. Only definitive verdicts are cached (see
+// definitiveTokenFailure): a transient failure is returned uncached, so the
+// next call probes again instead of replaying a blip for the process's
+// remaining lifetime. Like token, every access takes tokenMu.
+//
+// The verdict is only valid for the credentials it was reached with, recorded
+// in errTokenFor. getToken drops it as soon as the configured endpoint or
+// token differs, so a login that rewrites the config in-process (the setup
+// wizard, `dr auth login`, environment credentials) recovers on its own
+// without every such path remembering to call SetToken. SetToken still
+// clears it explicitly, for an injected fresh token or a test seam.
+var errToken error
+
+// errTokenFor identifies the credentials errToken was a verdict on.
+var errTokenFor credentialsID
+
+// credentialsID identifies the endpoint and token that config.GetAPIKey
+// verifies. The token is held as a hash so a cached verdict never keeps a
+// second copy of the raw key.
+//
+// TODO(ALIFE-2508): internal/telemetry's accountCache keys its cache the same
+// way (endpoint plus token fingerprint). Unify the two behind one helper in
+// config.
+type credentialsID struct {
+	endpoint    string
+	fingerprint string
+}
+
+// currentCredentials returns the credentials config.GetAPIKey would verify
+// right now. It reads the raw configured endpoint, not config.GetBaseURL(),
+// because GetAPIKey probes that raw value: two spellings GetBaseURL
+// normalizes to the same host are still distinct probes.
+func currentCredentials() credentialsID {
+	id := credentialsID{endpoint: viperx.GetString(config.DataRobotURL)}
+
+	if key := viperx.GetString(config.DataRobotAPIKey); key != "" {
+		sum := sha256.Sum256([]byte(key))
+		id.fingerprint = hex.EncodeToString(sum[:])
+	}
+
+	return id
+}
+
+// definitiveTokenFailure reports whether a token-resolve failure is the
+// server's verdict on the credential itself. A 401 rejects the token and a
+// 403 authenticates it but refuses access, so neither can succeed by
+// retrying, and the probe that produced the verdict is worth memoizing.
+// Everything else — transport errors, timeouts, 429 and 5xx responses, or a
+// credential that is not configured yet — can change from one call to the
+// next (the login flow rewrites the config mid-process, a server recovers),
+// so those failures are returned uncached and the next call probes again.
+func definitiveTokenFailure(err error) bool {
+	var statusErr *config.HTTPStatusError
+
+	if !errors.As(err, &statusErr) {
+		return false
+	}
+
+	return statusErr.StatusCode == http.StatusUnauthorized ||
+		statusErr.StatusCode == http.StatusForbidden
+}
+
 // GetToken returns the current cached API token.
 func GetToken() string {
 	tokenMu.Lock()
@@ -81,6 +150,10 @@ func SetToken(value string) {
 	defer tokenMu.Unlock()
 
 	token = value
+
+	// A newly injected token deserves a fresh verification attempt; drop any
+	// cached resolve failure so it cannot outlive the token it failed for.
+	errToken = nil
 }
 
 // resolveToken returns the API token used for outbound requests.

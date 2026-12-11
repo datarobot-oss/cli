@@ -26,15 +26,23 @@ import (
 )
 
 // resetTokenForTest seeds the package-level token so Post() does not call
-// config.GetAPIKey() (which would require a configured environment).
-// Returns a cleanup function the test should defer.
+// config.GetAPIKey() (which would require a configured environment), and
+// clears errToken so a resolve failure cached by an earlier test cannot fail
+// every later test that resolves. Returns a cleanup function the test should
+// defer.
 func resetTokenForTest(t *testing.T, value string) func() {
 	t.Helper()
 
-	previous := token
-	token = value
+	previousToken := token
+	previousErr := errToken
 
-	return func() { token = previous }
+	token = value
+	errToken = nil
+
+	return func() {
+		token = previousToken
+		errToken = previousErr
+	}
 }
 
 func TestPost_Created(t *testing.T) {
