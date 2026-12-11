@@ -40,20 +40,21 @@ Starting from source code rather than from a spec you already have? The [spec re
 
 ## Command groups
 
-| Command                | Endpoint                                     | Purpose                                             |
-| ---------------------- | -------------------------------------------- | --------------------------------------------------- |
-| `dr workload create`   | `POST   /api/v2/workloads/`                  | Deploy a workload from a spec.                      |
-| `dr workload get`      | `GET    /api/v2/workloads/{id}/`             | Show a single workload.                             |
-| `dr workload list`     | `GET    /api/v2/workloads/`                  | List workloads, optionally filtered by status.      |
-| `dr workload delete`   | `DELETE /api/v2/workloads/{id}/`             | Delete a workload.                                  |
-| `dr workload start`    | `POST   /api/v2/workloads/{id}/start`        | Start a stopped workload.                           |
-| `dr workload stop`     | `POST   /api/v2/workloads/{id}/stop`         | Stop a running workload.                            |
-| `dr workload settings` | `GET/PATCH /api/v2/workloads/{id}/settings/` | Show or change replicas, autoscaling and resources. |
-| `dr workload status`   | `GET    /api/v2/workloads/{id}/`             | Print the bare status value.                        |
-| `dr workload diagnose` | `GET    /api/v2/workloads/{id}/protons/…`    | Explain why a workload is in its state.             |
-| `dr workload endpoint` | `GET    /api/v2/workloads/{id}/`             | Print the endpoint URL.                             |
-| `dr workload logs`     | `GET    /api/v2/otel/workload/{id}/logs/`    | Show a workload's container logs.                   |
-| `dr workload events`   | `GET    /api/v2/workloads/{id}/events/`      | Show a workload's lifecycle events.                 |
+| Command                  | Endpoint                                     | Purpose                                                                            |
+| ------------------------ | -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `dr workload create`     | `POST   /api/v2/workloads/`                  | Deploy a workload from a spec.                                                     |
+| `dr workload get`        | `GET    /api/v2/workloads/{id}/`             | Show a single workload.                                                            |
+| `dr workload list`       | `GET    /api/v2/workloads/`                  | List workloads, optionally filtered by status.                                     |
+| `dr workload delete`     | `DELETE /api/v2/workloads/{id}/`             | Delete a workload.                                                                 |
+| `dr workload start`      | `POST   /api/v2/workloads/{id}/start`        | Start a stopped workload.                                                          |
+| `dr workload stop`       | `POST   /api/v2/workloads/{id}/stop`         | Stop a running workload.                                                           |
+| `dr workload settings`   | `GET/PATCH /api/v2/workloads/{id}/settings/` | Show or change replicas, autoscaling and resources.                                |
+| `dr workload status`     | `GET    /api/v2/workloads/{id}/`             | Print the bare status value.                                                       |
+| `dr workload diagnose`   | `GET    /api/v2/workloads/{id}/protons/…`    | Explain why a workload is in its state.                                            |
+| `dr workload endpoint`   | `GET    /api/v2/workloads/{id}/`             | Print the endpoint URL.                                                            |
+| `dr workload logs`       | `GET    /api/v2/otel/workload/{id}/logs/`    | Show a workload's container logs.                                                  |
+| `dr workload events`     | `GET    /api/v2/workloads/{id}/events/`      | Show a workload's lifecycle events.                                                |
+| `dr workload token-pool` | `/api/v2/workloads/{id}/tokenPool…`          | Alpha: manage an llm workload's token governance. See [`token-pool`](#token-pool). |
 
 ## Subcommands
 
@@ -349,6 +350,90 @@ dr workload events [<workload-id>] [--dir <path>] [--limit N] [--type <text>]...
 - `--output-format <text|json>`: output format. Defaults to `text`. JSON is one `{"events": [...]}` document, with `[]` when nothing matched.
 
 The event route takes no filters of its own, so the trail is read whole and narrowed on your side. A workload's trail is short, a page or two at most, so this costs nothing you would notice.
+
+### `token-pool`
+
+> [!NOTE]
+> **Alpha.** `token-pool` is behind the `workload-alpha` feature gate: set `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true` to use it. The routes it calls are new on the server, so its flags and output may still change.
+
+Manage the token governance of an `llm` workload: the token pool that meters the tokens it serves, the reservations that keep part of the pool for named users, and the entitlements that let a user draw from the pool or from a reservation. It is also available under the alias `pool`. A workload that is not an `llm` workload has no pool (`422`), and one whose cluster cannot be reached for it answers `409`.
+
+Reading needs a role on the workload: its owner sees every entitlement, anyone else with access only their own. Only a system admin changes a pool, its reservations or its entitlements. The server answers a caller who may not with `404`, as if the object did not exist, so the CLI's error names both readings.
+
+```bash
+dr workload token-pool get    [<workload-id>] [--output-format text|json]
+dr workload token-pool set    [<workload-id>] [pool flags] [--yes] [--output-format text|json]
+dr workload token-pool update [<workload-id>] [pool flags] [--clear-latency-targets] [--output-format text|json]
+dr workload token-pool delete [<workload-id>] [--yes]
+dr workload token-pool auto-size [<workload-id>] [--wait] [--poll-interval <d>] [--poll-timeout <d>] [--output-format text|json]
+
+dr workload token-pool reservation list   [<workload-id>]
+dr workload token-pool reservation get    [<workload-id>] <name>
+dr workload token-pool reservation create [<workload-id>] <name> --member <user-id|me>... --tokens-per-minute <N> [--requests-per-minute <N>] [--start <time>] [--end <time>]
+dr workload token-pool reservation update [<workload-id>] <name> (--start <time> | --end <time> | --clear-window)
+dr workload token-pool reservation delete [<workload-id>] <name> [--yes]
+
+dr workload token-pool entitlement list   [<workload-id>]
+dr workload token-pool entitlement get    [<workload-id>] [<user-id>|me]
+dr workload token-pool entitlement create [<workload-id>] <user-id|me> [entitlement flags]
+dr workload token-pool entitlement update [<workload-id>] <user-id|me> [entitlement flags]
+dr workload token-pool entitlement delete [<workload-id>] <user-id|me> [--yes]
+```
+
+| Command                         | Endpoint                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------- |
+| `token-pool get`                | `GET    /api/v2/workloads/{id}/tokenPool`                                 |
+| `token-pool set`                | `PUT    /api/v2/workloads/{id}/tokenPool`                                 |
+| `token-pool update`             | `PATCH  /api/v2/workloads/{id}/tokenPool`                                 |
+| `token-pool delete`             | `DELETE /api/v2/workloads/{id}/tokenPool`                                 |
+| `token-pool auto-size`          | `POST   /api/v2/workloads/{id}/tokenPool/autoSize`                        |
+| `reservation list/create`       | `GET/POST /api/v2/workloads/{id}/tokenPool/reservations`                  |
+| `reservation get/update/delete` | `GET/PATCH/DELETE /api/v2/workloads/{id}/tokenPool/reservations/{name}`   |
+| `entitlement list/create`       | `GET/POST /api/v2/workloads/{id}/tokenPool/entitlements`                  |
+| `entitlement get/update/delete` | `GET/PATCH/DELETE /api/v2/workloads/{id}/tokenPool/entitlements/{userId}` |
+
+The workload id may be left out in a project directory, as for every other subcommand. For the commands that also name a reservation or a user, the arguments are read by how many there are: with one, it is the reservation or user and the workload comes from `.datarobot.yaml`. `entitlement get` is the exception, because its user is optional too: one argument is the workload id, except `me`, which is always the user.
+
+`me` stands for your own user id wherever a user id is taken, including `--member`. It is looked up from the account the CLI is authenticated as.
+
+**Pool flags** (`set` and `update`):
+
+- `--tokens-per-minute <N|auto>`: the pool's total ceiling. Reservations are carved from it. A number sizes the pool by hand; `auto` keeps the ceiling the pool has, and a new pool starts at the cluster's default.
+- `--requests-per-minute <N|none>`: the pool's total request limit; `none` for no limit.
+- `--objective <throughput|latency|balanced>`: what the pool optimizes for.
+- `--ttft-ms <N>`, `--itl-ms <N>`: latency targets, time to first token and time between tokens, in milliseconds. Used when the objective is not `throughput`. `update` sends a target given alone on its own; whether the other is kept is up to the workload's cluster, so give both to be sure of them.
+- `--concurrency-slots <N|auto>`: the pool's concurrency slots. `auto` keeps the slots the pool has, and a new pool starts at the cluster's default.
+- `--clear-latency-targets` (`update` only): remove the latency targets.
+
+`set` replaces every setting: one not given goes back to its default (tokens per minute and concurrency slots `auto`, no request limit, objective `balanced`, no latency targets). Because that can reset settings nobody named, `set` reads the pool first, lists each setting that will change on stderr, and asks before sending. `--yes` skips the question, not the list, which is not printed under `--output-format json`. A size left out becomes `auto`, which keeps the pool's current size and sizes it by estimate again, so the list says so rather than calling it a reset. A pool that does not exist yet has nothing to reset and is created without asking. `update` changes only the settings given.
+
+**Auto-size.** `auto-size` asks the workload's cluster to measure the workload with a benchmark and set the pool's size from the result. The run happens on the cluster; the command sends an empty body, prints the pool as the server answers it, and says sizing has started. With `--wait` it reads the pool every `--poll-interval` (10s by default) until its sizing source is `calibration` and its phase is no longer pending, or `--poll-timeout` (15m by default) passes, then prints the pool. The route is proposed and not yet on every server, so how the wait recognizes a finished run may change.
+
+**Reservations.** `create` needs at least one `--member` (repeat it, or separate ids with commas) and `--tokens-per-minute`, the capacity kept, a multiple of 60; one larger than the pool has left is refused. `--start` and `--end` take an RFC 3339 timestamp with a UTC offset; without `--start` the reservation holds from now, without `--end` until it is deleted. A reservation starts `Pending`. Give each member a guaranteed entitlement on it with `entitlement create --service-class guaranteed --reservation <name>`; it stays `Pending` until the reservation is `Active`. Only the window can change: `update` replaces it as a whole, so `--end` on its own makes the reservation hold from now, and `--clear-window` makes it hold from now until deleted. To change the members or capacity, delete the reservation and create it again; deleting it deletes its members' entitlements on it.
+
+**Entitlement flags** (`create` and `update`):
+
+- `--service-class <spot|guaranteed>`: `spot` by default, drawing from the pool's shared budget. `guaranteed` draws from a reservation and needs `--reservation`. An entitlement made on the cluster itself can also read `elastic` or `dedicated`.
+- `--tokens-per-minute <N>`: the user's share weight, and the floor of a `guaranteed` entitlement. 6000 by default.
+- `--concurrency <N|default>`, `--requests-per-minute <N|default>`: the user's limits. `default` goes back to the cluster's default.
+- `--over-share-limit <x|default>`: how far past their share the user may draw when there is room, at least 1.
+- `--reservation <name>`: the reservation a `guaranteed` entitlement draws from. It needs `--service-class guaranteed`, and `--service-class guaranteed` needs it; either alone is refused before anything is sent.
+
+A guaranteed entitlement stays `Pending` until its reservation is `Active`. While the reservation is missing or ended, or the user is not one of its members, the user's requests are refused with `403 entitlement_not_bound`; they do not fall back to the shared budget. A spot entitlement always uses the shared budget, even for a reservation's member.
+
+The user of an entitlement cannot change: delete it and create it again. `entitlement delete` revokes the user's entitlements on the pool and on its reservations.
+
+Every delete asks for confirmation unless `--yes` is given. As for `dr workload delete`, `DATAROBOT_CLI_NON_INTERACTIVE=1` stands in for `--yes` only for a workload named on the command line, not one read from `.datarobot.yaml`.
+
+With `--output-format json`, stdout is the API's own object under one key: `{"tokenPool": …}`, `{"reservations": […]}`, `{"reservation": …}`, `{"entitlements": […]}` or `{"entitlement": …}`.
+
+```bash
+export DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true
+dr workload token-pool set --tokens-per-minute 600000 --objective latency --ttft-ms 2000
+dr workload token-pool reservation create launch-team --member me --tokens-per-minute 30000
+dr workload token-pool entitlement create me --reservation launch-team --service-class guaranteed
+dr workload token-pool entitlement get
+```
 
 ## Working in a project directory
 

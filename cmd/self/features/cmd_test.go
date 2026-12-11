@@ -271,7 +271,7 @@ func TestRenderNarrowTerminalUsesList(t *testing.T) {
 func TestRenderWideTerminalKeepsTable(t *testing.T) {
 	clearGateEnv(t)
 
-	out := ansi.Strip(render(gateOutputs(), nil, 120))
+	out := ansi.Strip(render(gateOutputs(), nil, 140))
 
 	assert.Contains(t, out, "ENABLE WITH")
 	name := registeredGateNames(t, 1)[0]

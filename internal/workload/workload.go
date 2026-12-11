@@ -688,6 +688,19 @@ func pollWorkload(
 	stop func(*Workload) bool,
 	onTick func(*Workload),
 ) (*Workload, error) {
+	return pollUntil(ctx, workloadID, GetWorkload, interval, timeout, stop, onTick)
+}
+
+// pollUntil is pollWorkload for anything read by workload id with get, such
+// as the workload's token pool.
+func pollUntil[T any](
+	ctx context.Context,
+	workloadID string,
+	get func(string) (*T, error),
+	interval, timeout time.Duration,
+	stop func(*T) bool,
+	onTick func(*T),
+) (*T, error) {
 	if interval <= 0 {
 		interval = defaultWorkloadPollInterval
 	}
@@ -695,14 +708,14 @@ func pollWorkload(
 	deadline := time.Now().Add(timeout)
 	budget := transientBudget{}
 
-	var last *Workload
+	var last *T
 
 	for {
 		if err := ctx.Err(); err != nil {
 			return last, abandoned(workloadID, err)
 		}
 
-		wl, err := GetWorkload(workloadID) //nolint:contextcheck // drapi takes no context; see abandoned below
+		wl, err := get(workloadID)
 		if err != nil {
 			if !budget.forgive(err) {
 				return last, fmt.Errorf("poll workload %s: %w", workloadID, err)
