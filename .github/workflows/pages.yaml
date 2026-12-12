@@ -58,12 +58,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    # Must exceed the deploy-pages timeout below so the action can report its own timeout.
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        with:
-          # The 10 minute default was too short for publishing a ~2 GB artifact.
-          timeout: 1800000
