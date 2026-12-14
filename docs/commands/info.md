@@ -38,6 +38,7 @@ A script that reads stderr handles both shapes.
 ## Flags
 
 - `--output-format <text|json>`: `json` prints the report under a `platform` key, beside `schemaVersion`, described by [`docs/schemas/platform-info.schema.json`](../schemas/platform-info.schema.json). The default is `text`, a summary for a person.
+- `--export <file>`: write a redacted JSON report to `<file>` for a site that reviews data before it leaves. See [Export for review](#export-for-review). It cannot be combined with `--output-format`.
 
 ## Sections
 
@@ -98,6 +99,19 @@ A list read stops at 100 pages or 10,000 items, and one response may hold at mos
 
 Statuses are `ok`, `degraded`, and `unavailable`. An `unavailable` section carries `httpStatus`, the status of the one response that made it unavailable, so a reader does not parse it out of `message`. The field is absent when the failure was not an error status, such as a failed connection or a 200 answer that is not the expected JSON, and for `entitlements`, which several responses decide. While the command is gated the shape can change. After the gate comes off, changes are additive and a breaking change bumps `schemaVersion`. Readers ignore fields and sections they do not know.
 
+## Export for review
+
+A site whose reviewers check data before it leaves its network can hand them a smaller file. `dr info --export <file>` writes the report as JSON to `<file>` and prints nothing to stdout. The command writes the file in one step, so a failed run leaves no partial file.
+
+The file follows the same schema and carries `"redacted": true` beside `schemaVersion`. The export takes out:
+
+- `server.canonicalUrl`.
+- The registry host and port of every `sourceDockerImageUri`. The repository, the tag, and the digest stay.
+- Every section `message`, which can carry a host, an address, or a response body. A message reads `[removed]`, and `status` and `httpStatus` stay.
+- The `name` of an environment the install does not publish to all users (`isPublic` is not `true`), because a user chose it. The name reads `[removed]`.
+
+The export removes those fields and nothing else. The report has no user names and no logs. Resource bundle names, ids, and the install's limit keys stay, so the site's reviewers still read the file before it leaves. The file has no signature.
+
 ## Examples
 
 ```bash
@@ -113,6 +127,9 @@ dr info --output-format json \
 dr info --output-format json \
   | jq --arg id "$ENVIRONMENT_ID" '.platform.sections.executionEnvironments.data.items[] | select(.id == $id) | {id, hasSuccessfulVersion, isPublic, sourceDockerImageUri}'
 
+# A redacted file for a site's reviewers.
+dr info --export dr-info.json
+
 # Why the Workload API refuses the caller, when it does.
 dr info --output-format json \
   | jq -r '.platform.sections.workloadApi | select(.status == "unavailable") | "\(.httpStatus) \(.message)"'
@@ -122,4 +139,4 @@ dr info --output-format json \
 
 - `dr info` accepts an `http://` endpoint. For an install that is not on loopback, the token travels in clear text. Use `https://`.
 - `--skip-certificate-check` (`-k`) sends the token to a server whose certificate is not verified. The command adds no TLS handling of its own, and it sends the token to seven routes.
-- The report describes the install's internal topology: release, URLs, registry hosts, environment and bundle inventory, and seat licenses. Do not paste it into a public CI log or ticket.
+- The report describes the install's internal topology: release, URLs, registry hosts, environment and bundle inventory, and seat licenses. Do not paste it into a public CI log or ticket. To share a report outside the site, write it with `--export`.

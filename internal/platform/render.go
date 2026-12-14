@@ -54,6 +54,14 @@ func RenderTo(w io.Writer, format outputformat.OutputFormat, report Report) erro
 	return renderText(w, report)
 }
 
+// RenderExport writes the redacted report to w as JSON, marked "redacted" beside
+// the schema version. It redacts here, so no export is written from a report
+// that was not.
+func RenderExport(w io.Writer, report Report) error {
+	return outputformat.PrintJSONEnvelopeWithMeta(w, jsonEnvelopeKey, Redact(report),
+		map[string]any{"schemaVersion": SchemaVersion, "redacted": true})
+}
+
 func renderText(w io.Writer, report Report) error {
 	var err error
 

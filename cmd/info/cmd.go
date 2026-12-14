@@ -17,8 +17,12 @@
 package info
 
 import (
+	"bytes"
+	"fmt"
+
 	"github.com/datarobot/cli/internal/auth"
 	"github.com/datarobot/cli/internal/features"
+	"github.com/datarobot/cli/internal/fsutil"
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/datarobot/cli/internal/platform"
 	"github.com/datarobot/cli/internal/telemetry"
@@ -33,8 +37,14 @@ var describeFn = platform.Describe
 // command can be renamed without silently hiding it.
 const gate = features.GatePlatformInfo
 
+// exportFlag names the flag that writes the redacted report to a file.
+const exportFlag = "export"
+
 func Cmd() *cobra.Command {
-	var outputFormat outputformat.OutputFormat
+	var (
+		outputFormat outputformat.OutputFormat
+		exportPath   string
+	)
 
 	cmd := &cobra.Command{
 		Use:     "info",
@@ -62,9 +72,16 @@ you pin, never by name.
 
 Text output is a summary for a person. JSON output puts the full report under
 "platform", beside "schemaVersion", and follows the schema published at
-https://github.com/datarobot-oss/cli/blob/main/docs/schemas/platform-info.schema.json.`,
+https://github.com/datarobot-oss/cli/blob/main/docs/schemas/platform-info.schema.json.
+
+--export writes a redacted JSON report to a file, for a site whose reviewers
+check data before it leaves their network. The file has no install address, no
+registry host, no section message, and no name for an environment the install
+does not publish to all users. It carries "redacted": true beside the schema
+version.`,
 		Example: `  dr info
-  dr info --output-format json | jq '.platform.sections.executionEnvironments.data.items'`,
+  dr info --output-format json | jq '.platform.sections.executionEnvironments.data.items'
+  dr info --export dr-info.json`,
 		Args:         cobra.NoArgs,
 		PreRunE:      auth.EnsureAuthenticatedE,
 		SilenceUsage: true,
@@ -76,6 +93,10 @@ https://github.com/datarobot-oss/cli/blob/main/docs/schemas/platform-info.schema
 				return err
 			}
 
+			if exportPath != "" {
+				return writeExport(cmd, exportPath, *report)
+			}
+
 			return platform.RenderTo(cmd.OutOrStdout(), outputFormat, *report)
 		},
 	}
@@ -84,9 +105,32 @@ https://github.com/datarobot-oss/cli/blob/main/docs/schemas/platform-info.schema
 
 	outputformat.AddFlag(cmd, &outputFormat)
 
+	cmd.Flags().StringVar(&exportPath, exportFlag, "",
+		"Write a redacted JSON report to `file`, for a site that reviews data before it leaves")
+	cmd.MarkFlagsMutuallyExclusive(exportFlag, "output-format")
+
 	telemetry.TrackWith(cmd, func(_ *cobra.Command, _ []string) map[string]any {
 		return map[string]any{"output_format": string(outputFormat)}
 	})
 
 	return cmd
+}
+
+// writeExport writes the redacted report to path in one step, so a failed run
+// leaves no partial file. The confirmation goes to stderr, which keeps stdout
+// free of anything but data.
+func writeExport(cmd *cobra.Command, path string, report platform.Report) error {
+	var buf bytes.Buffer
+
+	if err := platform.RenderExport(&buf, report); err != nil {
+		return err
+	}
+
+	if err := fsutil.AtomicWriteFile(path, buf.Bytes()); err != nil {
+		return fmt.Errorf("cannot write the export to %s: %w", path, err)
+	}
+
+	_, err := fmt.Fprintf(cmd.ErrOrStderr(), "Wrote the redacted report to %s\n", path)
+
+	return err
 }
