@@ -85,6 +85,49 @@ The client is registered at Hydra as a public client: `token_endpoint_auth_metho
 grant types `authorization_code` and `refresh_token`, scope `openid offline_access`,
 and redirect URI `http://127.0.0.1/callback`.
 
+Sign-in. The CLI talks only to Hydra; authn and the org's IdP (Okta, Entra ID,
+Keycloak) are behind it.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CLI as dr auth login
+    participant Browser
+    participant Hydra as Hydra (OAuth server)
+    participant authn
+    participant IdP as Org's IdP
+
+    CLI->>Hydra: GET /.well-known/openid-configuration
+    Hydra-->>CLI: authorization and token endpoints
+    CLI->>CLI: PKCE verifier, state, listen on 127.0.0.1:<free port>
+    CLI->>Browser: open /oauth2/auth (client_id, code_challenge, redirect_uri)
+    Browser->>Hydra: authorize
+    Hydra->>authn: login request
+    authn->>IdP: redirect to the org's IdP
+    IdP-->>authn: person signed in
+    authn->>Hydra: accept login and consent
+    Hydra-->>Browser: redirect to 127.0.0.1:<port>/callback?code&state
+    Browser->>CLI: code, state checked
+    CLI->>Hydra: POST /oauth2/token (code, code_verifier)
+    Hydra-->>CLI: access token (1h), refresh token
+    CLI->>CLI: save to drconfig.yaml (profile)
+```
+
+Every other command. The token is never probed with `/version/`: its expiry says
+how long it works.
+
+```mermaid
+flowchart TD
+    A[Command needs a token] --> B{Expires in over 5 min?}
+    B -- yes --> U[Send Authorization: Bearer]
+    B -- no --> C{Refresh token stored?}
+    C -- no --> L[Sign in again in the browser]
+    C -- yes --> D[POST /oauth2/token, grant_type=refresh_token]
+    D -- refused --> L
+    D -- ok --> S[Save the new access and refresh tokens<br/>Hydra refuses a used refresh token]
+    S --> U
+```
+
 **Example:**
 
 ```bash
