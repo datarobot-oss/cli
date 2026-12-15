@@ -82,7 +82,9 @@ func renderText(w io.Writer, report Report) error {
 			say("  %s", section.Message)
 		}
 
-		renderData(say, section.Data)
+		if section.Data != nil {
+			section.Data.writeText(say)
+		}
 	}
 
 	return err
@@ -104,30 +106,7 @@ func cleanArgs(args []any) []any {
 	return out
 }
 
-func renderData(say func(string, ...any), data any) {
-	switch d := data.(type) {
-	case Install:
-		renderInstall(say, d)
-	case Seats:
-		renderSeats(say, d)
-	case Limits:
-		renderLimits(say, d)
-	case map[string]bool:
-		for _, name := range sortedKeys(d) {
-			say("  %s: %s", name, onOff(d[name]))
-		}
-	case ExecutionEnvironments:
-		renderEnvironments(say, d)
-	case ResourceBundles:
-		renderBundles(say, d)
-	case WorkloadAPI:
-		renderWorkloadAPI(say, d)
-	case WorkloadShapeLimits:
-		renderWorkloadShapeLimits(say, d)
-	}
-}
-
-func renderInstall(say func(string, ...any), install Install) {
+func (install Install) writeText(say func(string, ...any)) {
 	if install.IsEnterprise != nil {
 		say("  enterprise install: %s", yesNo(*install.IsEnterprise))
 	}
@@ -137,7 +116,7 @@ func renderInstall(say func(string, ...any), install Install) {
 	}
 }
 
-func renderSeats(say func(string, ...any), seats Seats) {
+func (seats Seats) writeText(say func(string, ...any)) {
 	if len(seats.SeatLicenses) == 0 {
 		say("  no seat licenses enforced")
 	}
@@ -147,13 +126,19 @@ func renderSeats(say func(string, ...any), seats Seats) {
 	}
 }
 
-func renderLimits(say func(string, ...any), limits Limits) {
+func (limits Limits) writeText(say func(string, ...any)) {
 	for _, name := range sortedKeys(limits) {
 		say("  %s: %d", name, limits[name])
 	}
 }
 
-func renderEnvironments(say func(string, ...any), envs ExecutionEnvironments) {
+func (flags Entitlements) writeText(say func(string, ...any)) {
+	for _, name := range sortedKeys(flags) {
+		say("  %s: %s", name, onOff(flags[name]))
+	}
+}
+
+func (envs ExecutionEnvironments) writeText(say func(string, ...any)) {
 	var usable []ExecutionEnvironment
 
 	for _, env := range envs.Items {
@@ -174,7 +159,7 @@ func renderEnvironments(say func(string, ...any), envs ExecutionEnvironments) {
 	}
 }
 
-func renderBundles(say func(string, ...any), bundles ResourceBundles) {
+func (bundles ResourceBundles) writeText(say func(string, ...any)) {
 	var usable []ResourceBundle
 
 	for _, bundle := range bundles.Items {
@@ -190,13 +175,13 @@ func renderBundles(say func(string, ...any), bundles ResourceBundles) {
 	}
 }
 
-func renderWorkloadAPI(say func(string, ...any), api WorkloadAPI) {
+func (api WorkloadAPI) writeText(say func(string, ...any)) {
 	if api.TotalCount != nil {
 		say("  workloads visible to you: %d", *api.TotalCount)
 	}
 }
 
-func renderWorkloadShapeLimits(say func(string, ...any), limits WorkloadShapeLimits) {
+func (limits WorkloadShapeLimits) writeText(say func(string, ...any)) {
 	if limits.MaxContainersPerGroup != nil {
 		say("  max containers per group: %d", *limits.MaxContainersPerGroup)
 	}

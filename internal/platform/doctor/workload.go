@@ -159,7 +159,7 @@ func seatMissing(report *platform.Report) bool {
 
 // flagOff reports whether the containers flag is false for the caller.
 func flagOff(report *platform.Report) bool {
-	flags, ok := report.Sections[platform.SectionEntitlements].Data.(map[string]bool)
+	flags, ok := report.Sections[platform.SectionEntitlements].Data.(platform.Entitlements)
 	if !ok {
 		return false
 	}

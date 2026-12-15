@@ -94,7 +94,7 @@ func readAPIVersion(ctx context.Context) (string, error) {
 
 // sectionOf turns a read into a section: the data when it succeeded, the
 // status and reason when it did not.
-func sectionOf(data any, err error) Section {
+func sectionOf(data SectionData, err error) Section {
 	if err != nil {
 		return Section{Status: StatusUnavailable, HTTPStatus: statusOf(err), Message: reason(err)}
 	}
@@ -271,11 +271,11 @@ func entitlementsFor(ctx context.Context, names []string) Section {
 
 	switch {
 	case len(failed) == 0:
-		return Section{Status: StatusOK, Data: values}
+		return Section{Status: StatusOK, Data: Entitlements(values)}
 	case len(values) == 0:
 		return Section{Status: StatusUnavailable, Message: failureMessage(failed)}
 	default:
-		return Section{Status: StatusDegraded, Message: failureMessage(failed), Data: values}
+		return Section{Status: StatusDegraded, Message: failureMessage(failed), Data: Entitlements(values)}
 	}
 }
 
