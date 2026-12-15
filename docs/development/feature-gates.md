@@ -43,7 +43,6 @@ The registry-walk test builds the full command tree with every gate enabled, reg
 | ----------------------------- | --------------------------------------- | ------------- |
 | `features.GateEnclave`        | `DATAROBOT_CLI_FEATURE_ENCLAVE`         | `dr enclave`  |
 | `features.GatePipeline`       | `DATAROBOT_CLI_FEATURE_PIPELINE`        | `dr pipeline` |
-| `features.GatePlatformInfo`   | `DATAROBOT_CLI_FEATURE_PLATFORM_INFO`   | `dr info`     |
 | `features.GatePlatformDoctor` | `DATAROBOT_CLI_FEATURE_PLATFORM_DOCTOR` | `dr doctor`   |
 
 ### Graduated gates (tombstones)
@@ -54,6 +53,7 @@ The registry-walk test builds the full command tree with every gate enabled, reg
 | `workload-alpha` | v0.13.1      | `workload config`, `up`, `promote`   |
 | `build-studio`   | v0.19.0      | `dr build-studio`                    |
 | `private-ca`     | v0.2.76      | private-CA TLS flags (runtime check) |
+| `platform-info`  | v0.28.0      | `dr info`                            |
 
 Tombstones are lifecycle records, not permanent name reservations. If a gate is reintroduced (as `pipeline`'s was, after its first GA), the tombstone is replaced by a registry entry.
 
@@ -86,7 +86,7 @@ DATAROBOT_CLI_FEATURE_ENCLAVE=true dr enclave --help
 ```
 
 Feature names are converted from lowercase with hyphens to uppercase with underscores (`features.EnvVarName` defines the rule):
-- `platform-info` → `DATAROBOT_CLI_FEATURE_PLATFORM_INFO`
+- `platform-doctor` → `DATAROBOT_CLI_FEATURE_PLATFORM_DOCTOR`
 - `my-feature` → `DATAROBOT_CLI_FEATURE_MY_FEATURE`
 
 ### Config File (Future)
