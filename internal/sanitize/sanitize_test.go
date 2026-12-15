@@ -67,6 +67,14 @@ func TestClean_KeepsAStringAtTheLimit(t *testing.T) {
 	assert.Equal(t, in, Clean(in))
 }
 
+func TestCleanAll_CleansEachItem(t *testing.T) {
+	assert.Equal(t, []string{"a b", "ok"}, CleanAll([]string{"a\nb", "ok\u200b"}))
+}
+
+func TestCleanAll_ReturnsAnEmptyListForNil(t *testing.T) {
+	assert.Equal(t, []string{}, CleanAll(nil))
+}
+
 // unsafeRune reports a rune that must not reach a report string.
 func unsafeRune(r rune) bool {
 	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Cs, unicode.Zl, unicode.Zp)

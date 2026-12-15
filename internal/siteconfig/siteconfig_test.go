@@ -170,6 +170,76 @@ func TestRead_RefusesARedirectToAnotherOrigin(t *testing.T) {
 	assert.False(t, reached.Load(), "the redirect target must not receive a request")
 }
 
+func TestRead_CleansTheStringsOfAnAnswerItCannotFullyDecode(t *testing.T) {
+	serve(t, http.StatusOK, `{
+		"RELEASE_VERSION": "11.12.0\u001b[31m",
+		"EXTERNAL_WEB_SERVER_URL": "https://dr.example.com\u202e/",
+		"IS_ENTERPRISE": "yes"
+	}`)
+
+	cfg, err := Read(context.Background())
+
+	require.Error(t, err)
+	assert.Equal(t, "11.12.0[31m", cfg.ReleaseVersion)
+	assert.Equal(t, "https://dr.example.com/", cfg.ExternalWebServerURL)
+}
+
+func TestRead_AcceptsAResponseOfExactlyTheSizeCap(t *testing.T) {
+	serve(t, http.StatusOK, `{}`+strings.Repeat(" ", maxBodyBytes-2))
+
+	_, err := Read(context.Background())
+
+	require.NoError(t, err)
+}
+
+func TestRead_ReportsAnEmptyAnswerAsNotJSON(t *testing.T) {
+	serve(t, http.StatusOK, ``)
+
+	_, err := Read(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not JSON")
+}
+
+func TestRead_KeepsOnlyTheStartOfARefusalBody(t *testing.T) {
+	serve(t, http.StatusInternalServerError, strings.Repeat("a", errorBodyBytes+100))
+
+	_, err := Read(context.Background())
+
+	var refused *StatusError
+
+	require.ErrorAs(t, err, &refused)
+	assert.Len(t, refused.Body, errorBodyBytes)
+}
+
+func TestRead_FollowsARedirectWithinTheSameOrigin(t *testing.T) {
+	useServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/config" {
+			http.Redirect(w, r, "/config/", http.StatusFound)
+
+			return
+		}
+
+		_, _ = io.WriteString(w, `{"RELEASE_VERSION": "11.12.0"}`)
+	})
+
+	cfg, err := Read(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "11.12.0", cfg.ReleaseVersion)
+}
+
+func TestRead_StopsAfterTooManyRedirects(t *testing.T) {
+	useServer(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, r.URL.Path+"x", http.StatusFound) //nolint:gosec // the test server redirects on purpose
+	})
+
+	_, err := Read(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "too many redirects")
+}
+
 func TestRead_FailsWithoutAnEndpoint(t *testing.T) {
 	viperx.Reset()
 	t.Cleanup(viperx.Reset)

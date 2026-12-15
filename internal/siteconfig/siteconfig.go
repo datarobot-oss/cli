@@ -97,6 +97,8 @@ func Read(ctx context.Context) (Config, error) {
 
 	log.Debug("Request Info: \n" + config.RedactedReqInfo(req))
 
+	// The client takes http.DefaultTransport, where the CLI applies its TLS
+	// settings (internal/tls), so a private CA reaches this read too.
 	client := &http.Client{Timeout: timeout, CheckRedirect: stayOnOrigin}
 
 	resp, err := client.Do(req)
@@ -112,15 +114,15 @@ func Read(ctx context.Context) (Config, error) {
 		return cfg, &StatusError{StatusCode: resp.StatusCode, URL: target, Body: string(raw)}
 	}
 
-	if err = decode(resp.Body, &cfg); err != nil {
-		return cfg, err
-	}
+	// A key of the wrong type fails the decode but leaves the others filled, so
+	// the strings are cleaned whether or not it failed.
+	err = decode(resp.Body, &cfg)
 
 	cfg.ReleaseVersion = sanitize.Clean(cfg.ReleaseVersion)
 	cfg.ExternalWebServerURL = sanitize.Clean(cfg.ExternalWebServerURL)
 	cfg.CustomAppDefaultResourceBundle = sanitize.Clean(cfg.CustomAppDefaultResourceBundle)
 
-	return cfg, nil
+	return cfg, err
 }
 
 // decode reads one JSON value from r into out. A response larger than

@@ -187,6 +187,18 @@ func TestReadConfig_ReportsAPageThatIsNotJSON(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestReadConfig_ReportsTheStatusAndBodyOfARefusal(t *testing.T) {
+	fake := newFakeInstall(t, "sts-11.12.0")
+	fake.set("GET /config", route{status: http.StatusForbidden, body: `{"message":"login required"}`})
+
+	_, err := readConfig(context.Background())
+
+	require.Error(t, err)
+	assert.Equal(t, http.StatusForbidden, statusOf(err))
+	assert.Equal(t, `HTTP 403: {"message":"login required"}`, reason(err))
+	assert.Equal(t, http.StatusForbidden, installSection(siteconfig.Config{}, err).HTTPStatus)
+}
+
 func TestReadAPIVersion_ReturnsTheVersionString(t *testing.T) {
 	newFakeInstall(t, "sts-11.12.0")
 
