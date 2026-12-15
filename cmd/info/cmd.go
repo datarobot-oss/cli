@@ -18,6 +18,7 @@ package info
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 
 	"github.com/datarobot/cli/internal/auth"
@@ -87,6 +88,10 @@ version.`,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			outputFormat = outputformat.GetFormat(cmd)
+
+			if cmd.Flags().Changed(exportFlag) && exportPath == "" {
+				return errors.New("--export needs a file path, and the value is empty")
+			}
 
 			report, err := describeFn(cmd.Context())
 			if err != nil {

@@ -150,6 +150,16 @@ func TestCmd_ExportAlongsideAnOutputFormatIsAUsageError(t *testing.T) {
 	assert.NoFileExists(t, path)
 }
 
+func TestCmd_ExportWithAnEmptyPathFailsAndPrintsNoReport(t *testing.T) {
+	stubDescribe(t, sampleReport(), nil)
+
+	stdout, _, err := run(t, "--export", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--export")
+	assert.Empty(t, stdout)
+}
+
 func TestCmd_ExportWritesNoFileWhenTheReadFails(t *testing.T) {
 	stubDescribe(t, nil, errors.New("cannot reach the install: no route"))
 

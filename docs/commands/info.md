@@ -101,7 +101,7 @@ Statuses are `ok`, `degraded`, and `unavailable`. An `unavailable` section carri
 
 ## Export for review
 
-A site whose reviewers check data before it leaves its network can hand them a smaller file. `dr info --export <file>` writes the report as JSON to `<file>` and prints nothing to stdout. The command writes the file in one step, so a failed run leaves no partial file.
+A site whose reviewers check data before it leaves its network can hand them a smaller file. `dr info --export <file>` writes the report as JSON to `<file>` and prints nothing to stdout. The command writes the file in one step, so a failed run leaves no partial file. An empty path is an error, so a script with an unset variable fails instead of printing the full report.
 
 The file follows the same schema and carries `"redacted": true` beside `schemaVersion`. The export takes out:
 
