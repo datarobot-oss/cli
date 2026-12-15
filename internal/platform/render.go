@@ -21,6 +21,7 @@ import (
 	"sort"
 
 	"github.com/datarobot/cli/internal/outputformat"
+	"github.com/datarobot/cli/internal/sanitize"
 )
 
 // customApplication is the use case that marks an environment or a resource
@@ -95,7 +96,7 @@ func cleanArgs(args []any) []any {
 
 	for i, arg := range args {
 		if s, ok := arg.(string); ok {
-			arg = clean(s)
+			arg = sanitize.Clean(s)
 		}
 
 		out[i] = arg

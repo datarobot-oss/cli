@@ -29,6 +29,7 @@ import (
 	"testing"
 
 	"github.com/datarobot/cli/internal/drapi"
+	"github.com/datarobot/cli/internal/siteconfig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -791,7 +792,7 @@ func TestEntitlementsFor_IsUnavailableWhenNoNameCanBeRead(t *testing.T) {
 }
 
 func TestInstallSection_IsUnavailableWhenConfigFails(t *testing.T) {
-	section := installSection(publicConfig{}, assert.AnError)
+	section := installSection(siteconfig.Config{}, assert.AnError)
 
 	assert.Equal(t, StatusUnavailable, section.Status)
 	assert.Equal(t, assert.AnError.Error(), section.Message)
