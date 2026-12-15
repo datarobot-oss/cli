@@ -23,6 +23,16 @@ localhost has no same-origin restriction. It must check something a page can't f
 (`Sec-Fetch-Dest`, a nonce) before treating a request as authentic, not just accept whatever
 hits the port.
 
+Once a request passes that check, every branch must end the wait: deliver the result or fail
+it. A refused authentic request (no code, an `error=`) that only answers 400 leaves the CLI
+waiting until the timeout.
+
+## Credentials Belong to Their Endpoint
+
+Flag code that changes the endpoint but keeps a token or OAuth session issued for the old one.
+An OAuth access token left under `token` is read as an API key for the new host. Clear the
+token and the OAuth keys together, and persist both.
+
 ## Security Mitigation Claims Must Name the Residual Bypass
 
 A doc or comment describing a security fix must scope its claim to the exact vectors it blocks

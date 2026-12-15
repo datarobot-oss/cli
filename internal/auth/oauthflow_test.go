@@ -23,6 +23,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
@@ -147,6 +148,18 @@ func TestOAuthLogin_RefusedSignIn(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unauthorized_client")
 	assert.False(t, config.IsOAuthSession())
+}
+
+func TestOAuthLogin_CallbackWithoutCode(t *testing.T) {
+	hydra := newFakeHydra(t)
+	login, query := startTestLogin(t, hydra)
+
+	go redirect(query.Get("redirect_uri"), url.Values{"state": {query.Get("state")}})
+
+	err := login.run(context.Background(), LoginOptions{NoBrowser: true, Timeout: time.Minute})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no code", "a callback without a code must end the wait, not time out")
 }
 
 func TestOAuthLogin_NoDiscovery(t *testing.T) {

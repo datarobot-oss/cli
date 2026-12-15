@@ -125,6 +125,7 @@ func TestSetURLToConfig_NewEndpointDropsOAuthSession(t *testing.T) {
 	require.NoError(t, SetURLToConfig("https://other.example.com"))
 	assert.False(t, IsOAuthSession())
 	assert.Empty(t, viper.GetString(OAuthRefreshTokenKey))
+	assert.Empty(t, viper.GetString(DataRobotAPIKey), "the access token must not be reused as an API key on another endpoint")
 }
 
 func TestApplyProfile_DoesNotInheritRootOAuthSession(t *testing.T) {

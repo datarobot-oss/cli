@@ -20,6 +20,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -192,6 +193,7 @@ func oauthCallback(state string) func(*BrowserFlow, http.ResponseWriter, *http.R
 		code := query.Get("code")
 		if code == "" {
 			http.Error(w, "sign-in callback has no code", http.StatusBadRequest)
+			f.fail(errors.New("sign-in callback has no code"))
 
 			return
 		}
