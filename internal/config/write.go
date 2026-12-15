@@ -45,6 +45,10 @@ var PersistableKeys = map[string]struct{}{
 	"pulumi_config_passphrase": {},
 	"ca-cert":                  {},
 	DefaultLLMID:               {},
+	OAuthClientIDKey:           {},
+	OAuthTokenEndpointKey:      {},
+	OAuthRefreshTokenKey:       {},
+	OAuthExpiryKey:             {},
 }
 
 // UpdateConfigFile writes only the allowlisted keys from viper back to the

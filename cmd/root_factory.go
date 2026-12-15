@@ -761,6 +761,7 @@ func defaultConfigInitializer(cmd *cobra.Command) error {
 		log.Debugf("profile %q does not exist yet; %s is expected to create it", unknownProfile.Name, cmd.CommandPath())
 		viperx.Set(config.DataRobotURL, "")
 		viperx.Set(config.DataRobotAPIKey, "")
+		config.ClearOAuthSession()
 
 		return nil
 	}

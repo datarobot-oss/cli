@@ -249,15 +249,15 @@ func SaveURLToConfig(newURL string) error {
 	// Saves the URL to the config file with the path prefix
 	// Or as an empty string, if that's needed
 	if newURL == "" {
-		viper.Set(DataRobotURL, "")
+		setEndpoint("")
 		viper.Set(DataRobotAPIKey, "")
 
-		return UpdateConfigFile(DataRobotURL, DataRobotAPIKey)
+		return UpdateConfigFile(append([]string{DataRobotURL, DataRobotAPIKey}, OAuthKeys...)...)
 	}
 
-	viper.Set(DataRobotURL, newURL+DRAPIURLSuffix)
+	setEndpoint(newURL + DRAPIURLSuffix)
 
-	return UpdateConfigFile(DataRobotURL)
+	return UpdateConfigFile(append([]string{DataRobotURL}, OAuthKeys...)...)
 }
 
 // SetURLToConfig is a helper function that sets the DataRobot URL with the DRAPIURLSuffix in the config object.
@@ -269,9 +269,19 @@ func SetURLToConfig(newURL string) error {
 		return err
 	}
 
-	viper.Set(DataRobotURL, newURL+DRAPIURLSuffix)
+	setEndpoint(newURL + DRAPIURLSuffix)
 
 	return nil
+}
+
+// setEndpoint sets the endpoint. An OAuth session belongs to the endpoint it
+// signed in at, so a different endpoint drops it.
+func setEndpoint(endpoint string) {
+	if endpoint != viper.GetString(DataRobotURL) {
+		ClearOAuthSession()
+	}
+
+	viper.Set(DataRobotURL, endpoint)
 }
 
 func urlFromShortcut(selectedOption string) string {

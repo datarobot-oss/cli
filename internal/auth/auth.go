@@ -463,18 +463,16 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 	// Auto-retrieve new credentials without prompting
 	viperx.Set(config.DataRobotAPIKey, "")
 
-	key, err := APIKeyCallbackFunc(ctx, datarobotHost)
+	err := SignIn(ctx, datarobotHost, viperx.GetString(config.OAuthClientIDKey), LoginOptions{}, APIKeyCallbackFunc)
 	if err != nil {
 		if errors.Is(err, ErrLoginTimedOut) {
 			FprintLoginTimeoutHelp(os.Stderr)
 		} else {
-			log.Error("Failed to retrieve API key.", "error", err)
+			log.Error("Failed to sign in.", "error", err)
 		}
 
 		return false
 	}
-
-	viperx.Set(config.DataRobotAPIKey, strings.ReplaceAll(key, "\n", ""))
 
 	err = WriteConfigFileSilent()
 	if err != nil {
@@ -495,13 +493,34 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 	return true
 }
 
+// SignIn runs the browser sign-in for host and stores the credentials in
+// viper; the caller persists them. With a clientID it is an OAuth sign-in, for
+// installs that issue no API keys, such as the Agent Runtime Grid. Without
+// one, apiKeyLogin gets an API key.
+func SignIn(ctx context.Context, host, clientID string, opts LoginOptions,
+	apiKeyLogin func(context.Context, string) (string, error),
+) error {
+	if clientID != "" {
+		return RunOAuthLogin(ctx, host, clientID, opts)
+	}
+
+	key, err := apiKeyLogin(ctx, host)
+	if err != nil {
+		return err
+	}
+
+	viperx.Set(config.DataRobotAPIKey, strings.ReplaceAll(key, "\n", ""))
+
+	return nil
+}
+
 func WriteConfigFileSilent() error {
-	// Persist endpoint/token explicitly first: a bare sweep alone would skip
+	// Persist endpoint, token and OAuth session explicitly first: a bare sweep would skip
 	// them for a brand-new profile, since config.candidateKeys restricts a
 	// bare sweep's profile-scoped keys to ones the profile's own section
 	// already owns (to avoid forking an inherited value into it), and a
 	// brand-new profile owns nothing yet.
-	if err := config.UpdateConfigFile(config.DataRobotURL, config.DataRobotAPIKey); err != nil {
+	if err := config.UpdateConfigFile(append([]string{config.DataRobotURL, config.DataRobotAPIKey}, config.OAuthKeys...)...); err != nil {
 		log.Error(err)
 		return err
 	}

@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 
 	"github.com/datarobot/cli/internal/auth"
 	"github.com/datarobot/cli/internal/cli"
@@ -87,10 +86,20 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 
 	noBrowser, _ := cmd.Flags().GetBool("no-browser")
 
-	key, err := auth.RunBrowserLoginWith(cmd.Context(), datarobotHost, auth.LoginOptions{
+	// A stored client ID repeats the profile's last OAuth sign-in.
+	clientID, _ := cmd.Flags().GetString("client-id")
+	if clientID == "" {
+		clientID = viperx.GetString(config.OAuthClientIDKey)
+	}
+
+	opts := auth.LoginOptions{
 		NoBrowser:  noBrowser,
 		Timeout:    timeout,
 		JSONOutput: outputformat.GetFormat(cmd) == outputformat.OutputFormatJSON,
+	}
+
+	err = auth.SignIn(cmd.Context(), datarobotHost, clientID, opts, func(ctx context.Context, host string) (string, error) {
+		return auth.RunBrowserLoginWith(ctx, host, opts)
 	})
 	if err != nil {
 		cmd.SilenceUsage = true
@@ -107,11 +116,9 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 		return cli.ErrSilent
 	}
 
-	if key == "" {
+	if viperx.GetString(config.DataRobotAPIKey) == "" {
 		return nil
 	}
-
-	viperx.Set(config.DataRobotAPIKey, strings.ReplaceAll(key, "\n", ""))
 
 	// The write succeeded or the error is returned; on success the single
 	// save notice names the profile and the config file the credentials
@@ -140,7 +147,12 @@ This command will:
   3. Securely store your API key for future CLI operations.
 
 If the browser cannot be opened, the CLI prints a link to open yourself. Pass
---no-browser to skip the browser launch entirely, which is useful over SSH.`,
+--no-browser to skip the browser launch entirely, which is useful over SSH.
+
+On installs that issue no API keys, such as the Agent Runtime Grid, pass
+--client-id with the OAuth client your administrator registered for the CLI.
+The CLI then signs in with OAuth and refreshes its token on its own. Later
+logins for the same profile reuse the client ID.`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE:          RunE,
@@ -154,6 +166,7 @@ If the browser cannot be opened, the CLI prints a link to open yourself. Pass
 	// per-invocation flag and must never be persisted to drconfig.yaml.
 	cmd.Flags().Bool("no-browser", false, "print the login link instead of opening a browser")
 	cmd.Flags().Duration("timeout", 0, "how long to wait for the browser callback (default 5m)")
+	cmd.Flags().String("client-id", "", "sign in with OAuth as this client, on installs without API keys such as the Agent Runtime Grid")
 
 	return cmd
 }
