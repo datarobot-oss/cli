@@ -83,36 +83,28 @@ func TestGetAPIKey_OAuthRefreshesAndPersists(t *testing.T) {
 	assert.Equal(t, "refresh-2", stored[OAuthRefreshTokenKey], "Hydra refuses a used refresh token, so the new one must be on disk")
 }
 
-func TestGetAPIKey_OAuthRefusedRefreshIsUnauthorized(t *testing.T) {
-	setupWriteTest(t)
-
+func TestGetAPIKey_OAuthNeedsNewSignIn(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
 	}))
 	defer server.Close()
 
-	setOAuthSession(server.URL, time.Now().Add(-time.Minute))
+	for name, refreshToken := range map[string]string{"refused refresh": "refresh-1", "no refresh token": ""} {
+		t.Run(name, func(t *testing.T) {
+			setupWriteTest(t)
+			setOAuthSession(server.URL, time.Now().Add(-time.Minute))
+			viper.Set(OAuthRefreshTokenKey, refreshToken)
 
-	_, err := GetAPIKey(context.Background())
+			_, err := GetAPIKey(context.Background())
 
-	var statusErr *HTTPStatusError
+			var statusErr *HTTPStatusError
 
-	require.ErrorAs(t, err, &statusErr)
-	assert.Equal(t, http.StatusUnauthorized, statusErr.StatusCode, "a refused grant must start a new sign-in")
-}
-
-func TestGetAPIKey_OAuthExpiredWithoutRefreshToken(t *testing.T) {
-	setupWriteTest(t)
-	setOAuthSession("http://127.0.0.1:1", time.Now().Add(-time.Minute))
-	viper.Set(OAuthRefreshTokenKey, "")
-
-	_, err := GetAPIKey(context.Background())
-
-	var statusErr *HTTPStatusError
-
-	require.ErrorAs(t, err, &statusErr)
-	assert.Equal(t, http.StatusUnauthorized, statusErr.StatusCode)
+			require.ErrorAs(t, err, &statusErr)
+			assert.Equal(t, http.StatusUnauthorized, statusErr.StatusCode, "a 401 starts a new sign-in")
+		})
+	}
 }
 
 func TestSetURLToConfig_NewEndpointDropsOAuthSession(t *testing.T) {

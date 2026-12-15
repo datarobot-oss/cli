@@ -16,24 +16,18 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/datarobot/cli/internal/assets"
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/log"
+	"golang.org/x/oauth2"
 )
-
-// oauthScope asks for a refresh token (offline_access) next to the access token.
-const oauthScope = "openid offline_access"
 
 // oidcConfig holds the endpoints the CLI needs from OIDC discovery.
 type oidcConfig struct {
@@ -78,11 +72,9 @@ func discoverOIDC(ctx context.Context, host string) (oidcConfig, error) {
 // a public client, redirected to a loopback address on any free port
 // (RFC 8252). Hydra accepts any port on a registered loopback redirect URI.
 type oauthLogin struct {
-	flow          *BrowserFlow
-	clientID      string
-	tokenEndpoint string
-	redirectURI   string
-	verifier      string
+	flow     *BrowserFlow
+	config   *oauth2.Config
+	verifier string
 }
 
 // startOAuthLogin discovers host's endpoints and binds the callback listener.
@@ -93,37 +85,21 @@ func startOAuthLogin(ctx context.Context, host, clientID string) (*oauthLogin, e
 		return nil, err
 	}
 
-	authURL, err := url.Parse(cfg.AuthorizationEndpoint)
-	if err != nil {
-		return nil, fmt.Errorf("invalid authorization endpoint %q: %w", cfg.AuthorizationEndpoint, err)
-	}
-
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("failed to bind the sign-in callback: %w", err)
 	}
 
 	login := &oauthLogin{
-		clientID:      clientID,
-		tokenEndpoint: cfg.TokenEndpoint,
-		redirectURI:   "http://" + listener.Addr().String() + "/callback",
-		verifier:      randomURLSafe(32),
+		config:   config.OAuthConfig(clientID, cfg.AuthorizationEndpoint, cfg.TokenEndpoint),
+		verifier: oauth2.GenerateVerifier(),
 	}
+	login.config.RedirectURL = "http://" + listener.Addr().String() + "/callback"
+	login.config.Scopes = []string{"openid", "offline_access"}
 
-	state := randomURLSafe(16)
-	challenge := sha256.Sum256([]byte(login.verifier))
-
-	query := authURL.Query()
-	query.Set("response_type", "code")
-	query.Set("client_id", clientID)
-	query.Set("redirect_uri", login.redirectURI)
-	query.Set("scope", oauthScope)
-	query.Set("state", state)
-	query.Set("code_challenge", base64.RawURLEncoding.EncodeToString(challenge[:]))
-	query.Set("code_challenge_method", "S256")
-	authURL.RawQuery = query.Encode()
-
-	login.flow = newFlow(listener, authURL.String(), oauthCallback(state))
+	state := oauth2.GenerateVerifier()
+	authURL := login.config.AuthCodeURL(state, oauth2.S256ChallengeOption(login.verifier))
+	login.flow = newFlow(listener, authURL, oauthCallback(state))
 
 	return login, nil
 }
@@ -136,18 +112,12 @@ func (l *oauthLogin) run(ctx context.Context, opts LoginOptions) error {
 		return err
 	}
 
-	tok, err := config.RequestOAuthToken(ctx, l.tokenEndpoint, url.Values{
-		"grant_type":    {"authorization_code"},
-		"code":          {code},
-		"redirect_uri":  {l.redirectURI},
-		"client_id":     {l.clientID},
-		"code_verifier": {l.verifier},
-	})
+	tok, err := l.config.Exchange(config.OAuthContext(ctx), code, oauth2.VerifierOption(l.verifier))
 	if err != nil {
 		return fmt.Errorf("failed to redeem the sign-in code: %w", err)
 	}
 
-	config.SetOAuthSession(l.clientID, l.tokenEndpoint, tok)
+	config.SetOAuthSession(l.config.ClientID, l.config.Endpoint.TokenURL, tok)
 
 	return nil
 }
@@ -206,12 +176,4 @@ func oauthCallback(state string) func(*BrowserFlow, http.ResponseWriter, *http.R
 
 		f.deliver(code)
 	}
-}
-
-// randomURLSafe returns n random bytes, base64url-encoded without padding.
-func randomURLSafe(n int) string {
-	b := make([]byte, n)
-	_, _ = rand.Read(b) // crypto/rand.Read never fails (Go 1.24+).
-
-	return base64.RawURLEncoding.EncodeToString(b)
 }

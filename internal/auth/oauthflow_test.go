@@ -66,6 +66,7 @@ func newFakeHydra(t *testing.T) *fakeHydra {
 			return
 		}
 
+		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"access_token":"access-1","refresh_token":"refresh-1","expires_in":3600}`))
 	})
 
@@ -133,33 +134,29 @@ func TestOAuthLogin_SignsInWithPKCE(t *testing.T) {
 	assert.True(t, config.OAuthTokenFresh())
 }
 
-func TestOAuthLogin_RefusedSignIn(t *testing.T) {
-	hydra := newFakeHydra(t)
-	login, query := startTestLogin(t, hydra)
+func TestOAuthLogin_FailedCallbackEndsWait(t *testing.T) {
+	for name, tc := range map[string]struct {
+		query url.Values
+		want  string
+	}{
+		"refused": {url.Values{"error": {"unauthorized_client"}}, "unauthorized_client"},
+		"no code": {url.Values{}, "no code"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hydra := newFakeHydra(t)
+			login, query := startTestLogin(t, hydra)
 
-	go redirect(query.Get("redirect_uri"), url.Values{
-		"error":             {"unauthorized_client"},
-		"error_description": {"client has no org"},
-		"state":             {query.Get("state")},
-	})
+			tc.query.Set("state", query.Get("state"))
 
-	err := login.run(context.Background(), LoginOptions{NoBrowser: true})
+			go redirect(query.Get("redirect_uri"), tc.query)
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "unauthorized_client")
-	assert.False(t, config.IsOAuthSession())
-}
+			err := login.run(context.Background(), LoginOptions{NoBrowser: true, Timeout: time.Minute})
 
-func TestOAuthLogin_CallbackWithoutCode(t *testing.T) {
-	hydra := newFakeHydra(t)
-	login, query := startTestLogin(t, hydra)
-
-	go redirect(query.Get("redirect_uri"), url.Values{"state": {query.Get("state")}})
-
-	err := login.run(context.Background(), LoginOptions{NoBrowser: true, Timeout: time.Minute})
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no code", "a callback without a code must end the wait, not time out")
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+			assert.False(t, config.IsOAuthSession())
+		})
+	}
 }
 
 func TestOAuthLogin_NoDiscovery(t *testing.T) {

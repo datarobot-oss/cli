@@ -16,15 +16,12 @@ package config
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 
 	"github.com/spf13/viper"
+	"golang.org/x/oauth2"
 )
 
 // Keys of an OAuth session, stored next to the endpoint. The access token
@@ -44,11 +41,18 @@ var OAuthKeys = []string{OAuthClientIDKey, OAuthTokenEndpointKey, OAuthRefreshTo
 // so a command started now does not outlive its token.
 const oauthRefreshMargin = 5 * time.Minute
 
-// OAuthToken is a token endpoint's answer (RFC 6749 section 5.1).
-type OAuthToken struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	ExpiresIn    int    `json:"expires_in"`
+// OAuthConfig is the public client clientID at tokenEndpoint. It sends
+// client_id in the form, as a public client must.
+func OAuthConfig(clientID, authEndpoint, tokenEndpoint string) *oauth2.Config {
+	return &oauth2.Config{
+		ClientID: clientID,
+		Endpoint: oauth2.Endpoint{AuthURL: authEndpoint, TokenURL: tokenEndpoint, AuthStyle: oauth2.AuthStyleInParams},
+	}
+}
+
+// OAuthContext bounds the token requests oauth2 makes with ctx.
+func OAuthContext(ctx context.Context) context.Context {
+	return context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Timeout: 30 * time.Second})
 }
 
 // IsOAuthSession reports whether the active credentials come from an OAuth sign-in.
@@ -57,12 +61,12 @@ func IsOAuthSession() bool {
 }
 
 // SetOAuthSession stores a session in viper. The caller persists it.
-func SetOAuthSession(clientID, tokenEndpoint string, tok OAuthToken) {
+func SetOAuthSession(clientID, tokenEndpoint string, tok *oauth2.Token) {
 	viper.Set(DataRobotAPIKey, tok.AccessToken)
 	viper.Set(OAuthClientIDKey, clientID)
 	viper.Set(OAuthTokenEndpointKey, tokenEndpoint)
 	viper.Set(OAuthRefreshTokenKey, tok.RefreshToken)
-	viper.Set(OAuthExpiryKey, time.Now().Add(time.Duration(tok.ExpiresIn)*time.Second).UTC().Format(time.RFC3339))
+	viper.Set(OAuthExpiryKey, tok.Expiry.UTC().Format(time.RFC3339))
 }
 
 // ClearOAuthSession drops the session from viper, if there is one. The caller persists it.
@@ -72,46 +76,6 @@ func ClearOAuthSession() {
 			viper.Set(key, "")
 		}
 	}
-}
-
-// RequestOAuthToken posts form to a token endpoint. A refused grant (400 or
-// 401, RFC 6749 section 5.2) comes back as a 401 HTTPStatusError, so callers
-// treat it like a rejected API key and sign in again.
-func RequestOAuthToken(ctx context.Context, tokenEndpoint string, form url.Values) (OAuthToken, error) {
-	var tok OAuthToken
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenEndpoint, strings.NewReader(form.Encode()))
-	if err != nil {
-		return tok, err
-	}
-
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", getUserAgent(ctx))
-
-	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
-	if err != nil {
-		return tok, err
-	}
-
-	defer resp.Body.Close()
-
-	switch {
-	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnauthorized:
-		return tok, &HTTPStatusError{StatusCode: http.StatusUnauthorized}
-	case resp.StatusCode != http.StatusOK:
-		return tok, &HTTPStatusError{StatusCode: resp.StatusCode}
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&tok); err != nil {
-		return tok, fmt.Errorf("invalid token response from %s: %w", tokenEndpoint, err)
-	}
-
-	if tok.AccessToken == "" {
-		return tok, fmt.Errorf("token response from %s has no access_token", tokenEndpoint)
-	}
-
-	return tok, nil
 }
 
 // OAuthTokenFresh reports whether the stored access token is valid for at
@@ -126,8 +90,10 @@ func OAuthTokenFresh() bool {
 // it is about to expire. It never probes /version/: the Agent Runtime Grid has
 // no such route, and the expiry already says how long the token works.
 //
-// Hydra replaces the refresh token on every use and refuses the old one, so the
-// new one is written to disk before the access token is returned.
+// A refused refresh (400 or 401, RFC 6749 section 5.2) comes back as a 401
+// HTTPStatusError, so callers treat it like a rejected API key and sign in
+// again. Hydra replaces the refresh token on every use and refuses the old
+// one, so the new one is written to disk before the access token is returned.
 func oauthAccessToken(ctx context.Context) (string, error) {
 	if OAuthTokenFresh() {
 		return viper.GetString(DataRobotAPIKey), nil
@@ -144,17 +110,20 @@ func oauthAccessToken(ctx context.Context) (string, error) {
 	// ponytail: two dr processes refreshing at once both send the same refresh
 	// token; the loser gets invalid_grant and signs in again. Add a file lock
 	// around the refresh if that shows up in practice.
-	tok, err := RequestOAuthToken(ctx, tokenEndpoint, url.Values{
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {refreshToken},
-		"client_id":     {clientID},
-	})
+	tok, err := OAuthConfig(clientID, "", tokenEndpoint).
+		TokenSource(OAuthContext(ctx), &oauth2.Token{RefreshToken: refreshToken}).Token()
 	if err != nil {
-		return "", err
-	}
+		var retrieveErr *oauth2.RetrieveError
+		if errors.As(err, &retrieveErr) {
+			code := retrieveErr.Response.StatusCode
+			if code == http.StatusBadRequest {
+				code = http.StatusUnauthorized
+			}
 
-	if tok.RefreshToken == "" {
-		tok.RefreshToken = refreshToken
+			return "", &HTTPStatusError{StatusCode: code}
+		}
+
+		return "", err
 	}
 
 	SetOAuthSession(clientID, tokenEndpoint, tok)
