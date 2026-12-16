@@ -125,9 +125,7 @@ The v0.8.0 and v0.20.0 auth-profile threads are the references.
 ## Slack posting mechanics for Claude Code
 
 Claude Code posts through the Claude.ai Slack connector (`slack_send_message`), as the connected
-user. It is a different path from the Factory Connector above: none of the `markdown_text`,
-`parse` or `slack__update_message` rules apply. Verified on v0.28.0 by reading the posted thread
-back with `slack_read_thread`.
+user.
 
 - **Send only a reviewed draft.** Send directly once the maintainer has approved the draft file
   in `tmp/`. For anything they have not reviewed, use `slack_send_message_draft` instead.
