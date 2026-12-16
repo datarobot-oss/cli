@@ -760,8 +760,7 @@ func defaultConfigInitializer(cmd *cobra.Command) error {
 	if cmd.Annotations[config.ProfileCreateAnnotationKey] != "" {
 		log.Debugf("profile %q does not exist yet; %s is expected to create it", unknownProfile.Name, cmd.CommandPath())
 		viperx.Set(config.DataRobotURL, "")
-		viperx.Set(config.DataRobotAPIKey, "")
-		config.ClearOAuthSession()
+		config.ClearCredentials()
 
 		return nil
 	}

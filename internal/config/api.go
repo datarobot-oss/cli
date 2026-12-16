@@ -278,8 +278,7 @@ func SetURLToConfig(newURL string) error {
 // belongs to the endpoint it signed in at, so a different endpoint drops it.
 func setEndpoint(endpoint string) {
 	if endpoint != viper.GetString(DataRobotURL) && IsOAuthSession() {
-		viper.Set(DataRobotAPIKey, "")
-		ClearOAuthSession()
+		ClearCredentials()
 	}
 
 	viper.Set(DataRobotURL, endpoint)

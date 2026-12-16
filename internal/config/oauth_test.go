@@ -147,3 +147,43 @@ profiles:
 	assert.False(t, IsOAuthSession(), "an API-key profile must not refresh with the root profile's OAuth session")
 	assert.Empty(t, viper.GetString(OAuthRefreshTokenKey))
 }
+
+func TestDebugViperConfig_RedactsRefreshToken(t *testing.T) {
+	setupWriteTest(t)
+	setOAuthSession("https://grid.example.com/oauth2/token", time.Now().Add(time.Hour))
+	viper.Set("profiles.grid."+OAuthRefreshTokenKey, "refresh-profile")
+
+	out, err := DebugViperConfig()
+
+	require.NoError(t, err)
+	assert.NotContains(t, out, "refresh-1")
+	assert.NotContains(t, out, "refresh-profile")
+}
+
+// Another dr process refreshed while this one waited for the lock: the saved
+// tokens win, and the spent refresh token is never sent.
+func TestGetAPIKey_OAuthTakesTokenSavedByAnotherProcess(t *testing.T) {
+	configFile := setupWriteTest(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("the saved token is fresh; nothing to refresh")
+	}))
+	defer server.Close()
+
+	setOAuthSession(server.URL, time.Now().Add(time.Minute))
+	require.NoError(t, UpdateConfigFile(append([]string{DataRobotURL, DataRobotAPIKey}, OAuthKeys...)...))
+
+	viper.Set(DataRobotAPIKey, "access-2")
+	viper.Set(OAuthRefreshTokenKey, "refresh-2")
+	viper.Set(OAuthExpiryKey, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
+	require.NoError(t, UpdateConfigFile(append([]string{DataRobotAPIKey}, OAuthKeys...)...))
+
+	setOAuthSession(server.URL, time.Now().Add(time.Minute))
+
+	token, err := GetAPIKey(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "access-2", token)
+	assert.Equal(t, "refresh-2", viper.GetString(OAuthRefreshTokenKey))
+	assert.FileExists(t, configFile+".lock")
+}

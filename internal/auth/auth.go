@@ -40,7 +40,7 @@ import (
 
 // APIKeyCallbackFunc is a variable that holds the function for retrieving API keys.
 // This can be overridden in tests to mock the browser-based authentication flow.
-var APIKeyCallbackFunc = RunBrowserLogin
+var APIKeyCallbackFunc = RunBrowserLoginWith
 
 // AuthCallbackURL returns the DataRobot URL the user must visit to authorize the CLI.
 func AuthCallbackURL(datarobotHost string) string {
@@ -458,17 +458,22 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 		return false
 	}
 
-	log.Warn("No valid API key found. Starting authentication flow...")
+	log.Warn("No valid credentials found. Starting authentication flow...")
 
 	// Auto-retrieve new credentials without prompting
 	viperx.Set(config.DataRobotAPIKey, "")
 
-	err := SignIn(ctx, datarobotHost, viperx.GetString(config.OAuthClientIDKey), LoginOptions{}, APIKeyCallbackFunc)
+	clientID := viperx.GetString(config.OAuthClientIDKey)
+
+	err := SignIn(ctx, datarobotHost, clientID, LoginOptions{})
 	if err != nil {
-		if errors.Is(err, ErrLoginTimedOut) {
+		switch {
+		case errors.Is(err, ErrLoginTimedOut):
 			FprintLoginTimeoutHelp(os.Stderr)
-		} else {
-			log.Error("Failed to sign in.", "error", err)
+		case clientID != "":
+			log.Error("OAuth sign-in failed.", "client", clientID, "error", err)
+		default:
+			log.Error("Failed to get an API key.", "error", err)
 		}
 
 		return false
@@ -496,19 +501,18 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 // SignIn runs the browser sign-in for host and stores the credentials in
 // viper; the caller persists them. With a clientID it is an OAuth sign-in, for
 // installs that issue no API keys, such as the Agent Runtime Grid. Without
-// one, apiKeyLogin gets an API key.
-func SignIn(ctx context.Context, host, clientID string, opts LoginOptions,
-	apiKeyLogin func(context.Context, string) (string, error),
-) error {
+// one, APIKeyCallbackFunc gets an API key.
+func SignIn(ctx context.Context, host, clientID string, opts LoginOptions) error {
 	if clientID != "" {
 		return RunOAuthLogin(ctx, host, clientID, opts)
 	}
 
-	key, err := apiKeyLogin(ctx, host)
+	key, err := APIKeyCallbackFunc(ctx, host, opts)
 	if err != nil {
 		return err
 	}
 
+	config.ClearCredentials()
 	viperx.Set(config.DataRobotAPIKey, strings.ReplaceAll(key, "\n", ""))
 
 	return nil

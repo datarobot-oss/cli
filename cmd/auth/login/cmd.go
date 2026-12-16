@@ -86,10 +86,11 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 
 	noBrowser, _ := cmd.Flags().GetBool("no-browser")
 
-	// A stored client ID repeats the profile's last OAuth sign-in.
-	clientID, _ := cmd.Flags().GetString("client-id")
-	if clientID == "" {
-		clientID = viperx.GetString(config.OAuthClientIDKey)
+	clientID, err := oauthClientID(cmd)
+	if err != nil {
+		log.Error(err)
+
+		return cli.ErrSilent
 	}
 
 	opts := auth.LoginOptions{
@@ -98,9 +99,7 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 		JSONOutput: outputformat.GetFormat(cmd) == outputformat.OutputFormatJSON,
 	}
 
-	err = auth.SignIn(cmd.Context(), datarobotHost, clientID, opts, func(ctx context.Context, host string) (string, error) {
-		return auth.RunBrowserLoginWith(ctx, host, opts)
-	})
+	err = auth.SignIn(cmd.Context(), datarobotHost, clientID, opts)
 	if err != nil {
 		cmd.SilenceUsage = true
 
@@ -135,6 +134,33 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 	return nil
 }
 
+const (
+	oauthFlag            = "oauth"
+	oauthClientIDFlag    = "oauth-client-id"
+	defaultOAuthClientID = "dr-cli"
+)
+
+// oauthClientID returns the OAuth client to sign in as, or "" for an API key.
+// Only --oauth picks OAuth: nothing stored in the profile does.
+func oauthClientID(cmd *cobra.Command) (string, error) {
+	useOAuth, _ := cmd.Flags().GetBool(oauthFlag)
+	clientID, _ := cmd.Flags().GetString(oauthClientIDFlag)
+
+	if !useOAuth {
+		if cmd.Flags().Changed(oauthClientIDFlag) {
+			return "", errors.New("--oauth-client-id needs --oauth")
+		}
+
+		return "", nil
+	}
+
+	if clientID == "" {
+		return "", errors.New("--oauth-client-id must not be empty")
+	}
+
+	return clientID, nil
+}
+
 func Cmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "login [url]",
@@ -150,9 +176,9 @@ If the browser cannot be opened, the CLI prints a link to open yourself. Pass
 --no-browser to skip the browser launch entirely, which is useful over SSH.
 
 On installs that issue no API keys, such as the Agent Runtime Grid, pass
---client-id with the OAuth client your administrator registered for the CLI.
-The CLI then signs in with OAuth and refreshes its token on its own. Later
-logins for the same profile reuse the client ID.`,
+--oauth. The CLI then signs in with OAuth as the client named by
+--oauth-client-id and refreshes its token on its own. Without --oauth, login
+gets an API key, also on a profile that used OAuth before.`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE:          RunE,
@@ -166,7 +192,8 @@ logins for the same profile reuse the client ID.`,
 	// per-invocation flag and must never be persisted to drconfig.yaml.
 	cmd.Flags().Bool("no-browser", false, "print the login link instead of opening a browser")
 	cmd.Flags().Duration("timeout", 0, "how long to wait for the browser callback (default 5m)")
-	cmd.Flags().String("client-id", "", "sign in with OAuth as this client, on installs without API keys such as the Agent Runtime Grid")
+	cmd.Flags().Bool(oauthFlag, false, "sign in with OAuth instead of getting an API key, on installs without API keys such as the Agent Runtime Grid")
+	cmd.Flags().String(oauthClientIDFlag, defaultOAuthClientID, "the OAuth client to sign in as; needs --oauth")
 
 	return cmd
 }

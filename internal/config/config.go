@@ -212,6 +212,7 @@ var debugOut io.Writer = os.Stderr
 // perhaps with leebenson/conform?
 var sensitiveDebugKeys = map[string]struct{}{
 	"token":                    {},
+	OAuthRefreshTokenKey:       {},
 	"pulumi_config_passphrase": {},
 }
 

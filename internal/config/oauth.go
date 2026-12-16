@@ -17,11 +17,16 @@ package config
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"os"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/viper"
 	"golang.org/x/oauth2"
+	"gopkg.in/yaml.v3"
 )
 
 // Keys of an OAuth session, stored next to the endpoint. The access token
@@ -36,6 +41,8 @@ const (
 
 // OAuthKeys lists the session keys, for code that stores or clears them together.
 var OAuthKeys = []string{OAuthClientIDKey, OAuthTokenEndpointKey, OAuthRefreshTokenKey, OAuthExpiryKey}
+
+var oauthRefreshMu sync.Mutex
 
 // oauthRefreshMargin is how long before expiry the access token is refreshed,
 // so a command started now does not outlive its token.
@@ -69,8 +76,11 @@ func SetOAuthSession(clientID, tokenEndpoint string, tok *oauth2.Token) {
 	viper.Set(OAuthExpiryKey, tok.Expiry.UTC().Format(time.RFC3339))
 }
 
-// ClearOAuthSession drops the session from viper, if there is one. The caller persists it.
-func ClearOAuthSession() {
+// ClearCredentials drops the access token or API key and any OAuth session
+// from viper, keeping the endpoint. The caller persists the change.
+func ClearCredentials() {
+	viper.Set(DataRobotAPIKey, "")
+
 	for _, key := range OAuthKeys {
 		if viper.IsSet(key) {
 			viper.Set(key, "")
@@ -94,7 +104,29 @@ func OAuthTokenFresh() bool {
 // HTTPStatusError, so callers treat it like a rejected API key and sign in
 // again. Hydra replaces the refresh token on every use and refuses the old
 // one, so the new one is written to disk before the access token is returned.
+//
+// Refreshes are serialized: oauthRefreshMu within this process, the lock
+// file next to drconfig.yaml across dr processes. Whoever waited re-reads the
+// saved session first, since the refresh token it holds may already be spent.
 func oauthAccessToken(ctx context.Context) (string, error) {
+	oauthRefreshMu.Lock()
+	defer oauthRefreshMu.Unlock()
+
+	if OAuthTokenFresh() {
+		return viper.GetString(DataRobotAPIKey), nil
+	}
+
+	unlock, err := lockConfigFile()
+	if err != nil {
+		return "", err
+	}
+
+	defer unlock()
+
+	if err := loadSavedOAuthSession(); err != nil {
+		return "", err
+	}
+
 	if OAuthTokenFresh() {
 		return viper.GetString(DataRobotAPIKey), nil
 	}
@@ -107,9 +139,6 @@ func oauthAccessToken(ctx context.Context) (string, error) {
 	clientID := viper.GetString(OAuthClientIDKey)
 	tokenEndpoint := viper.GetString(OAuthTokenEndpointKey)
 
-	// ponytail: two dr processes refreshing at once both send the same refresh
-	// token; the loser gets invalid_grant and signs in again. Add a file lock
-	// around the refresh if that shows up in practice.
 	tok, err := OAuthConfig(clientID, "", tokenEndpoint).
 		TokenSource(OAuthContext(ctx), &oauth2.Token{RefreshToken: refreshToken}).Token()
 	if err != nil {
@@ -133,4 +162,69 @@ func oauthAccessToken(ctx context.Context) (string, error) {
 	}
 
 	return tok.AccessToken, nil
+}
+
+// lockConfigFile takes an exclusive lock on drconfig.yaml.lock, waiting for
+// another dr process to release it, and returns the function that releases it.
+// The lock is advisory: it guards dr processes on one machine, not other tools.
+func lockConfigFile() (func(), error) {
+	if err := CreateConfigFileDirIfNotExists(); err != nil {
+		return nil, err
+	}
+
+	configFile, err := resolveConfigFilePath()
+	if err != nil {
+		return nil, err
+	}
+
+	f, err := os.OpenFile(configFile+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("open config lock: %w", err)
+	}
+
+	if err := lockFileExclusive(f); err != nil {
+		_ = f.Close()
+
+		return nil, fmt.Errorf("lock config: %w", err)
+	}
+
+	return func() {
+		_ = unlockFile(f)
+		_ = f.Close()
+	}, nil
+}
+
+// loadSavedOAuthSession replaces the active profile's session in memory with
+// the one saved in drconfig.yaml.
+func loadSavedOAuthSession() error {
+	configFile, err := resolveConfigFilePath()
+	if err != nil {
+		return err
+	}
+
+	node, err := readYAMLNode(configFile)
+	if err != nil {
+		return err
+	}
+
+	for _, key := range append([]string{DataRobotAPIKey}, OAuthKeys...) {
+		if value := nodeStringAt(node, profileDestPath(node, key)); value != "" {
+			viper.Set(key, value)
+		}
+	}
+
+	return nil
+}
+
+// nodeStringAt returns the scalar at a dotted path in a YAML mapping, or "".
+func nodeStringAt(node *yaml.Node, path string) string {
+	for _, part := range strings.Split(path, ".") {
+		node = mappingValueNode(node, part)
+	}
+
+	if node == nil || node.Kind != yaml.ScalarNode {
+		return ""
+	}
+
+	return node.Value
 }

@@ -20,14 +20,12 @@ import (
 	"github.com/datarobot/cli/internal/auth"
 	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/config"
-	"github.com/datarobot/cli/internal/config/viperx"
 	"github.com/datarobot/cli/internal/log"
 	"github.com/spf13/cobra"
 )
 
 func RunE(cmd *cobra.Command, _ []string) error {
-	viperx.Set(config.DataRobotAPIKey, "")
-	config.ClearOAuthSession()
+	config.ClearCredentials()
 
 	err := auth.WriteConfigFile(cmd)
 	if err != nil {

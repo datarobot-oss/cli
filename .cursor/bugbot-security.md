@@ -33,6 +33,18 @@ Flag code that changes the endpoint but keeps a token or OAuth session issued fo
 An OAuth access token left under `token` is read as an API key for the new host. Clear the
 token and the OAuth keys together, and persist both.
 
+## Secrets in drconfig.yaml Are Redacted
+
+Flag a new secret config key (a token, refresh token, passphrase) that is not in
+`sensitiveDebugKeys` (`internal/config/config.go`). `dr self config` and `--debug` print
+every other key in the clear. Add the key there, with a test on `DebugViperConfig`.
+
+## Refreshes Are Serialized
+
+Flag code that refreshes a rotating OAuth token without holding the config lock
+(`lockConfigFile`) and re-reading the saved session first. Hydra refuses a refresh token
+once used, so two `dr` processes refreshing at once sign one of them out.
+
 ## Security Mitigation Claims Must Name the Residual Bypass
 
 A doc or comment describing a security fix must scope its claim to the exact vectors it blocks

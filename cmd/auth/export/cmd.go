@@ -324,6 +324,11 @@ func RunE(cmd *cobra.Command, _ []string) error {
 		return cli.ErrSilent
 	}
 
+	if creds.Source == sourceConfig && config.IsOAuthSession() {
+		fmt.Fprintf(cmd.ErrOrStderr(), "This is an OAuth access token. It expires at %s; run 'dr auth export' again after that.\n",
+			viperx.GetString(config.OAuthExpiryKey))
+	}
+
 	if outputformat.GetFormat(cmd) == outputformat.OutputFormatJSON {
 		return outputformat.PrintJSONEnvelopeWithMeta(cmd.OutOrStdout(), jsonEnvelopeKey,
 			map[string]string{

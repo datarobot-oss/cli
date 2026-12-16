@@ -105,3 +105,36 @@ func TestRunE_RejectsNegativeTimeout(t *testing.T) {
 
 	assert.ErrorIs(t, err, cli.ErrSilent, "a negative --timeout is rejected before the browser flow starts")
 }
+
+func TestOAuthClientID(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		want    string
+		wantErr string
+	}{
+		{name: "API key by default", args: nil, want: ""},
+		{name: "oauth uses the default client", args: []string{"--oauth"}, want: "dr-cli"},
+		{name: "oauth with a client", args: []string{"--oauth", "--oauth-client-id", "acme-cli"}, want: "acme-cli"},
+		{name: "client without oauth", args: []string{"--oauth-client-id", "acme-cli"}, wantErr: "needs --oauth"},
+		{name: "empty client", args: []string{"--oauth", "--oauth-client-id", ""}, wantErr: "must not be empty"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := Cmd()
+			require.NoError(t, cmd.Flags().Parse(tt.args))
+
+			got, err := oauthClientID(cmd)
+
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
