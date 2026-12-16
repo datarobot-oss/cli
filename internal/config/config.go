@@ -204,16 +204,25 @@ func printDebugConfigIfEnabled() error {
 // debugOut is where the debug config dump goes; a test seam.
 var debugOut io.Writer = os.Stderr
 
-// This is a list of keys that we want to redact
-// when printing out the viper configuration for
-// debugging. This is not a comprehensive list,
-// but it should cover the most common cases.
-// TODO There has to be a better way of marking sensitive data
-// perhaps with leebenson/conform?
-var sensitiveDebugKeys = map[string]struct{}{
-	"token":                    {},
-	OAuthRefreshTokenKey:       {},
-	"pulumi_config_passphrase": {},
+// isSensitiveKey reports whether a config key holds a secret, judged by its
+// name: it ends in "token" (token, api_token, oauth-refresh-token) or names a
+// secret, password, passphrase or API key. Matching names rather than a list
+// also catches keys an older dr or another tool left in drconfig.yaml.
+// oauth-token-endpoint is a URL and stays visible.
+func isSensitiveKey(key string) bool {
+	k := strings.ToLower(key)
+
+	if strings.HasSuffix(k, "token") {
+		return true
+	}
+
+	for _, word := range []string{"secret", "password", "passphrase", "api_key", "api-key", "apikey"} {
+		if strings.Contains(k, word) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func DebugViperConfig() (string, error) {
@@ -258,15 +267,15 @@ func DebugViperConfig() (string, error) {
 	return sb.String(), nil
 }
 
-// redactSettings returns a deep copy of m with the value of every key in
-// sensitiveDebugKeys replaced by "****", at any nesting depth. Nested named
+// redactSettings returns a deep copy of m with the value of every key that
+// isSensitiveKey matches replaced by "****", at any nesting depth. Nested named
 // profiles put credentials below the top level, so a shallow check would
 // print them in the clear.
 func redactSettings(m map[string]any) map[string]any {
 	out := make(map[string]any, len(m))
 
 	for key, value := range m {
-		if _, sensitive := sensitiveDebugKeys[key]; sensitive {
+		if isSensitiveKey(key) {
 			out[key] = "****"
 			continue
 		}

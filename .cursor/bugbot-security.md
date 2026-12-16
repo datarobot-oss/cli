@@ -35,9 +35,10 @@ token and the OAuth keys together, and persist both.
 
 ## Secrets in drconfig.yaml Are Redacted
 
-Flag a new secret config key (a token, refresh token, passphrase) that is not in
-`sensitiveDebugKeys` (`internal/config/config.go`). `dr self config` and `--debug` print
-every other key in the clear. Add the key there, with a test on `DebugViperConfig`.
+Flag a new secret config key (a token, refresh token, passphrase) whose name
+`isSensitiveKey` (`internal/config/config.go`) does not match. `dr self config` and `--debug`
+print every other key in the clear. Rename the key, or extend `isSensitiveKey` with a test on
+`DebugViperConfig`.
 
 ## Refreshes Are Serialized
 

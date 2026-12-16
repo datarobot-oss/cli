@@ -148,16 +148,22 @@ profiles:
 	assert.Empty(t, viper.GetString(OAuthRefreshTokenKey))
 }
 
-func TestDebugViperConfig_RedactsRefreshToken(t *testing.T) {
+func TestDebugViperConfig_RedactsSecrets(t *testing.T) {
 	setupWriteTest(t)
 	setOAuthSession("https://grid.example.com/oauth2/token", time.Now().Add(time.Hour))
 	viper.Set("profiles.grid."+OAuthRefreshTokenKey, "refresh-profile")
+	viper.Set("api_token", "legacy-key")
+	viper.Set("some-client-secret", "secret-1")
 
 	out, err := DebugViperConfig()
 
 	require.NoError(t, err)
-	assert.NotContains(t, out, "refresh-1")
-	assert.NotContains(t, out, "refresh-profile")
+
+	for _, secret := range []string{"access-1", "refresh-1", "refresh-profile", "legacy-key", "secret-1"} {
+		assert.NotContains(t, out, secret)
+	}
+
+	assert.Contains(t, out, "https://grid.example.com/oauth2/token")
 }
 
 // Another dr process refreshed while this one waited for the lock: the saved

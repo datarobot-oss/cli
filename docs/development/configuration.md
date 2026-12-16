@@ -225,20 +225,11 @@ Use viper dotted-path notation if the value is nested, e.g.
 
 ### Marking keys as sensitive
 
-Sensitive keys (credentials, passphrases, tokens) must be redacted in debug output
-to prevent accidental exposure of secrets in logs. To mark a key as sensitive:
-
-1. Add the key to `sensitiveDebugKeys` in `internal/config/config.go`:
-
-   ```go
-   var sensitiveDebugKeys = map[string]struct{}{
-       "token":                    {},
-       "pulumi_config_passphrase": {},
-   }
-   ```
-
-2. When `--debug` is enabled, the key will be redacted as `****` in console output
-   from `DebugViperConfig()`.
+Sensitive keys (credentials, passphrases, tokens) are redacted as `****` in `dr self config`
+and `--debug` output (`DebugViperConfig()`). `isSensitiveKey` in `internal/config/config.go`
+decides by the key's name: it ends in `token`, or contains `secret`, `password`,
+`passphrase` or `api_key`. Name a new secret key so it matches; if it can't, extend
+`isSensitiveKey`.
 
 Redaction is depth-recursive (`redactSettings`/`redactValue` in
 `internal/config/config.go`): a key match is redacted no matter how deeply
