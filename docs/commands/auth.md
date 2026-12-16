@@ -155,6 +155,8 @@ dr auth check
 3. **CLI config file**:
    - Falls back to `~/.config/datarobot/drconfig.yaml`
 
+Each pair is verified with `GET /api/v2/version/`. An install that serves the Workload API without the rest of the DataRobot API has no such route, so on a 404 the CLI asks `GET /api/v2/workloads/?limit=1` instead.
+
 **Example output:**
 
 ```bash

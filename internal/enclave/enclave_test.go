@@ -224,6 +224,81 @@ func TestListEnclaves(t *testing.T) {
 	assert.Equal(t, "ACTIVE", enclaves[1].Status)
 }
 
+// A Workload API that serves the Enclaves API itself answers camelCase.
+func TestGetEnclaveReadsCamelCaseDispatchURL(t *testing.T) {
+	installSkipAuth(t)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id": "abc-123", "name": "n", "dispatchUrl": "https://enclave.example.com", "status": "ready"}`))
+	}))
+	defer srv.Close()
+
+	installEndpoint(t, srv.URL)
+
+	e, err := GetEnclave("abc-123")
+	require.NoError(t, err)
+	assert.Equal(t, Enclave{ID: "abc-123", Name: "n", DispatchURL: "https://enclave.example.com", Status: "ready"}, *e)
+}
+
+func TestListEnclavesReadsEveryPage(t *testing.T) {
+	installSkipAuth(t)
+
+	pages := map[string]string{
+		"": `{"totalCount": 3, "count": 2, "data": [
+			{"id": "1", "name": "a", "dispatchUrl": "https://a", "status": "ready"},
+			{"id": "2", "name": "b", "status": "ready"}
+		]}`,
+		"offset=2": `{"totalCount": 3, "count": 1, "data": [{"id": "3", "name": "c", "status": "notReady"}]}`,
+	}
+
+	var asked []string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/v2/enclaves", r.URL.Path)
+
+		asked = append(asked, r.URL.RawQuery)
+
+		_, _ = w.Write([]byte(pages[r.URL.RawQuery]))
+	}))
+	defer srv.Close()
+
+	installEndpoint(t, srv.URL)
+
+	enclaves, err := ListEnclaves()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"", "offset=2"}, asked)
+	require.Len(t, enclaves, 3)
+	assert.Equal(t, "https://a", enclaves[0].DispatchURL)
+	assert.Equal(t, "c", enclaves[2].Name)
+}
+
+// A total the pages never reach must not keep the list asking.
+func TestListEnclavesStopsAtAnEmptyPage(t *testing.T) {
+	installSkipAuth(t)
+
+	requests := 0
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+
+		if r.URL.RawQuery == "" {
+			_, _ = w.Write([]byte(`{"totalCount": 5, "count": 1, "data": [{"id": "1", "name": "a", "status": "ready"}]}`))
+
+			return
+		}
+
+		_, _ = w.Write([]byte(`{"totalCount": 5, "count": 0, "data": []}`))
+	}))
+	defer srv.Close()
+
+	installEndpoint(t, srv.URL)
+
+	enclaves, err := ListEnclaves()
+	require.NoError(t, err)
+	assert.Len(t, enclaves, 1)
+	assert.Equal(t, 2, requests)
+}
+
 func TestDeactivateEnclave(t *testing.T) {
 	installSkipAuth(t)
 
