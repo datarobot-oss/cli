@@ -174,7 +174,7 @@ When a feature is ready for general availability:
 1. Delete the `Annotations` map from the command
 2. **Add a `Tombstone` to the registry** (`internal/features/registry.go`) recording the gate name and the first release that ships without it — this is what makes stale env vars diagnosable instead of silently ignored
 3. Remove the gate's `Gate` entry and constant (a name cannot be both a gate and a tombstone)
-4. Invert the command's gate tests so they assert it is present by default, move its telemetry paths into `expectedTrackedCommands` in `cmd/telemetry_wiring_test.go`, and drop the gate note from its docs page. The feature is then permanently available.
+4. Invert the command's gate tests so they assert it is present by default, move its telemetry paths into `expectedTrackedCommands` in `cmd/telemetry_wiring_test.go`, and drop the gate note from its docs page. Run `grep -rn "feature-gated" docs` too: the command index (`docs/commands/README.md`) labels gated commands in its table and tree. The feature is then permanently available.
 
 ```go
 // Before (gated)
