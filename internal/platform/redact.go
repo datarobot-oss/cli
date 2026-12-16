@@ -51,14 +51,31 @@ func redactSection(section Section) Section {
 		section.Message = Removed
 	}
 
-	if envs, ok := section.Data.(ExecutionEnvironments); ok {
-		section.Data = redactEnvironments(envs)
+	if section.Data != nil {
+		section.Data = section.Data.redact()
 	}
 
 	return section
 }
 
-func redactEnvironments(envs ExecutionEnvironments) ExecutionEnvironments {
+// These payloads hold switches, limits and catalog names the install defines,
+// and nothing a person chose or the install addresses itself by, so the
+// export keeps each whole.
+func (install Install) redact() SectionData { return install }
+
+func (seats Seats) redact() SectionData { return seats }
+
+func (limits Limits) redact() SectionData { return limits }
+
+func (flags Entitlements) redact() SectionData { return flags }
+
+func (bundles ResourceBundles) redact() SectionData { return bundles }
+
+func (api WorkloadAPI) redact() SectionData { return api }
+
+func (limits WorkloadShapeLimits) redact() SectionData { return limits }
+
+func (envs ExecutionEnvironments) redact() SectionData {
 	items := slices.Clone(envs.Items)
 
 	for i := range items {

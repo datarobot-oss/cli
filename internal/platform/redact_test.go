@@ -101,6 +101,21 @@ func TestRedact_LeavesAnEmptyMessageEmpty(t *testing.T) {
 	assert.Empty(t, got.Sections[SectionSeats].Message)
 }
 
+type customerNamed struct{ Owner string }
+
+func (customerNamed) writeText(func(string, ...any)) {}
+
+func (customerNamed) redact() SectionData { return customerNamed{Owner: Removed} }
+
+func TestRedact_ExportsASectionInTheFormItsDataTypeGives(t *testing.T) {
+	report := sampleReport()
+	report.Sections["future"] = Section{Scope: ScopeCaller, Status: StatusOK, Data: customerNamed{Owner: "acme"}}
+
+	got := Redact(report)
+
+	assert.Equal(t, customerNamed{Owner: Removed}, got.Sections["future"].Data)
+}
+
 func TestRedact_ReplacesTheNameOfAnEnvironmentTheInstallDoesNotPublish(t *testing.T) {
 	published, unpublished := true, false
 
