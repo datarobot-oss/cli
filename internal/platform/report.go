@@ -89,11 +89,18 @@ type Server struct {
 // the JSON the route promises), and for a section that several responses
 // decided, such as entitlements.
 type Section struct {
-	Scope      Scope  `json:"scope"`
-	Status     Status `json:"status"`
-	HTTPStatus int    `json:"httpStatus,omitempty"`
-	Message    string `json:"message,omitempty"`
-	Data       any    `json:"data,omitempty"`
+	Scope      Scope       `json:"scope"`
+	Status     Status      `json:"status"`
+	HTTPStatus int         `json:"httpStatus,omitempty"`
+	Message    string      `json:"message,omitempty"`
+	Data       SectionData `json:"data,omitempty"`
+}
+
+// SectionData is the payload of a section. Only the types of this package
+// implement it, and each one writes its own text view, so a payload the text
+// view cannot render does not compile.
+type SectionData interface {
+	writeText(say func(string, ...any))
 }
 
 // Install carries the install-wide switches from the /config route. A
@@ -114,6 +121,10 @@ type Seats struct {
 // install's own key (maxConcurrentWorkloads, maxWorkloadReplicas, ...). A key
 // the install does not return, or returns as null, is absent.
 type Limits map[string]int
+
+// Entitlements maps each feature flag the install evaluated for the caller to
+// whether it is on. A flag the install could not evaluate is absent.
+type Entitlements map[string]bool
 
 // ExecutionEnvironments lists every execution environment the caller can read.
 type ExecutionEnvironments struct {

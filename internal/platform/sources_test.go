@@ -699,7 +699,7 @@ func TestEntitlementsFor_ReadsOneBatch(t *testing.T) {
 	section := entitlementsFor(context.Background(), entitlementNames)
 
 	assert.Equal(t, StatusOK, section.Status)
-	assert.Equal(t, map[string]bool{
+	assert.Equal(t, Entitlements{
 		"ENABLE_CUSTOM_APP_WORKLOAD_API_BACKEND":     false,
 		"ENABLE_WORKLOAD_API_CONTAINERS":             true,
 		"ENABLE_WORKLOAD_REQUIRE_USE_CASE":           false,
@@ -723,7 +723,7 @@ func TestEntitlementsFor_AnUnknownNameDegradesInsteadOfLosingTheRest(t *testing.
 	section := entitlementsFor(context.Background(), []string{"ENABLE_A", "ENABLE_NOT_ON_THIS_INSTALL", "ENABLE_B"})
 
 	assert.Equal(t, StatusDegraded, section.Status)
-	assert.Equal(t, map[string]bool{"ENABLE_A": true, "ENABLE_B": true}, section.Data)
+	assert.Equal(t, Entitlements{"ENABLE_A": true, "ENABLE_B": true}, section.Data)
 	assert.Contains(t, section.Message, "ENABLE_NOT_ON_THIS_INSTALL")
 	assert.Contains(t, section.Message, "HTTP 422")
 }
@@ -753,7 +753,7 @@ func TestEntitlementsFor_ABatchAnswerThatOmitsANameDegradesAndNamesIt(t *testing
 	section := entitlementsFor(context.Background(), []string{"ENABLE_A", "ENABLE_B", "ENABLE_C"})
 
 	assert.Equal(t, StatusDegraded, section.Status)
-	assert.Equal(t, map[string]bool{"ENABLE_A": true}, section.Data)
+	assert.Equal(t, Entitlements{"ENABLE_A": true}, section.Data)
 	assert.Equal(t, "ENABLE_B: the route returned no value; ENABLE_C: the route returned no value", section.Message)
 	assert.Len(t, fake.postBodies(), 1, "an answer is not retried name by name")
 }
@@ -776,7 +776,7 @@ func TestEntitlementsFor_IgnoresANameTheCallerDidNotAsk(t *testing.T) {
 	section := entitlementsFor(context.Background(), []string{"ENABLE_A"})
 
 	assert.Equal(t, StatusOK, section.Status)
-	assert.Equal(t, map[string]bool{"ENABLE_A": false}, section.Data)
+	assert.Equal(t, Entitlements{"ENABLE_A": false}, section.Data)
 }
 
 func TestReason_ShowsABodyOnOneLineWithoutControlCharacters(t *testing.T) {
