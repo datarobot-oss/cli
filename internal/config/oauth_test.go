@@ -205,3 +205,54 @@ func TestRequestedOAuthClientID(t *testing.T) {
 	viper.Set(OAuthClientEnvKey, "env-cli")
 	assert.Equal(t, "env-cli", RequestedOAuthClientID(true))
 }
+
+func TestUpdateConfigFile_APIKeyProfileGetsNoEmptyOAuthKeys(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+
+	tempDir := t.TempDir()
+	testutil.SetTestHomeDir(t, tempDir)
+
+	configFile := filepath.Join(tempDir, "drconfig.yaml")
+	rawYAML := `endpoint: https://grid.example.com/api/v2
+token: root-access
+oauth-token-endpoint: https://grid.example.com/oauth2/token
+oauth-refresh-token: root-refresh
+profiles:
+  saas:
+    endpoint: https://app.datarobot.com/api/v2
+    token: old-key
+`
+	require.NoError(t, os.WriteFile(configFile, []byte(rawYAML), 0o600))
+
+	viper.SetConfigFile(configFile)
+	require.NoError(t, viper.ReadInConfig())
+	viper.Set("profile", "saas")
+	require.NoError(t, applyProfile("saas"))
+
+	// What an API-key sign-in does.
+	ClearCredentials()
+	viper.Set(DataRobotAPIKey, "new-key")
+	require.NoError(t, UpdateConfigFile(append([]string{DataRobotURL, DataRobotAPIKey}, OAuthKeys...)...))
+
+	stored := readRawYAML(t, configFile)
+	saas := stored["profiles"].(map[string]any)["saas"].(map[string]any)
+
+	assert.Equal(t, map[string]any{"endpoint": "https://app.datarobot.com/api/v2", "token": "new-key"}, saas)
+	assert.Equal(t, "root-refresh", stored[OAuthRefreshTokenKey], "the root session is untouched")
+}
+
+func TestUpdateConfigFile_LogoutRemovesOAuthKeys(t *testing.T) {
+	configFile := setupWriteTest(t)
+
+	setOAuthSession("https://grid.example.com/oauth2/token", time.Now().Add(time.Hour))
+	require.NoError(t, UpdateConfigFile(append([]string{DataRobotURL, DataRobotAPIKey}, OAuthKeys...)...))
+
+	ClearCredentials()
+	require.NoError(t, UpdateConfigFile(append([]string{DataRobotAPIKey}, OAuthKeys...)...))
+
+	stored := readRawYAML(t, configFile)
+	for _, key := range OAuthKeys {
+		assert.NotContains(t, stored, key)
+	}
+}

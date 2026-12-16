@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/datarobot/cli/internal/fsutil"
@@ -236,7 +237,38 @@ func applyAllowedKeysToNode(node *yaml.Node, keys []string) {
 			continue
 		}
 
+		// applyProfile and ClearCredentials set OAuth keys to "" in memory;
+		// on disk an absent key means the same, so the file keeps its shape.
+		if slices.Contains(OAuthKeys, key) && viper.GetString(key) == "" {
+			deleteKeyInNode(node, profileDestPath(node, key))
+
+			continue
+		}
+
 		setNestedKeyInNode(node, profileDestPath(node, key), viper.Get(key))
+	}
+}
+
+// deleteKeyInNode removes a dotted key from a mapping node, if present.
+func deleteKeyInNode(node *yaml.Node, key string) {
+	parts := strings.Split(key, ".")
+
+	for _, part := range parts[:len(parts)-1] {
+		node = mappingValueNode(node, part)
+	}
+
+	if node == nil || node.Kind != yaml.MappingNode {
+		return
+	}
+
+	last := parts[len(parts)-1]
+
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == last {
+			node.Content = append(node.Content[:i], node.Content[i+2:]...)
+
+			return
+		}
 	}
 }
 
