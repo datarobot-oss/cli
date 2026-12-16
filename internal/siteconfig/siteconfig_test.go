@@ -129,6 +129,7 @@ func TestRead_ReportsTheStatusAndBodyOfARefusal(t *testing.T) {
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, http.StatusForbidden, refused.StatusCode)
 	assert.JSONEq(t, `{"message":"login required"}`, refused.Body)
+	assert.Contains(t, err.Error(), "HTTP 403")
 }
 
 func TestRead_ReportsAPageThatIsNotJSON(t *testing.T) {
@@ -199,6 +200,19 @@ func TestRead_ReportsAnEmptyAnswerAsNotJSON(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not JSON")
+}
+
+func TestRead_ReportsAnAnswerThatBreaksOffMidBody(t *testing.T) {
+	useServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+
+		_, _ = io.WriteString(w, `{"RELEASE_VERSION": "11.1`)
+	})
+
+	cfg, err := Read(context.Background())
+
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Empty(t, cfg.ReleaseVersion)
 }
 
 func TestRead_KeepsOnlyTheStartOfARefusalBody(t *testing.T) {
