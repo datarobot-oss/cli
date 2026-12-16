@@ -76,24 +76,8 @@ func TestCall_SendsTheTokenOnAnAuthenticatedRoute(t *testing.T) {
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	require.NoError(t, call(context.Background(), http.MethodGet, url, true, nil, &struct{}{}))
+	require.NoError(t, call(context.Background(), http.MethodGet, url, nil, &struct{}{}))
 	assert.Equal(t, "Bearer test-token", got)
-}
-
-func TestCall_SendsNoTokenToAPublicRoute(t *testing.T) {
-	var got string
-
-	useServer(t, func(w http.ResponseWriter, r *http.Request) {
-		got = r.Header.Get("Authorization")
-
-		writeJSON(w, http.StatusOK, `{}`)
-	})
-
-	url, err := publicURL("/config")
-	require.NoError(t, err)
-
-	require.NoError(t, call(context.Background(), http.MethodGet, url, false, nil, &struct{}{}))
-	assert.Empty(t, got)
 }
 
 func TestCall_KeepsTheErrorBodyAsTheReason(t *testing.T) {
@@ -104,7 +88,7 @@ func TestCall_KeepsTheErrorBodyAsTheReason(t *testing.T) {
 	url, err := apiURL("/mlops/compute/bundles/", nil)
 	require.NoError(t, err)
 
-	err = call(context.Background(), http.MethodGet, url, true, nil, &struct{}{})
+	err = call(context.Background(), http.MethodGet, url, nil, &struct{}{})
 
 	require.Error(t, err)
 	assert.Equal(t, `HTTP 403: {"message":"Missing seat"}`, reason(err))
@@ -118,7 +102,7 @@ func TestReason_WithoutABodyNamesTheStatus(t *testing.T) {
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	err = call(context.Background(), http.MethodGet, url, true, nil, &struct{}{})
+	err = call(context.Background(), http.MethodGet, url, nil, &struct{}{})
 
 	assert.Equal(t, "HTTP 502", reason(err))
 }
@@ -130,7 +114,7 @@ func TestCall_ReportsATransportFailure(t *testing.T) {
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	err = call(context.Background(), http.MethodGet, url, true, nil, &struct{}{})
+	err = call(context.Background(), http.MethodGet, url, nil, &struct{}{})
 
 	require.Error(t, err)
 	assert.True(t, isTransport(err))
@@ -289,7 +273,7 @@ func TestCall_RefusesAResponseLargerThanTheCap(t *testing.T) {
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	err = call(context.Background(), http.MethodGet, url, true, nil, &struct{}{})
+	err = call(context.Background(), http.MethodGet, url, nil, &struct{}{})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "larger than")
@@ -304,7 +288,7 @@ func TestCall_ReadsAResponseJustWithinTheCap(t *testing.T) {
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	require.NoError(t, call(context.Background(), http.MethodGet, url, true, nil, &struct{}{}))
+	require.NoError(t, call(context.Background(), http.MethodGet, url, nil, &struct{}{}))
 }
 
 // A redirect may not carry the token to another scheme, port or host of the
@@ -337,7 +321,7 @@ func TestCall_NeverSendsTheTokenToAnotherOriginThroughARedirect(t *testing.T) {
 			url, err := apiURL("/version/", nil)
 			require.NoError(t, err)
 
-			err = call(context.Background(), http.MethodGet, url, true, nil, &struct{}{})
+			err = call(context.Background(), http.MethodGet, url, nil, &struct{}{})
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "redirect")
@@ -362,7 +346,7 @@ func TestCall_NeverSendsTheTokenToAnotherHostnameThroughARedirect(t *testing.T) 
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	err = call(context.Background(), http.MethodGet, url, true, nil, &struct{}{})
+	err = call(context.Background(), http.MethodGet, url, nil, &struct{}{})
 
 	require.Error(t, err)
 	assert.Zero(t, reached.Load())
@@ -382,7 +366,7 @@ func TestCall_FollowsARedirectWithinTheSameOrigin(t *testing.T) {
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	require.NoError(t, call(context.Background(), http.MethodGet, url, true, nil, &struct{}{}))
+	require.NoError(t, call(context.Background(), http.MethodGet, url, nil, &struct{}{}))
 }
 
 func TestReason_NeverShowsTheTokenAnErrorPageEchoes(t *testing.T) {
@@ -393,7 +377,7 @@ func TestReason_NeverShowsTheTokenAnErrorPageEchoes(t *testing.T) {
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	err = call(context.Background(), http.MethodGet, url, true, nil, &struct{}{})
+	err = call(context.Background(), http.MethodGet, url, nil, &struct{}{})
 
 	require.Error(t, err)
 	assert.NotContains(t, reason(err), "test-token")
@@ -420,7 +404,7 @@ func TestCall_LogsTheRequestWithoutTheToken(t *testing.T) {
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	require.NoError(t, call(context.Background(), http.MethodGet, url, true, nil, &struct{}{}))
+	require.NoError(t, call(context.Background(), http.MethodGet, url, nil, &struct{}{}))
 
 	assert.Contains(t, logged.String(), "Request Info")
 	assert.Contains(t, logged.String(), "/api/v2/version/")
@@ -493,7 +477,7 @@ func getVersion(t *testing.T) error {
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	return call(context.Background(), http.MethodGet, url, true, nil, &struct{}{})
+	return call(context.Background(), http.MethodGet, url, nil, &struct{}{})
 }
 
 func TestCall_RetriesATooManyRequestsAnswerAfterTheWaitTheServerAsks(t *testing.T) {
@@ -575,7 +559,7 @@ func TestCall_SendsTheSameBodyOnARetry(t *testing.T) {
 	url, err := apiURL("/entitlements/evaluate/", nil)
 	require.NoError(t, err)
 
-	require.NoError(t, call(context.Background(), http.MethodPost, url, true, map[string]string{"k": "v"}, &struct{}{}))
+	require.NoError(t, call(context.Background(), http.MethodPost, url, map[string]string{"k": "v"}, &struct{}{}))
 
 	assert.Equal(t, []string{`{"k":"v"}`, `{"k":"v"}`}, *bodies)
 }
@@ -594,7 +578,7 @@ func TestCall_StopsRetryingWhenTheRunIsCancelled(t *testing.T) {
 	url, err := apiURL("/version/", nil)
 	require.NoError(t, err)
 
-	err = call(ctx, http.MethodGet, url, true, nil, &struct{}{})
+	err = call(ctx, http.MethodGet, url, nil, &struct{}{})
 
 	require.Error(t, err)
 	assert.LessOrEqual(t, seen.Load(), int64(1))

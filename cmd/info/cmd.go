@@ -22,7 +22,6 @@ import (
 	"fmt"
 
 	"github.com/datarobot/cli/internal/auth"
-	"github.com/datarobot/cli/internal/features"
 	"github.com/datarobot/cli/internal/fsutil"
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/datarobot/cli/internal/platform"
@@ -33,10 +32,6 @@ import (
 // describeFn is the read behind the command, a seam so the shell can be
 // tested without an install to ask.
 var describeFn = platform.Describe
-
-// gate is the feature gate name. It is independent of the command name, so the
-// command can be renamed without silently hiding it.
-const gate = features.GatePlatformInfo
 
 // exportFlag names the flag that writes the redacted report to a file.
 const exportFlag = "export"
@@ -105,8 +100,6 @@ version.`,
 			return platform.RenderTo(cmd.OutOrStdout(), outputFormat, *report)
 		},
 	}
-
-	features.SetGate(cmd, gate)
 
 	outputformat.AddFlag(cmd, &outputFormat)
 

@@ -52,7 +52,7 @@ func seatsOf(licenses map[string]bool) platform.Section {
 }
 
 func flagsOf(flags map[string]bool) platform.Section {
-	return platform.Section{Scope: platform.ScopeCaller, Status: platform.StatusOK, Data: flags}
+	return platform.Section{Scope: platform.ScopeCaller, Status: platform.StatusOK, Data: platform.Entitlements(flags)}
 }
 
 func TestWorkloadDeploy_Outcomes(t *testing.T) {
@@ -76,7 +76,7 @@ func TestWorkloadDeploy_Outcomes(t *testing.T) {
 					Scope:   platform.ScopeCaller,
 					Status:  platform.StatusDegraded,
 					Message: "unknown names",
-					Data:    map[string]bool{"DISABLE_CUSTOM_TEMPLATES": false},
+					Data:    platform.Entitlements{"DISABLE_CUSTOM_TEMPLATES": false},
 				},
 			},
 			wantStatus: core.StatusWARN,

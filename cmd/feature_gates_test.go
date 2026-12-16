@@ -65,7 +65,7 @@ func TestFeatureGateAnnotationsAreRegistered(t *testing.T) {
 
 	// Prove the walk actually visited gated commands rather than a tree they
 	// were filtered out of.
-	for _, path := range []string{"dr enclave", "dr pipeline", "dr info", "dr doctor"} {
+	for _, path := range []string{"dr enclave", "dr pipeline", "dr doctor"} {
 		assert.NotNil(t, findCommandByPath(root.Command, path),
 			"%s should be in the tree with its gate enabled", path)
 	}

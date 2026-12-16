@@ -16,6 +16,7 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -23,6 +24,10 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/datarobot/cli/internal/drapi"
+	"github.com/datarobot/cli/internal/sanitize"
+	"github.com/datarobot/cli/internal/siteconfig"
 )
 
 // EntitlementWorkloadAPIContainers is the feature flag that the monolith proxy
@@ -49,28 +54,21 @@ const entitlementBatchLimit = 20
 // listAll follows the next cursor either way.
 const listLimit = "100"
 
-// publicConfig is the part of the unauthenticated /config route the report
-// reads. The route is UI-shaped and unversioned, so a key it lacks stays unset.
-type publicConfig struct {
-	ReleaseVersion                 string `json:"RELEASE_VERSION"`
-	ExternalWebServerURL           string `json:"EXTERNAL_WEB_SERVER_URL"`
-	IsEnterprise                   *bool  `json:"IS_ENTERPRISE"`
-	CustomAppDefaultResourceBundle string `json:"CUSTOM_APP_DEFAULT_RESOURCE_BUNDLE"`
-}
+// readConfig reads the install-root /config route. A refusal comes back as the
+// *drapi.HTTPError that statusOf and reason read, like the refusal of any other
+// route.
+func readConfig(ctx context.Context) (siteconfig.Config, error) {
+	cfg, err := siteconfig.Read(ctx)
 
-func readConfig(ctx context.Context) (publicConfig, error) {
-	var cfg publicConfig
-
-	target, err := publicURL("/config")
-	if err != nil {
-		return cfg, err
+	var refused *siteconfig.StatusError
+	if errors.As(err, &refused) {
+		err = &drapi.HTTPError{
+			StatusCode: refused.StatusCode,
+			URL:        refused.URL,
+			Detail:     sanitize.Clean(refused.Body),
+			Body:       []byte(refused.Body),
+		}
 	}
-
-	err = call(ctx, http.MethodGet, target, false, nil, &cfg)
-
-	cfg.ReleaseVersion = clean(cfg.ReleaseVersion)
-	cfg.ExternalWebServerURL = clean(cfg.ExternalWebServerURL)
-	cfg.CustomAppDefaultResourceBundle = clean(cfg.CustomAppDefaultResourceBundle)
 
 	return cfg, err
 }
@@ -85,16 +83,16 @@ func readAPIVersion(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	if err = call(ctx, http.MethodGet, target, true, nil, &version); err != nil {
+	if err = call(ctx, http.MethodGet, target, nil, &version); err != nil {
 		return "", err
 	}
 
-	return clean(version.VersionString), nil
+	return sanitize.Clean(version.VersionString), nil
 }
 
 // sectionOf turns a read into a section: the data when it succeeded, the
 // status and reason when it did not.
-func sectionOf(data any, err error) Section {
+func sectionOf(data SectionData, err error) Section {
 	if err != nil {
 		return Section{Status: StatusUnavailable, HTTPStatus: statusOf(err), Message: reason(err)}
 	}
@@ -102,7 +100,7 @@ func sectionOf(data any, err error) Section {
 	return Section{Status: StatusOK, Data: data}
 }
 
-func installSection(cfg publicConfig, err error) Section {
+func installSection(cfg siteconfig.Config, err error) Section {
 	return sectionOf(Install{
 		IsEnterprise:             cfg.IsEnterprise,
 		DefaultAppResourceBundle: cfg.CustomAppDefaultResourceBundle,
@@ -116,13 +114,13 @@ func seatsSection(ctx context.Context) Section {
 
 	target, err := apiURL("/account/info/", nil)
 	if err == nil {
-		err = call(ctx, http.MethodGet, target, true, nil, &info)
+		err = call(ctx, http.MethodGet, target, nil, &info)
 	}
 
 	// A JSON null or a missing map must reach the report as {}, not null.
 	seats := Seats{SeatLicenses: map[string]bool{}}
 	for name, access := range info.SeatLicenses {
-		seats.SeatLicenses[clean(name)] = access
+		seats.SeatLicenses[sanitize.Clean(name)] = access
 	}
 
 	return sectionOf(seats, err)
@@ -135,14 +133,14 @@ func limitsSection(ctx context.Context) Section {
 
 	target, err := apiURL("/account/info/", nil)
 	if err == nil {
-		err = call(ctx, http.MethodGet, target, true, nil, &info)
+		err = call(ctx, http.MethodGet, target, nil, &info)
 	}
 
 	limits := Limits{}
 
 	for name, value := range info.Limits {
 		if value != nil {
-			limits[clean(name)] = *value
+			limits[sanitize.Clean(name)] = *value
 		}
 	}
 
@@ -178,20 +176,20 @@ func executionEnvironmentsSection(ctx context.Context) Section {
 
 	for _, e := range raw {
 		item := ExecutionEnvironment{
-			ID:                   clean(e.ID),
-			Name:                 clean(e.Name),
-			ProgrammingLanguage:  clean(e.ProgrammingLanguage),
-			UseCases:             cleanAll(e.UseCases),
+			ID:                   sanitize.Clean(e.ID),
+			Name:                 sanitize.Clean(e.Name),
+			ProgrammingLanguage:  sanitize.Clean(e.ProgrammingLanguage),
+			UseCases:             sanitize.CleanAll(e.UseCases),
 			HasSuccessfulVersion: e.LatestSuccessfulVersion != nil,
 			IsPublic:             e.IsPublic,
 		}
 
 		if e.LatestSuccessfulVersion != nil {
-			item.SourceDockerImageURI = clean(e.LatestSuccessfulVersion.SourceDockerImageURI)
+			item.SourceDockerImageURI = sanitize.Clean(e.LatestSuccessfulVersion.SourceDockerImageURI)
 		}
 
 		if e.LatestVersion != nil {
-			item.BuildStatus = clean(e.LatestVersion.BuildStatus)
+			item.BuildStatus = sanitize.Clean(e.LatestVersion.BuildStatus)
 		}
 
 		items = append(items, item)
@@ -212,9 +210,9 @@ func resourceBundlesSection(ctx context.Context) Section {
 	}
 
 	for i := range items {
-		items[i].ID = clean(items[i].ID)
-		items[i].Name = clean(items[i].Name)
-		items[i].UseCases = cleanAll(items[i].UseCases)
+		items[i].ID = sanitize.Clean(items[i].ID)
+		items[i].Name = sanitize.Clean(items[i].Name)
+		items[i].UseCases = sanitize.CleanAll(items[i].UseCases)
 	}
 
 	if items == nil {
@@ -240,7 +238,7 @@ func workloadAPISection(ctx context.Context) Section {
 
 	target, err := apiURL("/workloads/", url.Values{"limit": {workloadProbeLimit}})
 	if err == nil {
-		err = call(ctx, http.MethodGet, target, true, nil, &page)
+		err = call(ctx, http.MethodGet, target, nil, &page)
 	}
 
 	return sectionOf(WorkloadAPI{TotalCount: page.TotalCount}, err)
@@ -254,7 +252,7 @@ func workloadShapeLimitsSection(ctx context.Context) Section {
 
 	target, err := apiURL("/workloadShapeLimits/", nil)
 	if err == nil {
-		err = call(ctx, http.MethodGet, target, true, nil, &limits)
+		err = call(ctx, http.MethodGet, target, nil, &limits)
 	}
 
 	return sectionOf(limits, err)
@@ -271,11 +269,11 @@ func entitlementsFor(ctx context.Context, names []string) Section {
 
 	switch {
 	case len(failed) == 0:
-		return Section{Status: StatusOK, Data: values}
+		return Section{Status: StatusOK, Data: Entitlements(values)}
 	case len(values) == 0:
 		return Section{Status: StatusUnavailable, Message: failureMessage(failed)}
 	default:
-		return Section{Status: StatusDegraded, Message: failureMessage(failed), Data: values}
+		return Section{Status: StatusDegraded, Message: failureMessage(failed), Data: Entitlements(values)}
 	}
 }
 
@@ -385,7 +383,7 @@ func evaluate(ctx context.Context, names []string) (map[string]bool, error) {
 		return nil, err
 	}
 
-	if err = call(ctx, http.MethodPost, target, true, request, &response); err != nil {
+	if err = call(ctx, http.MethodPost, target, request, &response); err != nil {
 		return nil, err
 	}
 

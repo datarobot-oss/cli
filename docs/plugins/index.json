@@ -30,6 +30,12 @@
       "description": "A local experimentation dashboard for DataRobot users to visualize and compare agent runs.",
       "versions": [
         {
+          "version": "2.8.0",
+          "url": "xp/xp-2.8.0.tar.xz",
+          "sha256": "4feea10a007c2eecb6ea486adbb6b53d6ebc31629ff20902d7ecc3f8444fc368",
+          "releaseDate": "2026-12-15"
+        },
+        {
           "version": "2.7.0",
           "url": "xp/xp-2.7.0.tar.xz",
           "sha256": "f91a1b976e9c791c2c1770fe2f3c8763cc07e2841e7e94ccde76bc61db1d0437",
@@ -72,6 +78,12 @@
       "description": "AI agent design, coding, and deployment assistant",
       "versions": [
         {
+          "version": "0.1.19",
+          "url": "opencode/opencode-0.1.19.tar.xz",
+          "sha256": "a424368c0b3a79d1f937fe97d2dac07514d000ee796649f20a594a48eb1e3009",
+          "releaseDate": "2026-12-15"
+        },
+        {
           "version": "0.1.18",
           "url": "opencode/opencode-0.1.18.tar.xz",
           "sha256": "0c4e73f7f2c0f6b6fc3216cf0c0235af57f1945dc645a8e7dec71f9729e01376",
@@ -112,6 +124,12 @@
           "url": "codespace/codespace-0.6.2.tar.xz",
           "sha256": "63ffe37141e698e2e350c11d3a54fc9ae654204739098ffe88bb6e430714765a",
           "releaseDate": "2026-11-26"
+        },
+        {
+          "version": "0.6.3",
+          "url": "codespace/codespace-0.6.3.tar.xz",
+          "sha256": "1feafbe81ce15ac55457d9bed5f74d3aa8daea9426e3d29f8212819d115dfaf9",
+          "releaseDate": "2026-12-15"
         }
       ]
     }

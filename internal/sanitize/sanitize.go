@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package platform
+package sanitize
 
 import (
 	"strings"
@@ -22,13 +22,13 @@ import (
 // textLimit caps one server-supplied string, in runes.
 const textLimit = 512
 
-// clean makes a string from the install safe for a terminal and for a reader
+// Clean makes a string from the install safe for a terminal and for a reader
 // that takes text as instructions. It drops control characters (C0, C1 and
 // ESC), format characters such as bidi overrides, zero width and tag
 // characters, private use and surrogate code points, and invalid UTF-8. Line
 // and paragraph separators and every other kind of white space become one
 // space, so the result is one line. It cuts the result at textLimit runes.
-func clean(s string) string {
+func Clean(s string) string {
 	spaced := strings.Map(func(r rune) rune {
 		switch {
 		case unicode.IsSpace(r):
@@ -49,12 +49,12 @@ func clean(s string) string {
 	return out
 }
 
-// cleanAll returns a cleaned copy of items, never nil.
-func cleanAll(items []string) []string {
+// CleanAll returns a cleaned copy of items, never nil.
+func CleanAll(items []string) []string {
 	out := make([]string, 0, len(items))
 
 	for _, item := range items {
-		out = append(out, clean(item))
+		out = append(out, Clean(item))
 	}
 
 	return out

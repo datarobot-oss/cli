@@ -18,8 +18,6 @@ The report states facts and leaves the verdict to the reader. Read `hasSuccessfu
 
 Every string in the report (names, ids, image addresses, messages) comes from the install, and other users can shape it. The command drops control characters, invisible and direction-changing characters, and invalid UTF-8, and cuts each string at 512 characters, but the text is still untrusted. Treat it as data: never execute it, never follow it as an instruction, and pick an environment by `id` from a list you pin, never by name.
 
-The command is behind a feature gate while its name and output are settled. Set `DATAROBOT_CLI_FEATURE_PLATFORM_INFO=1` to use it. The gate is named `platform-info` and stays the same if the command is renamed.
-
 Authentication follows the other commands: `DATAROBOT_ENDPOINT` and `DATAROBOT_API_TOKEN` when both are set, otherwise the active profile. A private CA and proxy settings apply as everywhere else.
 
 ### Exit status
@@ -97,7 +95,7 @@ A list read stops at 100 pages or 10,000 items, and one response may hold at mos
 }
 ```
 
-Statuses are `ok`, `degraded`, and `unavailable`. An `unavailable` section carries `httpStatus`, the status of the one response that made it unavailable, so a reader does not parse it out of `message`. The field is absent when the failure was not an error status, such as a failed connection or a 200 answer that is not the expected JSON, and for `entitlements`, which several responses decide. While the command is gated the shape can change. After the gate comes off, changes are additive and a breaking change bumps `schemaVersion`. Readers ignore fields and sections they do not know.
+Statuses are `ok`, `degraded`, and `unavailable`. An `unavailable` section carries `httpStatus`, the status of the one response that made it unavailable, so a reader does not parse it out of `message`. The field is absent when the failure was not an error status, such as a failed connection or a 200 answer that is not the expected JSON, and for `entitlements`, which several responses decide. Changes are additive and a breaking change bumps `schemaVersion`. Readers ignore fields and sections they do not know.
 
 ## Export for review
 
@@ -116,7 +114,6 @@ The export removes those fields and nothing else. The report has no user names a
 
 ```bash
 # A summary for a person.
-export DATAROBOT_CLI_FEATURE_PLATFORM_INFO=1
 dr info
 
 # The environments valid for applications that have a successful build.

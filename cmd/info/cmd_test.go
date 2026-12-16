@@ -81,11 +81,11 @@ func TestCmd_JSONPrintsTheReportUnderPlatformAndNothingElse(t *testing.T) {
 	assert.Contains(t, decoded["platform"], "sections")
 }
 
-func TestCmd_IsBehindThePlatformInfoGate(t *testing.T) {
+func TestCmd_IsNotBehindAFeatureGate(t *testing.T) {
 	cmd := Cmd()
 
 	assert.Equal(t, "info", cmd.Name())
-	assert.Equal(t, "platform-info", cmd.Annotations[features.AnnotationKey])
+	assert.NotContains(t, cmd.Annotations, features.AnnotationKey)
 }
 
 func TestCmd_TextIsTheDefault(t *testing.T) {
