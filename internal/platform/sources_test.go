@@ -29,6 +29,7 @@ import (
 	"testing"
 
 	"github.com/datarobot/cli/internal/drapi"
+	"github.com/datarobot/cli/internal/siteconfig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -184,6 +185,18 @@ func TestReadConfig_ReportsAPageThatIsNotJSON(t *testing.T) {
 	_, err := readConfig(context.Background())
 
 	assert.Error(t, err)
+}
+
+func TestReadConfig_ReportsTheStatusAndBodyOfARefusal(t *testing.T) {
+	fake := newFakeInstall(t, "sts-11.12.0")
+	fake.set("GET /config", route{status: http.StatusForbidden, body: `{"message":"login required"}`})
+
+	_, err := readConfig(context.Background())
+
+	require.Error(t, err)
+	assert.Equal(t, http.StatusForbidden, statusOf(err))
+	assert.Equal(t, `HTTP 403: {"message":"login required"}`, reason(err))
+	assert.Equal(t, http.StatusForbidden, installSection(siteconfig.Config{}, err).HTTPStatus)
 }
 
 func TestReadAPIVersion_ReturnsTheVersionString(t *testing.T) {
@@ -791,7 +804,7 @@ func TestEntitlementsFor_IsUnavailableWhenNoNameCanBeRead(t *testing.T) {
 }
 
 func TestInstallSection_IsUnavailableWhenConfigFails(t *testing.T) {
-	section := installSection(publicConfig{}, assert.AnError)
+	section := installSection(siteconfig.Config{}, assert.AnError)
 
 	assert.Equal(t, StatusUnavailable, section.Status)
 	assert.Equal(t, assert.AnError.Error(), section.Message)
