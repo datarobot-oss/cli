@@ -12,10 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package siteconfig reads the install-root /config route, the web UI's
-// bootstrap document. The route is public and unversioned and sits outside
-// /api/v2, so this package sends no credentials: it does not import
-// internal/drapi, which owns the bearer token.
 package siteconfig
 
 import (

@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package sanitize makes text that an install supplies safe to print and to read.
 package sanitize
 
 import (
