@@ -31,13 +31,24 @@ import (
 
 // Keys of an OAuth session, stored next to the endpoint. The access token
 // itself is stored under DataRobotAPIKey, so every reader of the token works
-// unchanged. A session exists when OAuthClientIDKey is set.
+// unchanged. A session exists when OAuthTokenEndpointKey is set: only a sign-in stores it.
 const (
 	OAuthClientIDKey      = "oauth-client-id"
 	OAuthTokenEndpointKey = "oauth-token-endpoint"
 	OAuthRefreshTokenKey  = "oauth-refresh-token"
 	OAuthExpiryKey        = "oauth-expiry"
 )
+
+// OAuthModeKey is the viper key of `dr auth login --oauth`, which
+// DATAROBOT_CLI_OAUTH also sets. It is never persisted.
+const OAuthModeKey = "oauth"
+
+// OAuthClientEnvKey holds DATAROBOT_CLI_OAUTH_CLIENT_ID. It is its own key, not
+// OAuthClientIDKey, so the env var survives a cleared session. Never persisted.
+const OAuthClientEnvKey = "oauth-client-id-env"
+
+// DefaultOAuthClientID is the client dr signs in as when none is named.
+const DefaultOAuthClientID = "dr-cli"
 
 // OAuthKeys lists the session keys, for code that stores or clears them together.
 var OAuthKeys = []string{OAuthClientIDKey, OAuthTokenEndpointKey, OAuthRefreshTokenKey, OAuthExpiryKey}
@@ -64,7 +75,7 @@ func OAuthContext(ctx context.Context) context.Context {
 
 // IsOAuthSession reports whether the active credentials come from an OAuth sign-in.
 func IsOAuthSession() bool {
-	return viper.GetString(OAuthClientIDKey) != ""
+	return viper.GetString(OAuthTokenEndpointKey) != ""
 }
 
 // SetOAuthSession stores a session in viper. The caller persists it.
@@ -86,6 +97,30 @@ func ClearCredentials() {
 			viper.Set(key, "")
 		}
 	}
+}
+
+// RequestedOAuthClientID returns the client a sign-in should use, or "" for an
+// API key. With useOAuth (--oauth or DATAROBOT_CLI_OAUTH) it is
+// DATAROBOT_CLI_OAUTH_CLIENT_ID, else the profile's client, else
+// DefaultOAuthClientID. Without it, only a profile's OAuth session signs in
+// with OAuth again.
+func RequestedOAuthClientID(useOAuth bool) string {
+	stored := ""
+	if IsOAuthSession() {
+		stored = viper.GetString(OAuthClientIDKey)
+	}
+
+	if !useOAuth {
+		return stored
+	}
+
+	for _, clientID := range []string{viper.GetString(OAuthClientEnvKey), stored} {
+		if clientID != "" {
+			return clientID
+		}
+	}
+
+	return DefaultOAuthClientID
 }
 
 // OAuthTokenFresh reports whether the stored access token is valid for at

@@ -135,16 +135,17 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 }
 
 const (
-	oauthFlag            = "oauth"
-	oauthClientIDFlag    = "oauth-client-id"
-	defaultOAuthClientID = "dr-cli"
+	oauthFlag         = config.OAuthModeKey
+	oauthClientIDFlag = "oauth-client-id"
 )
 
 // oauthClientID returns the OAuth client to sign in as, or "" for an API key.
-// Only --oauth picks OAuth: nothing stored in the profile does.
+// Only --oauth or DATAROBOT_CLI_OAUTH picks OAuth: a session stored in the
+// profile does not. The client is --oauth-client-id, else what
+// config.RequestedOAuthClientID picks.
 func oauthClientID(cmd *cobra.Command) (string, error) {
 	useOAuth, _ := cmd.Flags().GetBool(oauthFlag)
-	clientID, _ := cmd.Flags().GetString(oauthClientIDFlag)
+	useOAuth = useOAuth || viperx.GetBool(config.OAuthModeKey)
 
 	if !useOAuth {
 		if cmd.Flags().Changed(oauthClientIDFlag) {
@@ -154,11 +155,16 @@ func oauthClientID(cmd *cobra.Command) (string, error) {
 		return "", nil
 	}
 
-	if clientID == "" {
-		return "", errors.New("--oauth-client-id must not be empty")
+	if cmd.Flags().Changed(oauthClientIDFlag) {
+		clientID, _ := cmd.Flags().GetString(oauthClientIDFlag)
+		if clientID == "" {
+			return "", errors.New("--oauth-client-id must not be empty")
+		}
+
+		return clientID, nil
 	}
 
-	return clientID, nil
+	return config.RequestedOAuthClientID(true), nil
 }
 
 func Cmd() *cobra.Command {
@@ -192,8 +198,10 @@ gets an API key, also on a profile that used OAuth before.`,
 	// per-invocation flag and must never be persisted to drconfig.yaml.
 	cmd.Flags().Bool("no-browser", false, "print the login link instead of opening a browser")
 	cmd.Flags().Duration("timeout", 0, "how long to wait for the browser callback (default 5m)")
-	cmd.Flags().Bool(oauthFlag, false, "sign in with OAuth instead of getting an API key, on installs without API keys such as the Agent Runtime Grid")
-	cmd.Flags().String(oauthClientIDFlag, defaultOAuthClientID, "the OAuth client to sign in as; needs --oauth")
+	cmd.Flags().Bool(oauthFlag, false,
+		"sign in with OAuth instead of getting an API key, on installs without API keys such as the Agent Runtime Grid (env DATAROBOT_CLI_OAUTH)")
+	cmd.Flags().String(oauthClientIDFlag, "",
+		"the OAuth client to sign in as (default dr-cli, env DATAROBOT_CLI_OAUTH_CLIENT_ID); needs --oauth")
 
 	return cmd
 }

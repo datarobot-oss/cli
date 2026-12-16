@@ -729,6 +729,10 @@ func defaultConfigInitializer(cmd *cobra.Command) error {
 	viperx.SetDefault(config.APIConsumerTrackingEnabled, true)
 	_ = viperx.BindEnv(config.APIConsumerTrackingEnabled, "DATAROBOT_API_CONSUMER_TRACKING_ENABLED")
 
+	// OAuth sign-in without flags, for scripts that run dr unchanged (config.RequestedOAuthClientID).
+	_ = viperx.BindEnv(config.OAuthModeKey, "DATAROBOT_CLI_OAUTH")
+	_ = viperx.BindEnv(config.OAuthClientEnvKey, "DATAROBOT_CLI_OAUTH_CLIENT_ID")
+
 	// Resolve the config file path: --config flag > DATAROBOT_CLI_CONFIG env
 	// var > default location. The flag value is read from cobra directly
 	// (rather than via the viper binding) so resolution keeps working even

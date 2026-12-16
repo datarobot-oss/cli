@@ -463,7 +463,7 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 	// Auto-retrieve new credentials without prompting
 	viperx.Set(config.DataRobotAPIKey, "")
 
-	clientID := viperx.GetString(config.OAuthClientIDKey)
+	clientID := config.RequestedOAuthClientID(viperx.GetBool(config.OAuthModeKey))
 
 	err := SignIn(ctx, datarobotHost, clientID, LoginOptions{})
 	if err != nil {

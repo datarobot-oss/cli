@@ -74,6 +74,11 @@ your org registered the CLI under another name:
 dr auth login https://grid.example.com --oauth
 ```
 
+Scripts that run `dr` unchanged can set `DATAROBOT_CLI_OAUTH=true` instead of `--oauth`, and
+`DATAROBOT_CLI_OAUTH_CLIENT_ID` instead of `--oauth-client-id`. Both also apply when another
+command signs in on its own, such as `dr start` without credentials. Flags win over the
+variables, and neither is saved to `drconfig.yaml`.
+
 The CLI reads the install's OIDC discovery document
 (`/.well-known/openid-configuration`), opens the authorization page, and receives
 the code on `http://127.0.0.1:<any free port>/callback` (authorization code with

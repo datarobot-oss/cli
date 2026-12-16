@@ -187,3 +187,21 @@ func TestGetAPIKey_OAuthTakesTokenSavedByAnotherProcess(t *testing.T) {
 	assert.Equal(t, "refresh-2", viper.GetString(OAuthRefreshTokenKey))
 	assert.FileExists(t, configFile+".lock")
 }
+
+func TestRequestedOAuthClientID(t *testing.T) {
+	setupWriteTest(t)
+
+	assert.Empty(t, RequestedOAuthClientID(false))
+
+	setOAuthSession("https://grid.example.com/oauth2/token", time.Now().Add(time.Hour))
+	assert.Equal(t, "acme-cli", RequestedOAuthClientID(false), "a stored session signs in again with its client")
+
+	ClearCredentials()
+	viper.Set(OAuthClientIDKey, "leftover-cli")
+	assert.Empty(t, RequestedOAuthClientID(false), "a client ID without a session is not one")
+
+	assert.Equal(t, DefaultOAuthClientID, RequestedOAuthClientID(true))
+
+	viper.Set(OAuthClientEnvKey, "env-cli")
+	assert.Equal(t, "env-cli", RequestedOAuthClientID(true))
+}

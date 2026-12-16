@@ -110,18 +110,42 @@ func TestOAuthClientID(t *testing.T) {
 	tests := []struct {
 		name    string
 		args    []string
+		env     map[string]string
 		want    string
 		wantErr string
 	}{
-		{name: "API key by default", args: nil, want: ""},
+		{name: "API key by default", want: ""},
 		{name: "oauth uses the default client", args: []string{"--oauth"}, want: "dr-cli"},
 		{name: "oauth with a client", args: []string{"--oauth", "--oauth-client-id", "acme-cli"}, want: "acme-cli"},
 		{name: "client without oauth", args: []string{"--oauth-client-id", "acme-cli"}, wantErr: "needs --oauth"},
 		{name: "empty client", args: []string{"--oauth", "--oauth-client-id", ""}, wantErr: "must not be empty"},
+		{name: "env picks oauth", env: map[string]string{"DATAROBOT_CLI_OAUTH": "true"}, want: "dr-cli"},
+		{
+			name: "env names the client",
+			env:  map[string]string{"DATAROBOT_CLI_OAUTH": "true", "DATAROBOT_CLI_OAUTH_CLIENT_ID": "acme-cli"},
+			want: "acme-cli",
+		},
+		{
+			name: "flag beats env client",
+			args: []string{"--oauth-client-id", "flag-cli"},
+			env:  map[string]string{"DATAROBOT_CLI_OAUTH": "true", "DATAROBOT_CLI_OAUTH_CLIENT_ID": "acme-cli"},
+			want: "flag-cli",
+		},
+		{name: "env client alone is not oauth", env: map[string]string{"DATAROBOT_CLI_OAUTH_CLIENT_ID": "acme-cli"}, want: ""},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			viperx.Reset()
+			t.Cleanup(viperx.Reset)
+
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+
+			_ = viperx.BindEnv(config.OAuthModeKey, "DATAROBOT_CLI_OAUTH")
+			_ = viperx.BindEnv(config.OAuthClientEnvKey, "DATAROBOT_CLI_OAUTH_CLIENT_ID")
+
 			cmd := Cmd()
 			require.NoError(t, cmd.Flags().Parse(tt.args))
 
