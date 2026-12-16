@@ -122,12 +122,26 @@ The v0.8.0 and v0.20.0 auth-profile threads are the references.
 - `slack__update_message` rejects `markdown_text`-only edits ("Slack edits require text or
   blocks") — the fix-up edit must pass the complete rich_text block array.
 
-## Posting with the Claude.ai Slack connector
+## Slack posting mechanics for Claude Code
 
-- `slack_send_message` takes standard markdown (`**bold**`, fenced blocks with a language tag)
-  and converts it; don't hand-convert.
-- Post the main post first, take its `message_ts`, then send each reply with that value as
-  `thread_ts`. Send replies **one at a time** so they keep their order.
+Claude Code posts through the Claude.ai Slack connector (`slack_send_message`), as the connected
+user.
+
+- **Send only a reviewed draft.** Send directly once the maintainer has approved the draft file
+  in `tmp/`. For anything they have not reviewed, use `slack_send_message_draft` instead.
+- **Markdown goes in as standard markdown.** `**bold**` around plain text arrived as real Slack
+  bold, so the bold biggest-change lead needs no post-then-edit here. Fenced blocks and inline
+  code render, and a bare URL is rewritten to a short `<url|text>` link. Don't hand-convert.
+- **Thread replies.** Post the main post first and take `message_ts` from the response's
+  `message_context`. Send each reply with that value as `thread_ts`, **one at a time**, so they
+  keep their order. Without `thread_ts` a reply lands as a standalone channel message.
+- **A footer is appended.** Every message carries a "Sent using Claude" footer. Tell the
+  maintainer before the first post.
+- **Read it back.** After posting, run `slack_read_thread` on the main post's `message_ts` and
+  check the bold lead, the code blocks and both links before calling it done.
+- **Mentions work.** `<@U…>` in the message text becomes a real mention through this connector:
+  a test reply read back as `<@U…|Display Name>` for both users. Plain names remain the default.
+  Look user IDs up in the people directory, never guess them.
 
 ## Draft-file coordination
 
