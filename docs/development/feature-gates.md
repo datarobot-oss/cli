@@ -43,7 +43,6 @@ The registry-walk test builds the full command tree with every gate enabled, reg
 | ----------------------------- | --------------------------------------- | ------------- |
 | `features.GateEnclave`        | `DATAROBOT_CLI_FEATURE_ENCLAVE`         | `dr enclave`  |
 | `features.GatePipeline`       | `DATAROBOT_CLI_FEATURE_PIPELINE`        | `dr pipeline` |
-| `features.GatePlatformInfo`   | `DATAROBOT_CLI_FEATURE_PLATFORM_INFO`   | `dr info`     |
 | `features.GatePlatformDoctor` | `DATAROBOT_CLI_FEATURE_PLATFORM_DOCTOR` | `dr doctor`   |
 
 ### Graduated gates (tombstones)
@@ -54,6 +53,7 @@ The registry-walk test builds the full command tree with every gate enabled, reg
 | `workload-alpha` | v0.13.1      | `workload config`, `up`, `promote`   |
 | `build-studio`   | v0.19.0      | `dr build-studio`                    |
 | `private-ca`     | v0.2.76      | private-CA TLS flags (runtime check) |
+| `platform-info`  | v0.28.0      | `dr info`                            |
 
 Tombstones are lifecycle records, not permanent name reservations. If a gate is reintroduced (as `pipeline`'s was, after its first GA), the tombstone is replaced by a registry entry.
 
@@ -86,7 +86,7 @@ DATAROBOT_CLI_FEATURE_ENCLAVE=true dr enclave --help
 ```
 
 Feature names are converted from lowercase with hyphens to uppercase with underscores (`features.EnvVarName` defines the rule):
-- `platform-info` → `DATAROBOT_CLI_FEATURE_PLATFORM_INFO`
+- `platform-doctor` → `DATAROBOT_CLI_FEATURE_PLATFORM_DOCTOR`
 - `my-feature` → `DATAROBOT_CLI_FEATURE_MY_FEATURE`
 
 ### Config File (Future)
@@ -174,7 +174,7 @@ When a feature is ready for general availability:
 1. Delete the `Annotations` map from the command
 2. **Add a `Tombstone` to the registry** (`internal/features/registry.go`) recording the gate name and the first release that ships without it — this is what makes stale env vars diagnosable instead of silently ignored
 3. Remove the gate's `Gate` entry and constant (a name cannot be both a gate and a tombstone)
-4. Invert the command's gate tests so they assert it is present by default, move its telemetry paths into `expectedTrackedCommands` in `cmd/telemetry_wiring_test.go`, and drop the gate note from its docs page. The feature is then permanently available.
+4. Invert the command's gate tests so they assert it is present by default, move its telemetry paths into `expectedTrackedCommands` in `cmd/telemetry_wiring_test.go`, and drop the gate note from its docs page. Run `grep -rn "feature-gated" docs` too: the command index (`docs/commands/README.md`) labels gated commands in its table and tree. The feature is then permanently available.
 
 ```go
 // Before (gated)
