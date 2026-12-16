@@ -141,8 +141,9 @@ back with `slack_read_thread`.
   maintainer before the first post.
 - **Read it back.** After posting, run `slack_read_thread` on the main post's `message_ts` and
   check the bold lead, the code blocks and both links before calling it done.
-- **Not yet verified:** whether `<@U…>` in the message text becomes a real mention through this
-  connector. Plain names remain the default.
+- **Mentions work.** `<@U…>` in the message text becomes a real mention through this connector:
+  a test reply read back as `<@U…|Display Name>` for both users. Plain names remain the default.
+  Look user IDs up in the people directory, never guess them.
 
 ## Draft-file coordination
 
