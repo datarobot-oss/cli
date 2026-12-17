@@ -256,3 +256,57 @@ func TestUpdateConfigFile_LogoutRemovesOAuthKeys(t *testing.T) {
 		assert.NotContains(t, stored, key)
 	}
 }
+
+func TestGetAPIKey_ProfileRefreshesRootSessionInPlace(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"access-2","refresh_token":"refresh-2","expires_in":3600}`))
+	}))
+	defer server.Close()
+
+	tempDir := t.TempDir()
+	testutil.SetTestHomeDir(t, tempDir)
+
+	configFile := filepath.Join(tempDir, "drconfig.yaml")
+	rawYAML := "endpoint: https://grid.example.com/api/v2\ntoken: access-1\noauth-client-id: acme-cli\n" +
+		"oauth-token-endpoint: " + server.URL + "\noauth-refresh-token: refresh-1\n" +
+		"oauth-expiry: " + time.Now().Add(-time.Minute).UTC().Format(time.RFC3339) + "\n" +
+		"profiles:\n  p:\n    ca-cert: /x.pem\n"
+	require.NoError(t, os.WriteFile(configFile, []byte(rawYAML), 0o600))
+
+	viper.SetConfigFile(configFile)
+	require.NoError(t, viper.ReadInConfig())
+	viper.Set(ProfileKey, "p")
+	require.NoError(t, applyProfile("p"))
+
+	token, err := GetAPIKey(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "access-2", token)
+
+	stored := readRawYAML(t, configFile)
+	assert.Equal(t, "refresh-2", stored[OAuthRefreshTokenKey], "the root holds the session the profile uses")
+	assert.Equal(t, map[string]any{"ca-cert": "/x.pem"}, stored["profiles"].(map[string]any)["p"])
+}
+
+func TestCreateConfigFileDirIfNotExists_UsesConfigInUse(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+
+	homeDir := t.TempDir()
+	testutil.SetTestHomeDir(t, homeDir)
+
+	custom := filepath.Join(t.TempDir(), "sub", "custom.yaml")
+	viper.SetConfigFile(custom)
+
+	require.NoError(t, CreateConfigFileDirIfNotExists())
+
+	assert.FileExists(t, custom)
+
+	defaultPath, err := defaultConfigFilePath()
+	require.NoError(t, err)
+	assert.NoFileExists(t, defaultPath)
+}

@@ -31,8 +31,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeHydra serves OIDC discovery and a token endpoint that redeems code
-// "code-1" for the PKCE challenge it is told about.
+// fakeHydra serves OIDC discovery, an authorization endpoint that knows only
+// client "acme-cli", and a token endpoint that redeems code "code-1" for the
+// PKCE challenge it is told about.
 type fakeHydra struct {
 	*httptest.Server
 	challenge string
@@ -52,6 +53,15 @@ func newFakeHydra(t *testing.T) *fakeHydra {
 			"authorization_endpoint": hydra.URL + "/oauth2/auth",
 			"token_endpoint":         hydra.URL + "/oauth2/token",
 		})
+	})
+	mux.HandleFunc("/oauth2/auth", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("client_id") != "acme-cli" {
+			http.Redirect(w, r, "/oauth2/fallbacks/error?error=invalid_client", http.StatusFound)
+
+			return
+		}
+
+		http.Redirect(w, r, "/login?login_challenge=c", http.StatusFound)
 	})
 	mux.HandleFunc("/oauth2/token", func(w http.ResponseWriter, r *http.Request) {
 		assert.NoError(t, r.ParseForm())
@@ -157,6 +167,16 @@ func TestOAuthLogin_FailedCallbackEndsWait(t *testing.T) {
 			assert.False(t, config.IsOAuthSession())
 		})
 	}
+}
+
+func TestOAuthLogin_UnknownClient(t *testing.T) {
+	hydra := newFakeHydra(t)
+
+	_, err := startOAuthLogin(context.Background(), hydra.URL, "dr-cli")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `no OAuth client "dr-cli"`)
+	assert.Contains(t, err.Error(), "--oauth-client-id")
 }
 
 func TestOAuthLogin_NoDiscovery(t *testing.T) {

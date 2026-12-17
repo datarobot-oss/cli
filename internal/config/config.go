@@ -88,15 +88,15 @@ func GetStateDir() (string, error) {
 	return filepath.Join(homeDir, ".local", "state"), nil
 }
 
+// CreateConfigFileDirIfNotExists creates the config file dr uses (see
+// resolveConfigFilePath), and its directory, if missing.
 func CreateConfigFileDirIfNotExists() error {
-	defaultConfigFileDir, err := GetConfigDir()
+	configFilePath, err := resolveConfigFilePath()
 	if err != nil {
 		return err
 	}
 
-	defaultConfigFilePath := filepath.Join(defaultConfigFileDir, configFileName)
-
-	_, err = os.Stat(defaultConfigFilePath)
+	_, err = os.Stat(configFilePath)
 	if err == nil {
 		// File exists, do nothing
 		return nil
@@ -108,7 +108,7 @@ func CreateConfigFileDirIfNotExists() error {
 
 	// file was not found, let's create it
 
-	err = os.MkdirAll(defaultConfigFileDir, os.ModePerm)
+	err = os.MkdirAll(filepath.Dir(configFilePath), os.ModePerm)
 	if err != nil {
 		return fmt.Errorf("Failed to create config file directory: %w", err)
 	}
@@ -116,7 +116,7 @@ func CreateConfigFileDirIfNotExists() error {
 	// Create with 0600 rather than os.Create's 0666&^umask: this file holds the API
 	// token. os.WriteFile in UpdateConfigFile cannot fix the mode later, because its
 	// perm argument only applies when it creates the file itself.
-	f, err := os.OpenFile(defaultConfigFilePath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, configFileMode)
+	f, err := os.OpenFile(configFilePath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, configFileMode)
 	if err != nil {
 		return fmt.Errorf("Failed to create config file: %w", err)
 	}

@@ -68,6 +68,45 @@ func discoverOIDC(ctx context.Context, host string) (oidcConfig, error) {
 	return cfg, nil
 }
 
+// checkAuthRequest sends authURL once without following the redirect, so a
+// request the server refuses fails here instead of on an error page in the
+// browser. Hydra answers an unknown client with a redirect whose query has
+// error=invalid_client.
+func checkAuthRequest(ctx context.Context, authURL, host, clientID string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, authURL, nil)
+	if err != nil {
+		return err
+	}
+
+	client := &http.Client{
+		Timeout:       30 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to reach the sign-in page: %w", err)
+	}
+
+	_ = resp.Body.Close()
+
+	location, err := resp.Location()
+	if err != nil {
+		return nil //nolint:nilerr // no redirect: the browser shows whatever the server serves
+	}
+
+	query := location.Query()
+
+	switch query.Get("error") {
+	case "":
+		return nil
+	case "invalid_client":
+		return fmt.Errorf("%s has no OAuth client %q; pass --oauth-client-id with a client registered there", host, clientID)
+	default:
+		return fmt.Errorf("%s refused the sign-in: %s: %s", host, query.Get("error"), query.Get("error_description"))
+	}
+}
+
 // oauthLogin is one OAuth sign-in: authorization code with PKCE (RFC 7636) as
 // a public client, redirected to a loopback address on any free port
 // (RFC 8252). Hydra accepts any port on a registered loopback redirect URI.
@@ -99,6 +138,13 @@ func startOAuthLogin(ctx context.Context, host, clientID string) (*oauthLogin, e
 
 	state := oauth2.GenerateVerifier()
 	authURL := login.config.AuthCodeURL(state, oauth2.S256ChallengeOption(login.verifier))
+
+	if err := checkAuthRequest(ctx, authURL, host, clientID); err != nil {
+		_ = listener.Close()
+
+		return nil, err
+	}
+
 	login.flow = newFlow(listener, authURL, oauthCallback(state))
 
 	return login, nil

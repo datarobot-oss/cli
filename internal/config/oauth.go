@@ -192,7 +192,7 @@ func oauthAccessToken(ctx context.Context) (string, error) {
 
 	SetOAuthSession(clientID, tokenEndpoint, tok)
 
-	if err := UpdateConfigFile(append([]string{DataRobotAPIKey}, OAuthKeys...)...); err != nil {
+	if err := updateConfigFile(oauthSessionPath, append([]string{DataRobotAPIKey}, OAuthKeys...)); err != nil {
 		return "", errors.Join(errors.New("failed to save the refreshed token"), err)
 	}
 
@@ -243,12 +243,25 @@ func loadSavedOAuthSession() error {
 	}
 
 	for _, key := range append([]string{DataRobotAPIKey}, OAuthKeys...) {
-		if value := nodeStringAt(node, profileDestPath(node, key)); value != "" {
+		if value := nodeStringAt(node, oauthSessionPath(node, key)); value != "" {
 			viper.Set(key, value)
 		}
 	}
 
 	return nil
+}
+
+// oauthSessionPath returns the YAML path of a session key: in the active
+// profile when it has its own endpoint or token, else at the root, whose
+// session such a profile uses (see applyProfile). A refresh must go back where
+// the session came from, or the profile gets a token without an endpoint.
+func oauthSessionPath(node *yaml.Node, key string) string {
+	section := mappingValueNode(profilesMappingNode(node), profileSectionName(node, ActiveProfile()))
+	if mappingValueNode(section, DataRobotURL) == nil && mappingValueNode(section, DataRobotAPIKey) == nil {
+		return key
+	}
+
+	return profileDestPath(node, key)
 }
 
 // nodeStringAt returns the scalar at a dotted path in a YAML mapping, or "".
