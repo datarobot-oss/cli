@@ -27,6 +27,7 @@ const (
 	GateEnclave        = "enclave"
 	GatePipeline       = "pipeline"
 	GatePlatformDoctor = "platform-doctor"
+	GateWorkloadAlpha  = "workload-alpha"
 )
 
 // Stage describes where a feature is in its release lifecycle.
@@ -107,6 +108,15 @@ var gates = map[string]Gate{
 		Since:       "v0.24.0",
 		Description: "dr doctor, the install and Workload deploy checks",
 	},
+
+	// Reintroduced after graduating in v0.13.1, for workload subcommands that
+	// are still in alpha.
+	GateWorkloadAlpha: {
+		Name:        GateWorkloadAlpha,
+		Stage:       StageAlpha,
+		Since:       "unreleased",
+		Description: "dr workload token-pool, the token governance of an llm workload",
+	},
 }
 
 // tombstones records graduated gates so stale env vars can be diagnosed.
@@ -116,12 +126,6 @@ var tombstones = map[string]Tombstone{
 		Name:        "workload",
 		GraduatedIn: "v0.9.0",
 		Note:        "covered dr workload and dr artifact; config/up/promote stayed behind workload-alpha",
-	},
-
-	"workload-alpha": {
-		Name:        "workload-alpha",
-		GraduatedIn: "v0.13.1",
-		Note:        "covered workload config, up and promote",
 	},
 
 	"build-studio": {

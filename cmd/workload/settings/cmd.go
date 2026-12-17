@@ -27,6 +27,7 @@ import (
 
 	"github.com/datarobot/cli/cmd/internal/pollflags"
 	"github.com/datarobot/cli/cmd/workload/internal/idargs"
+	"github.com/datarobot/cli/cmd/workload/internal/rollout"
 	"github.com/datarobot/cli/internal/auth"
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/datarobot/cli/internal/telemetry"
@@ -268,22 +269,9 @@ func apply(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref,
 // consent asks, unless --yes or the environment answers, and then makes
 // sure no other rollout is in flight. False with no error is a decline.
 func consent(cmd *cobra.Command, ref idargs.Ref) (bool, error) {
-	confirmed, err := idargs.Confirm(cmd,
+	return rollout.Confirm(cmd, ref,
 		idargs.Prompt("Update the runtime settings of", ref, "The change rolls its containers onto the new settings."),
-		idargs.EnvMayConsent)
-	if err != nil || !confirmed {
-		return false, err
-	}
-
-	if err := guardFn(ref.ID); err != nil {
-		if errors.Is(err, workload.ErrReplacementInFlight) {
-			return false, err
-		}
-
-		return false, ref.Wrap(fmt.Errorf("cannot check for a rollout in flight: %w", err))
-	}
-
-	return true, nil
+		guardFn)
 }
 
 // reportRequested is the answer without --wait: the change is accepted and
@@ -370,39 +358,21 @@ func groupFor(runtime *workload.RuntimeSettings, group string) (string, error) {
 func follow(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref, c change,
 	started *workload.Replacement, poll pollflags.Set,
 ) error {
-	progress := func(msg string) {
-		if format != outputformat.OutputFormatJSON {
-			fmt.Fprintln(cmd.ErrOrStderr(), msg)
-		}
-	}
-
-	var last string
-
-	// One deadline for both waits: --poll-timeout is how long the whole
-	// --wait may take, not how long each half may.
-	begun := time.Now()
-
-	final, err := waitReplacementFn(cmd.Context(), ref.ID, started, poll.Interval, poll.Timeout, func(r *workload.Replacement) {
-		if r != nil && r.Status != last {
-			last = r.Status
-
-			progress("Replacement " + r.ID + ": " + r.Status)
-		}
-	})
-	if err != nil {
-		if final != nil && workload.IsFailedReplacementStatus(final.Status) {
+	final, err := rollout.Wait(cmd, rollout.Follow{
+		Ref:     ref,
+		Started: started,
+		Poll:    poll,
+		Quiet:   format == outputformat.OutputFormatJSON,
+		Onto:    "settings",
+		Failed: func(final *workload.Replacement, err error) error {
 			return fmt.Errorf("the settings update for workload %s ended as %s, so it is still running with the "+
 				"settings it had; check 'dr workload settings %s': %w", ref.ID, final.Status, ref.ID, err)
-		}
-
-		return ref.Wrap(err)
-	}
-
-	progress("Waiting for workload " + ref.ID + " to run on the new settings")
-
-	if _, err := waitWorkloadFn(cmd.Context(), ref.ID, workload.Serving{AwaitDrain: true}, poll.Interval,
-		budgetLeft(poll.Timeout, begun), nil); err != nil {
-		return ref.Wrap(err)
+		},
+		WaitReplacement: waitReplacementFn,
+		WaitWorkload:    waitWorkloadFn,
+	})
+	if err != nil {
+		return err
 	}
 
 	settings, err := getSettingsFn(ref.ID)
@@ -421,20 +391,6 @@ func follow(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref
 		Runtime:     settings.Runtime,
 		Replacement: final,
 	})
-}
-
-// minPollBudget is what the second wait gets when the first spent everything:
-// enough for a look, so the error names the workload rather than the clock.
-const minPollBudget = 30 * time.Second
-
-// budgetLeft is the timeout less what has been spent of it since `since`.
-func budgetLeft(timeout time.Duration, since time.Time) time.Duration {
-	left := timeout - time.Since(since)
-	if left < minPollBudget {
-		return minPollBudget
-	}
-
-	return left
 }
 
 // outcome is what the wait is entitled to claim once it has settled.

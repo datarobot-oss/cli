@@ -226,13 +226,6 @@ func TestCmd_SpecFileTakesTheJSONOutput(t *testing.T) {
 	assert.NotContains(t, string(sent), `"settings"`, "the envelope is not sent inside itself")
 }
 
-// --poll-timeout bounds the whole --wait: the second wait gets what the
-// first left, floored so a spent budget still buys one look.
-func TestBudgetLeft(t *testing.T) {
-	assert.InDelta(t, 20*time.Minute, budgetLeft(30*time.Minute, time.Now().Add(-10*time.Minute)), float64(time.Second))
-	assert.Equal(t, minPollBudget, budgetLeft(30*time.Minute, time.Now().Add(-40*time.Minute)))
-}
-
 func TestCmd_ShowsAutoscalingAndAnIndivisibleMemory(t *testing.T) {
 	install(t, seams{get: func(string) (*workload.WorkloadSettings, error) { return settingsDoc(t, autoscaled), nil }})
 
