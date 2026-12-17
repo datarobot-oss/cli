@@ -1391,7 +1391,8 @@ func boundID(live Live) string {
 }
 
 // dirFlagFor is the " --dir <path>" a remedy has to carry to reach this
-// project, and empty when the working directory already does.
+// project, followed by " --env <name>" for a named environment, and empty when
+// the working directory and the default environment already do.
 //
 // A message that names `dr workload delete <id>` without it is false in
 // exactly the layout --dir was added for: a project one level down is
@@ -1400,7 +1401,7 @@ func boundID(live Live) string {
 // so both go through one implementation rather than two notions of "already
 // there" that can disagree about one directory.
 func dirFlagFor(loaded Loaded) string {
-	return manifest.DirFlag(loaded.ProjectDir)
+	return manifest.DirFlag(loaded.ProjectDir) + manifest.EnvFlag(loaded.Environment)
 }
 
 // name is what to call this workload: the live one's name once it exists, the

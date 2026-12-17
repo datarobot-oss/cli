@@ -342,7 +342,7 @@ func run(cmd *cobra.Command, f flags, format outputformat.OutputFormat) error {
 		// With the --dir this run was given: this command looks only where it
 		// is pointed, so a remedy without it is one the reader cannot run from
 		// where they are standing.
-		Remedy: "dr workload config" + manifest.DirFlag(dir),
+		Remedy: "dr workload config" + manifest.DirFlag(dir) + manifest.EnvFlag(env),
 		Stderr: stderr,
 	})
 	if err != nil {
@@ -502,10 +502,10 @@ func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, resul
 		// will not do it: the manifest it compares against is the one it
 		// already deployed, and a rotation does not touch that, so it reports
 		// the workload as up to date and changes nothing.
-		dir := manifest.DirFlag(filepath.Dir(result.Path))
+		at := manifest.DirFlag(filepath.Dir(result.Path)) + manifest.EnvFlag(manifest.EnvOf(result.Path))
 		fmt.Fprintf(stderr,
 			"\nA running container keeps the value it started with. To serve the new one:\n"+
-				"  dr workload stop --yes%s\n  dr workload start --yes%s\n", dir, dir)
+				"  dr workload stop --yes%s\n  dr workload start --yes%s\n", at, at)
 	case result.Action == wizard.ActionUnchanged:
 		// An import that found nothing already said why on its way through:
 		// the file was complete, or absent, or complete only because what is
@@ -530,7 +530,7 @@ func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, resul
 		// is not standing in; a bare `up` there would configure and deploy
 		// the wrong tree.
 		tui.PrintNextSteps(stderr, tui.NextStep{
-			Command:     "dr workload up" + manifest.DirFlag(filepath.Dir(result.Path)),
+			Command:     "dr workload up" + manifest.DirFlag(filepath.Dir(result.Path)) + manifest.EnvFlag(manifest.EnvOf(result.Path)),
 			Description: deployStep(result.EnvSecretsPending),
 		})
 	}

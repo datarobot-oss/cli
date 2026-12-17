@@ -558,3 +558,13 @@ func TestCmd_SyncEnvWithoutYesIsRefusedWhereNobodyCanAnswer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after), "nothing was written")
 }
+
+func TestCmd_NextStepNamesTheEnvironment(t *testing.T) {
+	dir := project(t)
+
+	_, stderr, err := runCmd(t, "--dir", dir, "--env", "staging", "--yes", "--name", "my-app")
+	require.NoError(t, err)
+
+	assert.Contains(t, ansi.Strip(stderr.String()),
+		"Next:\n  dr workload up"+manifest.DirFlag(dir)+" --env staging  Deploy the workload\n")
+}

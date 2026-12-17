@@ -469,3 +469,10 @@ func TestLoad_UnsetVariableFails(t *testing.T) {
 	require.ErrorAs(t, err, &validation)
 	assert.Contains(t, err.Error(), "environment variable DR_TEST_UNSET_VAR is not set")
 }
+
+func TestDirFlagForCarriesTheEnvironment(t *testing.T) {
+	dir := t.TempDir()
+
+	assert.Equal(t, manifest.DirFlag(dir), dirFlagFor(Loaded{ProjectDir: dir}))
+	assert.Equal(t, manifest.DirFlag(dir)+" --env staging", dirFlagFor(Loaded{ProjectDir: dir, Environment: "staging"}))
+}

@@ -93,3 +93,8 @@ artifact:
 	_, err = CopyEnvironment(src, dst)
 	require.ErrorIs(t, err, ErrExists, "an existing environment is never overwritten")
 }
+
+func TestEnvFlag(t *testing.T) {
+	assert.Empty(t, EnvFlag(""))
+	assert.Equal(t, " --env staging", EnvFlag("staging"))
+}

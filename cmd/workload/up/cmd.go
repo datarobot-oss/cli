@@ -952,7 +952,7 @@ func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, resul
 	}
 
 	draftWarning(cmd.ErrOrStderr(), draft, result, f)
-	nextSteps(cmd.ErrOrStderr(), result, f.dir, draft, failed)
+	nextSteps(cmd.ErrOrStderr(), result, f.dir, f.env, draft, failed)
 
 	return nil
 }
@@ -1028,7 +1028,7 @@ func draftWarning(w io.Writer, draft bool, result up.Result, f flags) {
 // The command carries the --dir that reaches the project, the same one the
 // Next: block carries, so the two never name different workloads.
 func draftWording(result up.Result, f flags) (headline, remedy string) {
-	promote := "dr workload promote" + projectAt(f.dir, result.ProjectDir)
+	promote := "dr workload promote" + projectAt(f.dir, result.ProjectDir) + manifest.EnvFlag(f.env)
 	command := "Run '" + promote + "' to version the artifact and make it permanent."
 
 	if !f.dryRun && f.detach && !up.ReplacesNothing(result.Action) {
@@ -1055,8 +1055,8 @@ func draftWording(result up.Result, f flags) (headline, remedy string) {
 // nextSteps lists what to run against the workload this deploy just touched,
 // on stderr so the endpoint on stdout stays pipeable. Nothing is printed when
 // there is nothing worth running: see followUps.
-func nextSteps(w io.Writer, result up.Result, dir string, draft, failed bool) {
-	tui.PrintNextSteps(w, followUps(result, dir, draft, failed)...)
+func nextSteps(w io.Writer, result up.Result, dir, env string, draft, failed bool) {
+	tui.PrintNextSteps(w, followUps(result, dir, env, draft, failed)...)
 }
 
 // projectAt is the --dir that reaches the project this run deployed, from
@@ -1119,12 +1119,12 @@ func projectAt(dir, projectDir string) string {
 // to switch a workload off goes looking for the command; someone whose workload
 // switches itself off does not know there is anything to look for, and this
 // list is the one place they will read either way.
-func followUps(result up.Result, dir string, draft, failed bool) []tui.NextStep {
+func followUps(result up.Result, dir, env string, draft, failed bool) []tui.NextStep {
 	if result.WorkloadID == "" {
 		return nil
 	}
 
-	at := projectAt(dir, result.ProjectDir)
+	at := projectAt(dir, result.ProjectDir) + manifest.EnvFlag(env)
 	if failed {
 		at = " " + result.WorkloadID
 	}

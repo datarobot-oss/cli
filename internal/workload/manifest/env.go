@@ -51,6 +51,16 @@ func FileNameFor(env string) string {
 	return ".datarobot." + env + ".yaml"
 }
 
+// EnvFlag is the " --env <name>" a remedy has to carry to reach an environment,
+// and empty for the default one.
+func EnvFlag(env string) string {
+	if env == "" {
+		return ""
+	}
+
+	return " --env " + env
+}
+
 // PathFor returns the manifest path of an environment in a project directory.
 func PathFor(dir, env string) string {
 	return filepath.Join(dir, FileNameFor(env))

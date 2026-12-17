@@ -1504,3 +1504,25 @@ func TestCmd_JSONEnvelopeUseCaseIsNullWithoutOne(t *testing.T) {
 	assert.True(t, present)
 	assert.Nil(t, value)
 }
+
+func TestFollowUpsNameTheEnvironment(t *testing.T) {
+	steps := followUps(up.Result{WorkloadID: "wl-1"}, "", "staging", false, false)
+
+	require.Len(t, steps, 3)
+	assert.Equal(t, "dr workload logs --env staging", steps[0].Command)
+	assert.Equal(t, "dr workload status --env staging", steps[1].Command)
+	assert.Equal(t, "dr workload stop --env staging", steps[2].Command)
+}
+
+func TestFollowUpsForADraftNameTheEnvironmentOnPromote(t *testing.T) {
+	steps := followUps(up.Result{WorkloadID: "wl-1"}, "", "staging", true, false)
+
+	require.NotEmpty(t, steps)
+	assert.Equal(t, "dr workload promote --env staging", steps[0].Command)
+}
+
+func TestDraftWordingNamesTheEnvironmentOnPromote(t *testing.T) {
+	_, remedy := draftWording(up.Result{WorkloadID: "wl-1"}, flags{env: "staging"})
+
+	assert.Contains(t, remedy, "'dr workload promote --env staging'")
+}
