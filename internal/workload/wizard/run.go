@@ -273,7 +273,7 @@ func Run(opts Options) (Result, error) {
 func (o Options) create(dir string) (Result, error) {
 	warnShadowedManifest(o.Stderr, dir)
 
-	detected := Detect(dir)
+	detected := detectFor(dir, o.Env)
 
 	if err := o.checkEnvFile(detected); err != nil {
 		return Result{}, err
@@ -295,7 +295,7 @@ func (o Options) create(dir string) (Result, error) {
 	// import". The flow re-detected on the way, but only the warning's
 	// reader was lost — the TUI owned the terminal at the time.
 	if projectDir != dir {
-		if err := o.checkEnvFile(Detect(projectDir)); err != nil {
+		if err := o.checkEnvFile(detectFor(projectDir, o.Env)); err != nil {
 			return Result{}, err
 		}
 	}

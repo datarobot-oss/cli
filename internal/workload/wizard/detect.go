@@ -365,6 +365,22 @@ func Plural(count int, one, many string) string {
 	return many
 }
 
+// detectFor is Detect for one environment: the variables come from the file
+// envFileFor names, so a new .datarobot.<env>.yaml imports .env.<env> and
+// falls back to .env.
+func detectFor(dir, env string) Detected {
+	detected := Detect(dir)
+
+	if env == "" {
+		return detected
+	}
+
+	detected.Env = env
+	detected.EnvVars, detected.EnvErr = envVars(envFileFor(dir, env))
+
+	return detected
+}
+
 // Detect reads the project directory. It never fails: anything it cannot
 // determine falls back to a documented default, and the screens make every
 // value visible before it is written.

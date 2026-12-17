@@ -1916,3 +1916,37 @@ func TestDeclaredLiterals_NameDeclaredTwice(t *testing.T) {
 		})
 	}
 }
+
+func TestCreate_InAnEnvironmentImportsThatEnvironmentsEnvFile(t *testing.T) {
+	dir := writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 8080\n")
+	writeEnvFile(t, dir, "SHARED_ONLY=1\n")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".env.staging"), []byte("STAGING_ONLY=2\n"), 0o600))
+
+	opts := headless(dir, Answers{Name: "my-app"})
+	opts.Env = "staging"
+
+	_, err := Run(opts)
+	require.NoError(t, err)
+
+	data, err := os.ReadFile(manifest.PathFor(dir, "staging"))
+	require.NoError(t, err)
+
+	assert.Contains(t, string(data), "STAGING_ONLY")
+	assert.NotContains(t, string(data), "SHARED_ONLY")
+}
+
+func TestCreate_InAnEnvironmentWithoutItsOwnEnvFileImportsTheSharedOne(t *testing.T) {
+	dir := writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 8080\n")
+	writeEnvFile(t, dir, "SHARED_ONLY=1\n")
+
+	opts := headless(dir, Answers{Name: "my-app"})
+	opts.Env = "staging"
+
+	_, err := Run(opts)
+	require.NoError(t, err)
+
+	data, err := os.ReadFile(manifest.PathFor(dir, "staging"))
+	require.NoError(t, err)
+
+	assert.Contains(t, string(data), "SHARED_ONLY")
+}
