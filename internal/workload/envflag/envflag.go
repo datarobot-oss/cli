@@ -47,15 +47,6 @@ func Add(cmd *cobra.Command) {
 	_ = viperx.BindEnv(key, VarName)
 }
 
-// AddPersistent is Add for a parent command, so every subcommand takes --env.
-func AddPersistent(cmd *cobra.Command) {
-	cmd.PersistentFlags().String(FlagName, "",
-		"Environment: use .env.<name> instead of .env, falling back to .env when .env.<name> does not exist. "+
-			"Also set with "+VarName+".")
-
-	_ = viperx.BindEnv(key, VarName)
-}
-
 // Get returns the environment the command was asked for, "" for the default.
 // The flag wins over the variable, and an invalid name is refused here, before
 // any command touches the disk.
