@@ -113,6 +113,8 @@ dr enclave list
 dr enclave list --output-format json
 ```
 
+Where the server answers the list in pages, the CLI reads them all.
+
 ### `deactivate`
 
 Take an active enclave out of scheduling without deleting it. Only an `ACTIVE` enclave can be deactivated; anything else returns a conflict.
