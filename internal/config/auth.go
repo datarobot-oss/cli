@@ -55,6 +55,10 @@ func (e *HTTPStatusError) Error() string {
 
 // VerifyToken verifies if the datarobot endpoint + api key pair correspond to a valid pair.
 // A non-200 response is returned as *HTTPStatusError.
+//
+// An install that serves the Workload API without the rest of the DataRobot API
+// has no /version/, and its 404 is no verdict on the token, so the Workload API
+// is asked instead. When that is not there either, the 404 stands.
 func VerifyToken(ctx context.Context, datarobotEndpoint, token string) error {
 	_, err := url.Parse(datarobotEndpoint)
 	if err != nil {
@@ -65,9 +69,30 @@ func VerifyToken(ctx context.Context, datarobotEndpoint, token string) error {
 		return errors.New("empty token")
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, datarobotEndpoint+"/version/", nil)
+	status, err := tokenCheckStatus(ctx, datarobotEndpoint+"/version/", token)
 	if err != nil {
 		return err
+	}
+
+	if status == http.StatusNotFound {
+		workloadAPIStatus, workloadAPIErr := tokenCheckStatus(ctx, datarobotEndpoint+"/workloads/?limit=1", token)
+		if workloadAPIErr == nil && workloadAPIStatus != http.StatusNotFound {
+			status = workloadAPIStatus
+		}
+	}
+
+	if status != http.StatusOK {
+		return &HTTPStatusError{StatusCode: status}
+	}
+
+	return nil
+}
+
+// tokenCheckStatus is the status a GET of checkURL answers the token with.
+func tokenCheckStatus(ctx context.Context, checkURL, token string) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, checkURL, nil)
+	if err != nil {
+		return 0, err
 	}
 
 	bearer := "Bearer " + token
@@ -86,16 +111,12 @@ func VerifyToken(ctx context.Context, datarobotEndpoint, token string) error {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return &HTTPStatusError{StatusCode: resp.StatusCode}
-	}
-
-	return nil
+	return resp.StatusCode, nil
 }
 
 func GetAPIKey(ctx context.Context) (string, error) {

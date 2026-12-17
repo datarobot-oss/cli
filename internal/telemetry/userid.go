@@ -18,6 +18,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net/http"
 
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
@@ -41,7 +42,15 @@ type accountCache struct {
 	TokenFingerprint string `json:"token_fingerprint"`
 	OrganizationID   string `json:"organization_id"`
 	TenantID         string `json:"tenant_id"`
+
+	// NotFound records that the install answered 404 for account info, as one
+	// serving only the Workload API does, so later commands skip the lookup
+	// until the endpoint or token changes.
+	NotFound bool `json:"not_found,omitempty"`
 }
+
+// errAccountInfoNotFound is returned when account info is known to be absent.
+var errAccountInfoNotFound = errors.New("account info not served by this install")
 
 // isComplete returns true when the cache contains all account fields
 // that are expected to be present. Old cache files (from CLI versions
@@ -108,6 +117,10 @@ func retrieveAccountInfo() (accountInfoResult, error) {
 		return cached.toResult(), nil
 	}
 
+	if hasMatchingCache && cached.NotFound {
+		return accountInfoResult{}, errAccountInfoNotFound
+	}
+
 	info, err := GetAccountInfo()
 	if err != nil {
 		log.Debugf("Failed to retrieve account info: %v", err)
@@ -116,6 +129,13 @@ func retrieveAccountInfo() (accountInfoResult, error) {
 		// Even if the cache is partial (missing org/tenant), we return what we have.
 		if hasMatchingCache && cached.hasValidUID() {
 			return cached.toResult(), nil
+		}
+
+		// Only a 404 is definitive; transport errors and other statuses may
+		// clear up, so they are retried on the next command.
+		var httpErr *drapi.HTTPError
+		if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusNotFound {
+			persistAccountInfoNotFound()
 		}
 
 		return accountInfoResult{}, err
@@ -163,6 +183,14 @@ func persistAccountInfo(result accountInfoResult) {
 	}
 
 	writeJSONCacheFile(userIDFileName, cache)
+}
+
+func persistAccountInfoNotFound() {
+	writeJSONCacheFile(userIDFileName, accountCache{
+		Endpoint:         config.GetBaseURL(),
+		TokenFingerprint: tokenFingerprint(),
+		NotFound:         true,
+	})
 }
 
 func tokenFingerprint() string {

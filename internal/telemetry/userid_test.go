@@ -649,3 +649,68 @@ func resetTokenForTest(_ *testing.T, token string) func() {
 		drapi.SetToken(original)
 	}
 }
+
+// countAccountInfoCalls points the config at a server that answers account
+// info with status and returns a pointer to the number of requests it served.
+func countAccountInfoCalls(t *testing.T, status int) *int {
+	t.Helper()
+
+	testutil.SetXDGEnv(t, "XDG_CONFIG_HOME", t.TempDir())
+
+	calls := 0
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/v2/account/info/", r.URL.Path)
+
+		calls++
+
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(server.Close)
+
+	t.Cleanup(viperx.Reset)
+	t.Cleanup(resetTokenForTest(t, "test-token"))
+
+	viperx.Set(config.DataRobotURL, server.URL+"/api/v2")
+	viperx.Set(config.DataRobotAPIKey, "test-token")
+
+	return &calls
+}
+
+func TestRetrieveAccountInfo_NotFoundIsCached(t *testing.T) {
+	calls := countAccountInfoCalls(t, http.StatusNotFound)
+
+	_, err := retrieveAccountInfo()
+	require.Error(t, err)
+
+	_, err = retrieveAccountInfo()
+	require.Error(t, err)
+
+	assert.Equal(t, 1, *calls)
+}
+
+func TestRetrieveAccountInfo_NotFoundCacheDroppedOnTokenChange(t *testing.T) {
+	calls := countAccountInfoCalls(t, http.StatusNotFound)
+
+	_, err := retrieveAccountInfo()
+	require.Error(t, err)
+
+	viperx.Set(config.DataRobotAPIKey, "other-token")
+
+	_, err = retrieveAccountInfo()
+	require.Error(t, err)
+
+	assert.Equal(t, 2, *calls)
+}
+
+func TestRetrieveAccountInfo_ServerErrorIsNotCached(t *testing.T) {
+	calls := countAccountInfoCalls(t, http.StatusInternalServerError)
+
+	_, err := retrieveAccountInfo()
+	require.Error(t, err)
+
+	_, err = retrieveAccountInfo()
+	require.Error(t, err)
+
+	assert.Equal(t, 2, *calls)
+}

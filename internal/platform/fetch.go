@@ -32,6 +32,7 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/drapi"
+	"github.com/datarobot/cli/internal/sanitize"
 )
 
 const (
@@ -94,12 +95,6 @@ func apiURL(path string, query url.Values) (string, error) {
 	return drapi.EndpointURL(path, query)
 }
 
-// publicURL builds a URL at the configured install's root, where the
-// unauthenticated /config route lives.
-func publicURL(path string) (string, error) {
-	return config.GetEndpointURL(path)
-}
-
 // transportError is a failure to get a usable answer: the install is
 // unreachable, the name does not resolve, TLS failed, a redirect left the
 // install, or the answer was not the JSON the route promises. A failure that
@@ -122,16 +117,15 @@ func (e *limitError) Error() string { return e.message }
 // call sends one request and decodes a 2xx JSON response into out. A non-2xx
 // response comes back as a *drapi.HTTPError that carries the start of the
 // response body with the token redacted, which reason turns into the section's
-// message. authorize false leaves the token off, for the anonymous /config route. A 429 or
-// 503 answer is sent again up to maxRetries times, after the wait the server
-// names in Retry-After or a jittered, growing one.
+// message. A 429 or 503 answer is sent again up to maxRetries times, after the
+// wait the server names in Retry-After or a jittered, growing one.
 //
 // call does not use drapi.Get, Post or Do, which take no context, so the
 // deadline of the whole run could not reach the request, and which follow
 // redirects to any origin. It logs the request as they do.
-func call(ctx context.Context, method, url string, authorize bool, in, out any) error {
+func call(ctx context.Context, method, url string, in, out any) error {
 	for attempt := 0; ; attempt++ {
-		retryAfter, err := callOnce(ctx, method, url, authorize, in, out)
+		retryAfter, err := callOnce(ctx, method, url, in, out)
 
 		delay, again := retryDelay(err, retryAfter, attempt)
 		if !again || sleep(ctx, delay) != nil {
@@ -142,8 +136,8 @@ func call(ctx context.Context, method, url string, authorize bool, in, out any) 
 
 // callOnce sends the request once. It also returns the Retry-After header of a
 // failed answer, first.
-func callOnce(ctx context.Context, method, url string, authorize bool, in, out any) (string, error) {
-	req, err := newRequest(ctx, method, url, authorize, in)
+func callOnce(ctx context.Context, method, url string, in, out any) (string, error) {
+	req, err := newRequest(ctx, method, url, in)
 	if err != nil {
 		return "", err
 	}
@@ -247,12 +241,12 @@ func httpError(resp *http.Response, requestURL, authorization string) error {
 		body = body[:errorBodyBytes]
 	}
 
-	return &drapi.HTTPError{StatusCode: resp.StatusCode, URL: requestURL, Detail: clean(body), Body: []byte(body)}
+	return &drapi.HTTPError{StatusCode: resp.StatusCode, URL: requestURL, Detail: sanitize.Clean(body), Body: []byte(body)}
 }
 
-// newRequest builds a request with a JSON body when in is set. authorize false
-// leaves the token off and sends only the user agent.
-func newRequest(ctx context.Context, method, url string, authorize bool, in any) (*http.Request, error) {
+// newRequest builds a request with a JSON body when in is set and the caller's
+// token on it.
+func newRequest(ctx context.Context, method, url string, in any) (*http.Request, error) {
 	var body io.Reader
 
 	if in != nil {
@@ -273,12 +267,6 @@ func newRequest(ctx context.Context, method, url string, authorize bool, in any)
 
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
-	}
-
-	if !authorize {
-		req.Header.Set("User-Agent", config.GetUserAgentHeader())
-
-		return req, nil
 	}
 
 	if err = drapi.AuthorizeRequest(req); err != nil { //nolint:contextcheck // drapi takes no context
@@ -338,7 +326,7 @@ func listAll[T any](ctx context.Context, firstURL string) ([]T, error) {
 			Next string `json:"next"`
 		}
 
-		if err = call(ctx, http.MethodGet, next, true, nil, &page); err != nil {
+		if err = call(ctx, http.MethodGet, next, nil, &page); err != nil {
 			return nil, err
 		}
 
@@ -395,10 +383,10 @@ func reason(err error) string {
 	var httpErr *drapi.HTTPError
 
 	if !errors.As(err, &httpErr) {
-		return clean(err.Error())
+		return sanitize.Clean(err.Error())
 	}
 
-	body := clean(string(httpErr.Body))
+	body := sanitize.Clean(string(httpErr.Body))
 	if body == "" {
 		return fmt.Sprintf("HTTP %d", httpErr.StatusCode)
 	}

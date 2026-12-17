@@ -67,6 +67,78 @@ func TestVerifyTokenOKReturnsNil(t *testing.T) {
 	require.NoError(t, VerifyToken(context.Background(), server.URL+"/api/v2", "some-token"))
 }
 
+// workloadAPIOnlyServer has no /version/ and answers the Workload API's list
+// with workloadsStatus. It records the paths asked, with their queries.
+func workloadAPIOnlyServer(t *testing.T, workloadsStatus int) (*httptest.Server, *[]string) {
+	t.Helper()
+
+	var asked []string
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RequestURI())
+
+		if r.URL.Path != "/api/v2/workloads/" {
+			w.WriteHeader(http.StatusNotFound)
+
+			return
+		}
+
+		assert.Equal(t, "Bearer some-token", r.Header.Get("Authorization"))
+		w.WriteHeader(workloadsStatus)
+	}))
+	t.Cleanup(server.Close)
+
+	return server, &asked
+}
+
+// An install with the Workload API and no /version/ still gets a verdict on the token.
+func TestVerifyTokenAsksWorkloadAPIWithoutVersion(t *testing.T) {
+	server, asked := workloadAPIOnlyServer(t, http.StatusOK)
+
+	require.NoError(t, VerifyToken(context.Background(), server.URL+"/api/v2", "some-token"))
+	assert.Equal(t, []string{"/api/v2/version/", "/api/v2/workloads/?limit=1"}, *asked)
+}
+
+func TestVerifyTokenReportsWorkloadAPIStatusWithoutVersion(t *testing.T) {
+	for _, status := range []int{
+		http.StatusUnauthorized,
+		http.StatusForbidden,
+		http.StatusServiceUnavailable,
+	} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			server, _ := workloadAPIOnlyServer(t, status)
+
+			err := VerifyToken(context.Background(), server.URL+"/api/v2", "some-token")
+
+			var statusErr *HTTPStatusError
+
+			require.ErrorAs(t, err, &statusErr)
+			assert.Equal(t, status, statusErr.StatusCode)
+		})
+	}
+}
+
+// Only a missing /version/ sends the check to the Workload API: any other
+// answer is already the instance's own.
+func TestVerifyTokenAsksOnlyVersionWhenItAnswers(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusUnauthorized, http.StatusServiceUnavailable} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			var asked []string
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked = append(asked, r.URL.Path)
+
+				w.WriteHeader(status)
+			}))
+			t.Cleanup(server.Close)
+
+			_ = VerifyToken(context.Background(), server.URL+"/api/v2", "some-token")
+
+			assert.Equal(t, []string{"/api/v2/version/"}, asked)
+		})
+	}
+}
+
 // GetAPIKey wraps VerifyToken for `dr auth check` and the request-time token
 // cache; the typed error must reach them intact.
 func TestGetAPIKeyPropagatesStatus(t *testing.T) {

@@ -362,3 +362,145 @@ func TestChange_WaitReportsAFailedRollout(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "still runs with the runtime it had")
 }
+
+// The governance read back after the rollout must be what was sent: a server
+// that dropped the field, or kept another, is an error naming the workload.
+func TestChange_WaitChecksTheGovernanceReadBack(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		status   string
+		readBack string
+		wantErr  string
+		wantOut  string
+	}{
+		{
+			"field dropped",
+			[]string{"auto-size", wl},
+			workload.ReplacementStatusCompleted, plain,
+			"does not run with the token governance sent (none)", "",
+		},
+		{
+			"other target kept",
+			[]string{"set", wl, "--max-tokens-per-1-minute", "600000"},
+			workload.ReplacementStatusCompleted, measured, "does not run with the token governance sent", "",
+		},
+		{
+			"other limit",
+			[]string{"set", wl, "--max-tokens-per-1-minute", "600000"},
+			workload.ReplacementStatusCompleted,
+			`{"runtime": {"tokenGovernance": {"enabled": true, "limits": {"maxTokensPer1Minute": 1000}}}}`,
+			"does not run with the token governance sent", "",
+		},
+		{
+			"derived limit filled in",
+			[]string{"set", wl, "--max-tokens-per-1-minute", "600000"},
+			workload.ReplacementStatusCompleted,
+			`{"runtime": {"tokenGovernance": {"enabled": true, "limits": {"maxTokensPer1Minute": 600000,
+			  "maxRequestsPer1Minute": 800}}}}`,
+			"", "Token governance applied; workload " + wl + " is running with it (replacement rep-1).",
+		},
+		{
+			"no final status",
+			[]string{"disable", wl},
+			"submitted", `{"runtime": {"tokenGovernance": {"enabled": false}}}`,
+			"", "Workload " + wl + " is running with the token governance sent; the platform reported no final " +
+				"status for the replacement (replacement rep-1).",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stubSeams(t)
+			stubWait(t, tc.status)
+			serveSeq(t, map[string]answer{"PATCH " + settings: {http.StatusAccepted, accepted}},
+				map[string][]answer{"GET " + settings: {{http.StatusOK, plain}, {http.StatusOK, tc.readBack}}})
+
+			stdout, _, err := run(t, append(tc.args, "--yes", "--wait")...)
+			if tc.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErr)
+				assert.Contains(t, err.Error(), wl)
+				assert.NotContains(t, stdout, "applied")
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Contains(t, stdout, tc.wantOut)
+			assert.NotContains(t, stdout, "Compare")
+		})
+	}
+}
+
+func TestMatches(t *testing.T) {
+	throughput, other := workload.OptimizeForThroughput, "latency"
+	n, m := int64(32), int64(8)
+
+	limits := func(tpm int64, inFlight *int64) *workload.TokenLimits {
+		return &workload.TokenLimits{MaxTokensPer1Minute: tpm, MaxRequestsInFlight: inFlight}
+	}
+
+	cases := []struct {
+		name string
+		spec workload.TokenGovernance
+		got  *workload.TokenGovernance
+		want bool
+	}{
+		{"nothing read back on disable", workload.TokenGovernance{Enabled: false}, nil, true},
+		{"nothing read back on enable", workload.TokenGovernance{Enabled: true}, nil, false},
+		{"disabled", workload.TokenGovernance{Enabled: false}, &workload.TokenGovernance{Enabled: false}, true},
+		{"still enabled", workload.TokenGovernance{Enabled: false}, &workload.TokenGovernance{Enabled: true}, false},
+		{
+			"measured",
+			workload.TokenGovernance{Enabled: true, OptimizeFor: &throughput},
+			&workload.TokenGovernance{Enabled: true, OptimizeFor: &throughput}, true,
+		},
+		{
+			"other target",
+			workload.TokenGovernance{Enabled: true, OptimizeFor: &throughput},
+			&workload.TokenGovernance{Enabled: true, OptimizeFor: &other}, false,
+		},
+		{
+			"limits kept beside a target",
+			workload.TokenGovernance{Enabled: true, OptimizeFor: &throughput},
+			&workload.TokenGovernance{Enabled: true, OptimizeFor: &throughput, Limits: limits(1, nil)}, false,
+		},
+		{
+			"target not sent filled in",
+			workload.TokenGovernance{Enabled: true, Limits: limits(100, nil)},
+			&workload.TokenGovernance{Enabled: true, OptimizeFor: &throughput, Limits: limits(100, nil)}, true,
+		},
+		{
+			"stated",
+			workload.TokenGovernance{Enabled: true, Limits: limits(100, &n)},
+			&workload.TokenGovernance{Enabled: true, Limits: limits(100, &n)}, true,
+		},
+		{
+			"limit not sent filled in",
+			workload.TokenGovernance{Enabled: true, Limits: limits(100, nil)},
+			&workload.TokenGovernance{Enabled: true, Limits: limits(100, &n)}, true,
+		},
+		{
+			"limit sent dropped",
+			workload.TokenGovernance{Enabled: true, Limits: limits(100, &n)},
+			&workload.TokenGovernance{Enabled: true, Limits: limits(100, nil)}, false,
+		},
+		{
+			"limit sent changed",
+			workload.TokenGovernance{Enabled: true, Limits: limits(100, &n)},
+			&workload.TokenGovernance{Enabled: true, Limits: limits(100, &m)}, false,
+		},
+		{
+			"limits dropped",
+			workload.TokenGovernance{Enabled: true, Limits: limits(100, nil)},
+			&workload.TokenGovernance{Enabled: true}, false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, matches(tc.spec, tc.got))
+		})
+	}
+}

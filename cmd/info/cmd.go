@@ -18,7 +18,6 @@ package info
 
 import (
 	"github.com/datarobot/cli/internal/auth"
-	"github.com/datarobot/cli/internal/features"
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/datarobot/cli/internal/platform"
 	"github.com/datarobot/cli/internal/telemetry"
@@ -28,10 +27,6 @@ import (
 // describeFn is the read behind the command, a seam so the shell can be
 // tested without an install to ask.
 var describeFn = platform.Describe
-
-// gate is the feature gate name. It is independent of the command name, so the
-// command can be renamed without silently hiding it.
-const gate = features.GatePlatformInfo
 
 func Cmd() *cobra.Command {
 	var outputFormat outputformat.OutputFormat
@@ -79,8 +74,6 @@ https://github.com/datarobot-oss/cli/blob/main/docs/schemas/platform-info.schema
 			return platform.RenderTo(cmd.OutOrStdout(), outputFormat, *report)
 		},
 	}
-
-	features.SetGate(cmd, gate)
 
 	outputformat.AddFlag(cmd, &outputFormat)
 

@@ -102,6 +102,17 @@ func TestRenderTo_TextShowsAnOKLimitsSectionWithNoLimits(t *testing.T) {
 	assert.Contains(t, out.String(), "limits: ok")
 }
 
+func TestRenderTo_TextListsEachEntitlementByNameWithItsState(t *testing.T) {
+	report := sampleReport()
+	report.Sections[SectionEntitlements] = Section{Scope: ScopeCaller, Status: StatusOK, Data: Entitlements{"ENABLE_B": true, "ENABLE_A": false}}
+
+	var out bytes.Buffer
+
+	require.NoError(t, RenderTo(&out, outputformat.OutputFormatText, report))
+
+	assert.Contains(t, out.String(), "  ENABLE_A: off\n  ENABLE_B: on\n")
+}
+
 func TestRenderTo_TextListsTheWorkloadShapeLimits(t *testing.T) {
 	containers, credentials := 4, 25
 	report := sampleReport()
@@ -219,7 +230,7 @@ func TestRenderTo_TextPrintsNoTerminalControlFromAnyServerField(t *testing.T) {
 			r.Sections[SectionLimits] = Section{Scope: ScopeCaller, Status: StatusOK, Data: Limits{p: 3}}
 		},
 		"entitlement": func(r *Report, p string) {
-			r.Sections[SectionEntitlements] = Section{Scope: ScopeCaller, Status: StatusOK, Data: map[string]bool{p: true}}
+			r.Sections[SectionEntitlements] = Section{Scope: ScopeCaller, Status: StatusOK, Data: Entitlements{p: true}}
 		},
 		"environment ID": func(r *Report, p string) {
 			r.Sections[SectionExecutionEnvironments] = Section{Scope: ScopeCaller, Status: StatusOK, Data: ExecutionEnvironments{

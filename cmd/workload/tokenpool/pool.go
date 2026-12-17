@@ -15,13 +15,14 @@
 package tokenpool
 
 import (
-	"errors"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/datarobot/cli/cmd/internal/pollflags"
 	"github.com/datarobot/cli/cmd/workload/internal/idargs"
+	"github.com/datarobot/cli/cmd/workload/internal/rollout"
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/apiclient"
@@ -276,7 +277,7 @@ func apply(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref,
 	}
 
 	if poll.Wait {
-		return follow(cmd, format, ref, started, poll)
+		return follow(cmd, format, ref, spec, started, poll)
 	}
 
 	if err := renderRequested(cmd.OutOrStdout(), format, ref.ID, spec, started); err != nil || !text {
@@ -294,30 +295,30 @@ func apply(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref,
 // consent asks, unless --yes or the environment answers, and then makes sure
 // no other rollout is in flight. False with no error is a decline.
 func consent(cmd *cobra.Command, ref idargs.Ref) (bool, error) {
-	confirmed, err := idargs.Confirm(cmd,
+	return rollout.Confirm(cmd, ref,
 		idargs.Prompt("Change the token governance of", ref, "The change rolls its containers onto the new runtime."),
-		idargs.EnvMayConsent)
-	if err != nil || !confirmed {
-		return false, err
-	}
-
-	if err := guardFn(ref.ID); err != nil {
-		if errors.Is(err, workload.ErrReplacementInFlight) {
-			return false, err
-		}
-
-		return false, ref.Wrap(fmt.Errorf("cannot check for a rollout in flight: %w", err))
-	}
-
-	return true, nil
+		guardFn)
 }
 
 // follow waits for the rollout and prints the token governance the workload
-// runs with at the end. A measurement that failed is an error.
-func follow(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref, started *workload.Replacement,
-	poll pollflags.Set,
+// runs with at the end. Governance read back that is not what was sent, or a
+// measurement that failed, is an error.
+func follow(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref, spec workload.TokenGovernance,
+	started *workload.Replacement, poll pollflags.Set,
 ) error {
-	final, err := waitRollout(cmd, format, ref, started, poll)
+	final, err := rollout.Wait(cmd, rollout.Follow{
+		Ref:     ref,
+		Started: started,
+		Poll:    poll,
+		Quiet:   format == outputformat.OutputFormatJSON,
+		Onto:    "containers",
+		Failed: func(final *workload.Replacement, err error) error {
+			return fmt.Errorf("the token governance change for workload %s ended as %s, so it still runs with "+
+				"the runtime it had; check 'dr workload token-pool get %s': %w", ref.ID, final.Status, ref.ID, err)
+		},
+		WaitReplacement: waitReplacementFn,
+		WaitWorkload:    waitWorkloadFn,
+	})
 	if err != nil {
 		return err
 	}
@@ -327,8 +328,20 @@ func follow(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref
 		return ref.Wrap(err)
 	}
 
-	// "applied" needs the replacement's own completed status, which a
-	// rollout collected before the first poll does not leave behind.
+	governance, err := settings.TokenGovernance()
+	if err != nil {
+		return ref.Wrap(err)
+	}
+
+	if !matches(spec, governance.TokenGovernance) {
+		return fmt.Errorf("the rollout settled but workload %s does not run with the token governance sent (%s); "+
+			"the platform may not support runtime.tokenGovernance: check 'dr workload token-pool get %s'",
+			ref.ID, spell(governance.TokenGovernance), ref.ID)
+	}
+
+	// The read-back says the governance is the one sent; "applied" also needs
+	// the replacement's own completed status, which a rollout collected
+	// before the first poll does not leave behind.
 	status := "unconfirmed"
 	if final != nil && strings.EqualFold(final.Status, workload.ReplacementStatusCompleted) {
 		status = "applied"
@@ -338,11 +351,6 @@ func follow(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref
 		return err
 	}
 
-	governance, err := settings.TokenGovernance()
-	if err != nil {
-		return ref.Wrap(err)
-	}
-
 	if r := governance.ResolvedTokenGovernance; r != nil && r.State == workload.TokenGovernanceFailed {
 		return fmt.Errorf("the measurement of workload %s's token pool failed: %s", ref.ID, valueCell(r.Reason))
 	}
@@ -350,44 +358,66 @@ func follow(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref
 	return nil
 }
 
-// waitRollout waits for the replacement and then for the workload to serve
-// from the new containers, within one --poll-timeout for both.
-func waitRollout(cmd *cobra.Command, format outputformat.OutputFormat, ref idargs.Ref, started *workload.Replacement,
-	poll pollflags.Set,
-) (*workload.Replacement, error) {
-	progress := func(msg string) {
-		if format != outputformat.OutputFormatJSON {
-			fmt.Fprintln(cmd.ErrOrStderr(), msg)
+// matches reports whether the governance read back is the one sent. A limit
+// the spec leaves out may be filled in by the platform, so only the limits
+// sent are compared.
+func matches(spec workload.TokenGovernance, got *workload.TokenGovernance) bool {
+	if !spec.Enabled {
+		return got == nil || !got.Enabled
+	}
+
+	if got == nil || !got.Enabled {
+		return false
+	}
+
+	if spec.OptimizeFor != nil && !samePtr(spec.OptimizeFor, got.OptimizeFor) {
+		return false
+	}
+
+	return limitsMatch(spec.Limits, got.Limits)
+}
+
+func limitsMatch(spec, got *workload.TokenLimits) bool {
+	if spec == nil {
+		return got == nil
+	}
+
+	if got == nil || got.MaxTokensPer1Minute != spec.MaxTokensPer1Minute {
+		return false
+	}
+
+	for _, pair := range [][2]*int64{
+		{spec.MaxRequestsPer1Minute, got.MaxRequestsPer1Minute},
+		{spec.MaxTokensPer1Day, got.MaxTokensPer1Day},
+		{spec.MaxRequestsPer1Day, got.MaxRequestsPer1Day},
+		{spec.MaxRequestsInFlight, got.MaxRequestsInFlight},
+	} {
+		if pair[0] != nil && !samePtr(pair[0], pair[1]) {
+			return false
 		}
 	}
 
-	var last string
+	return true
+}
 
-	begun := time.Now()
+func samePtr[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
 
-	final, err := waitReplacementFn(cmd.Context(), ref.ID, started, poll.Interval, poll.Timeout, func(r *workload.Replacement) {
-		if r != nil && r.Status != last {
-			last = r.Status
+	return *a == *b
+}
 
-			progress("Replacement " + r.ID + ": " + r.Status)
-		}
-	})
+// spell is the governance read back, for an error: its JSON, or "none".
+func spell(g *workload.TokenGovernance) string {
+	if g == nil {
+		return "none"
+	}
+
+	b, err := json.Marshal(g)
 	if err != nil {
-		if final != nil && workload.IsFailedReplacementStatus(final.Status) {
-			return nil, fmt.Errorf("the token governance change for workload %s ended as %s, so it still runs with "+
-				"the runtime it had; check 'dr workload token-pool get %s': %w", ref.ID, final.Status, ref.ID, err)
-		}
-
-		return nil, ref.Wrap(err)
+		return fmt.Sprint(*g)
 	}
 
-	progress("Waiting for workload " + ref.ID + " to run on the new containers")
-
-	left := max(poll.Timeout-time.Since(begun), 30*time.Second)
-
-	if _, err := waitWorkloadFn(cmd.Context(), ref.ID, workload.Serving{AwaitDrain: true}, poll.Interval, left, nil); err != nil {
-		return nil, ref.Wrap(err)
-	}
-
-	return final, nil
+	return string(b)
 }

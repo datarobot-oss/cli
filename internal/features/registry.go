@@ -26,7 +26,6 @@ import (
 const (
 	GateEnclave        = "enclave"
 	GatePipeline       = "pipeline"
-	GatePlatformInfo   = "platform-info"
 	GatePlatformDoctor = "platform-doctor"
 	GateWorkloadAlpha  = "workload-alpha"
 )
@@ -103,13 +102,6 @@ var gates = map[string]Gate{
 		Description: "AI/ML pipeline management (Private Preview on DataRobot 11.15+; graduated once and re-gated)",
 	},
 
-	GatePlatformInfo: {
-		Name:        GatePlatformInfo,
-		Stage:       StageAlpha,
-		Since:       "v0.23.0",
-		Description: "dr info, while its name and output settle",
-	},
-
 	GatePlatformDoctor: {
 		Name:        GatePlatformDoctor,
 		Stage:       StageAlpha,
@@ -146,6 +138,12 @@ var tombstones = map[string]Tombstone{
 		Name:        "private-ca",
 		GraduatedIn: "v0.2.76",
 		Note:        "a runtime check gating private-CA TLS flags, replaced by universal flags",
+	},
+
+	"platform-info": {
+		Name:        "platform-info",
+		GraduatedIn: "v0.28.0",
+		Note:        "covered dr info",
 	},
 }
 

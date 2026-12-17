@@ -26,8 +26,11 @@
 package enclave
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/datarobot/cli/internal/config"
@@ -58,6 +61,30 @@ type Enclave struct {
 	Name        string `json:"name"`
 	DispatchURL string `json:"dispatch_url"`
 	Status      string `json:"status"`
+}
+
+// UnmarshalJSON also reads dispatchUrl: a Workload API that serves the Enclaves
+// API itself answers camelCase.
+func (e *Enclave) UnmarshalJSON(data []byte) error {
+	type snakeCase Enclave
+
+	var wire struct {
+		snakeCase
+
+		DispatchURL string `json:"dispatchUrl"`
+	}
+
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+
+	*e = Enclave(wire.snakeCase)
+
+	if e.DispatchURL == "" {
+		e.DispatchURL = wire.DispatchURL
+	}
+
+	return nil
 }
 
 // InstallationSecret is one K8s Secret's literal contents the installer must
@@ -123,18 +150,53 @@ func GetEnclave(enclaveID string) (*Enclave, error) {
 	return &enclave, nil
 }
 
+// enclavePage is one page of the list where the server paginates it.
+type enclavePage struct {
+	TotalCount int       `json:"totalCount"`
+	Data       []Enclave `json:"data"`
+}
+
 // ListEnclaves returns every enclave visible to the caller. The endpoint
-// responds with a bare JSON array (not a paginated envelope).
+// responds with a bare JSON array, or, on a Workload API that serves the
+// Enclaves API itself, with pages that are read to the end.
 func ListEnclaves() ([]Enclave, error) {
 	url, err := config.GetEndpointURL(basePath)
 	if err != nil {
 		return nil, err
 	}
 
+	var body json.RawMessage
+
+	if err := drapi.GetJSON(url, "enclaves", &body); err != nil {
+		return nil, err
+	}
+
 	var enclaves []Enclave
 
-	if err := drapi.GetJSON(url, "enclaves", &enclaves); err != nil {
+	if bytes.HasPrefix(bytes.TrimSpace(body), []byte("[")) {
+		if err := json.Unmarshal(body, &enclaves); err != nil {
+			return nil, err
+		}
+
+		return enclaves, nil
+	}
+
+	var page enclavePage
+
+	if err := json.Unmarshal(body, &page); err != nil {
 		return nil, err
+	}
+
+	enclaves = page.Data
+
+	for len(page.Data) > 0 && len(enclaves) < page.TotalCount {
+		page = enclavePage{}
+
+		if err := drapi.GetJSON(url+"?offset="+strconv.Itoa(len(enclaves)), "enclaves", &page); err != nil {
+			return nil, err
+		}
+
+		enclaves = append(enclaves, page.Data...)
 	}
 
 	return enclaves, nil

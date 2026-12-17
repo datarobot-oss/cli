@@ -85,9 +85,8 @@ func render(w io.Writer, format outputformat.OutputFormat, out poolOutput) error
 		fmt.Fprintf(w, "Token governance applied; workload %s is running with it%s.\n", out.WorkloadID,
 			replacementSuffix(out.Replacement))
 	case "unconfirmed":
-		fmt.Fprintf(w, "Workload %s is running, and this is its token governance now; the platform reported no "+
-			"final status for the replacement%s. Compare it with what you sent.\n", out.WorkloadID,
-			replacementSuffix(out.Replacement))
+		fmt.Fprintf(w, "Workload %s is running with the token governance sent; the platform reported no "+
+			"final status for the replacement%s.\n", out.WorkloadID, replacementSuffix(out.Replacement))
 	}
 
 	if out.TokenGovernance == nil && out.ResolvedTokenGovernance == nil {

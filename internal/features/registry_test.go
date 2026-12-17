@@ -25,14 +25,14 @@ import (
 // stable because users enable them via DATAROBOT_CLI_FEATURE_<NAME>.
 func TestRegistry_SeededGates(t *testing.T) {
 	gates := AllGates()
-	require.Len(t, gates, 5)
+	require.Len(t, gates, 4)
 
 	names := make([]string, 0, len(gates))
 	for _, gate := range gates {
 		names = append(names, gate.Name)
 	}
 
-	assert.Equal(t, []string{"enclave", "pipeline", "platform-doctor", "platform-info", "workload-alpha"}, names,
+	assert.Equal(t, []string{"enclave", "pipeline", "platform-doctor", "workload-alpha"}, names,
 		"AllGates must be sorted by name")
 
 	for _, gate := range gates {
@@ -47,7 +47,7 @@ func TestRegistry_SeededGates(t *testing.T) {
 // release), so a change here is a user-visible change.
 func TestRegistry_SeededTombstones(t *testing.T) {
 	tombstones := AllTombstones()
-	require.Len(t, tombstones, 3)
+	require.Len(t, tombstones, 4)
 
 	byName := make(map[string]Tombstone, len(tombstones))
 	for _, tombstone := range tombstones {
@@ -57,6 +57,7 @@ func TestRegistry_SeededTombstones(t *testing.T) {
 	assert.Equal(t, "v0.19.0", byName["build-studio"].GraduatedIn)
 	assert.Equal(t, "v0.2.76", byName["private-ca"].GraduatedIn)
 	assert.Equal(t, "v0.9.0", byName["workload"].GraduatedIn)
+	assert.Equal(t, "v0.28.0", byName["platform-info"].GraduatedIn)
 
 	// workload-alpha graduated in v0.13.1 and was reintroduced for workload
 	// subcommands still in alpha, so it is a registry entry again.
@@ -67,11 +68,11 @@ func TestRegistry_SeededTombstones(t *testing.T) {
 // TestRegistry_Lookups covers the happy and miss paths of the three lookup
 // helpers, which gate-introspection and stale-gate warning callers build on.
 func TestRegistry_Lookups(t *testing.T) {
-	gate, ok := LookupGate(GatePlatformInfo)
+	gate, ok := LookupGate(GatePlatformDoctor)
 	assert.True(t, ok)
-	assert.Equal(t, GatePlatformInfo, gate.Name)
+	assert.Equal(t, GatePlatformDoctor, gate.Name)
 
-	_, ok = LookupGate("workload")
+	_, ok = LookupGate("platform-info")
 	assert.False(t, ok, "graduated gates are tombstones, not registry entries")
 
 	_, ok = LookupGate("nonexistent")
