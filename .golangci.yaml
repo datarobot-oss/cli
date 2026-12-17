@@ -59,6 +59,17 @@ linters:
                 The wrapper omits WriteConfig, SafeWriteConfig, and BindPFlags
                 by design so transient flag state cannot leak into
                 drconfig.yaml. See docs/development/configuration.md.
+        siteconfig-no-drapi:
+          # internal/siteconfig reads the anonymous /config route. internal/drapi
+          # owns the bearer token, so siteconfig must not import it.
+          list-mode: lax
+          files:
+            - "**/internal/siteconfig/**"
+          deny:
+            - pkg: github.com/datarobot/cli/internal/drapi
+              desc: >-
+                internal/siteconfig sends no credentials, so it must not import
+                internal/drapi, which attaches the bearer token.
     # TODO uncomment this for CFX-6070
     # errcheck:
     #   check-blank: true

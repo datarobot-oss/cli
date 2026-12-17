@@ -21,6 +21,7 @@ import (
 	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
+	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -47,4 +48,46 @@ func TestRunE_RejectsInvalidURLArg(t *testing.T) {
 
 	require.ErrorIs(t, err, cli.ErrSilent)
 	assert.Equal(t, existing, viperx.GetString(config.DataRobotURL), "the configured endpoint must be untouched")
+}
+
+// A rejected arg prints one short message that echoes the input as typed,
+// never an https:// the CLI prepended.
+func TestRunE_RejectedURLArgMessages(t *testing.T) {
+	tests := []struct {
+		name string
+		arg  string
+		want string
+	}{
+		{"malformed", "not a url", `Invalid URL "not a url".`},
+		{"empty host", "file:///etc/passwd", `unsupported URL scheme "file"`},
+		{"wrong scheme", "ftp://app.datarobot.com", `unsupported URL scheme "ftp"`},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.SetTestHomeDir(t, t.TempDir())
+			t.Setenv("DATAROBOT_ENDPOINT", "")
+			t.Setenv("DATAROBOT_API_TOKEN", "")
+
+			viperx.Reset()
+			t.Cleanup(viperx.Reset)
+
+			cmd := Cmd()
+			cmd.SetContext(context.Background())
+
+			var err error
+
+			logged := testutil.CaptureStderr(t, func() {
+				log.StartStderr()
+
+				defer log.StopStderr()
+
+				err = RunE(cmd, []string{tc.arg})
+			})
+
+			require.ErrorIs(t, err, cli.ErrSilent)
+			assert.Contains(t, logged, tc.want)
+			assert.NotContains(t, logged, "https://"+tc.arg, "the message must not name a URL the user never typed")
+		})
+	}
 }

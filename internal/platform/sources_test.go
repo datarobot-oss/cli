@@ -29,6 +29,7 @@ import (
 	"testing"
 
 	"github.com/datarobot/cli/internal/drapi"
+	"github.com/datarobot/cli/internal/siteconfig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -184,6 +185,18 @@ func TestReadConfig_ReportsAPageThatIsNotJSON(t *testing.T) {
 	_, err := readConfig(context.Background())
 
 	assert.Error(t, err)
+}
+
+func TestReadConfig_ReportsTheStatusAndBodyOfARefusal(t *testing.T) {
+	fake := newFakeInstall(t, "sts-11.12.0")
+	fake.set("GET /config", route{status: http.StatusForbidden, body: `{"message":"login required"}`})
+
+	_, err := readConfig(context.Background())
+
+	require.Error(t, err)
+	assert.Equal(t, http.StatusForbidden, statusOf(err))
+	assert.Equal(t, `HTTP 403: {"message":"login required"}`, reason(err))
+	assert.Equal(t, http.StatusForbidden, installSection(siteconfig.Config{}, err).HTTPStatus)
 }
 
 func TestReadAPIVersion_ReturnsTheVersionString(t *testing.T) {
@@ -686,7 +699,7 @@ func TestEntitlementsFor_ReadsOneBatch(t *testing.T) {
 	section := entitlementsFor(context.Background(), entitlementNames)
 
 	assert.Equal(t, StatusOK, section.Status)
-	assert.Equal(t, map[string]bool{
+	assert.Equal(t, Entitlements{
 		"ENABLE_CUSTOM_APP_WORKLOAD_API_BACKEND":     false,
 		"ENABLE_WORKLOAD_API_CONTAINERS":             true,
 		"ENABLE_WORKLOAD_REQUIRE_USE_CASE":           false,
@@ -710,7 +723,7 @@ func TestEntitlementsFor_AnUnknownNameDegradesInsteadOfLosingTheRest(t *testing.
 	section := entitlementsFor(context.Background(), []string{"ENABLE_A", "ENABLE_NOT_ON_THIS_INSTALL", "ENABLE_B"})
 
 	assert.Equal(t, StatusDegraded, section.Status)
-	assert.Equal(t, map[string]bool{"ENABLE_A": true, "ENABLE_B": true}, section.Data)
+	assert.Equal(t, Entitlements{"ENABLE_A": true, "ENABLE_B": true}, section.Data)
 	assert.Contains(t, section.Message, "ENABLE_NOT_ON_THIS_INSTALL")
 	assert.Contains(t, section.Message, "HTTP 422")
 }
@@ -740,7 +753,7 @@ func TestEntitlementsFor_ABatchAnswerThatOmitsANameDegradesAndNamesIt(t *testing
 	section := entitlementsFor(context.Background(), []string{"ENABLE_A", "ENABLE_B", "ENABLE_C"})
 
 	assert.Equal(t, StatusDegraded, section.Status)
-	assert.Equal(t, map[string]bool{"ENABLE_A": true}, section.Data)
+	assert.Equal(t, Entitlements{"ENABLE_A": true}, section.Data)
 	assert.Equal(t, "ENABLE_B: the route returned no value; ENABLE_C: the route returned no value", section.Message)
 	assert.Len(t, fake.postBodies(), 1, "an answer is not retried name by name")
 }
@@ -763,7 +776,7 @@ func TestEntitlementsFor_IgnoresANameTheCallerDidNotAsk(t *testing.T) {
 	section := entitlementsFor(context.Background(), []string{"ENABLE_A"})
 
 	assert.Equal(t, StatusOK, section.Status)
-	assert.Equal(t, map[string]bool{"ENABLE_A": false}, section.Data)
+	assert.Equal(t, Entitlements{"ENABLE_A": false}, section.Data)
 }
 
 func TestReason_ShowsABodyOnOneLineWithoutControlCharacters(t *testing.T) {
@@ -791,7 +804,7 @@ func TestEntitlementsFor_IsUnavailableWhenNoNameCanBeRead(t *testing.T) {
 }
 
 func TestInstallSection_IsUnavailableWhenConfigFails(t *testing.T) {
-	section := installSection(publicConfig{}, assert.AnError)
+	section := installSection(siteconfig.Config{}, assert.AnError)
 
 	assert.Equal(t, StatusUnavailable, section.Status)
 	assert.Equal(t, assert.AnError.Error(), section.Message)

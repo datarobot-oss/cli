@@ -81,6 +81,11 @@ The v0.8.0 and v0.20.0 auth-profile threads are the references.
      `git log <old>..<new> --format='%(trailers:only=true,valueonly=false,separator=%x3B)'` and
      pull every `Co-authored-by:` line, mapping name+email to a GH login. A maintainer has
      explicitly asked that co-authors be credited; an author-only list is wrong by omission.
+  - **Fallback when the compare API returns HTTP 422** ("Sorry, this diff is taking too long
+    to generate"): ranges that delete big binaries trip it (v0.27.0 pruned ~1.5 GB of plugin
+    tarballs). Build the author list locally instead — `git log <old>..<new> --format='%h|%an|%ae'`
+    plus per-commit `gh api repos/<repo>/commits/<sha> --jq .author.login` — and keep checking
+    trailers locally as above.
 - Exclude bots and coding agents in both lists: `dependabot[bot]`, `github-actions[bot]`,
   `datarobot-devinfragit7`, `factory-droid[bot]`. Commits co-authored by an agent still carry
   the human's login, so the filter usually leaves the human untouched.
@@ -97,12 +102,25 @@ The v0.8.0 and v0.20.0 auth-profile threads are the references.
   - **Exception, verified twice (v0.22.1, v0.23.0):** with `parse` left unset, `<@U…>` in
     `post_message` text DOES arrive as a real `{"type": "user"}` mention element. Always
     verify the send response's blocks carry `type: user` before considering it done.
+- Send `markdown_text` only — `post_message` rejects a call that carries both `text` and
+  `markdown_text` (verified v0.24.0). `markdown_text` with `parse` unset is the default path.
+- A code span inside `*…*` does NOT render bold: Slack mrkdwn falls back to italic
+  (`*\`dr doctor\` — phrase*` produced `{italic: true, code: true}`, v0.24.0). Either keep
+  code spans out of the emphasis markers, or plan a post-then-edit: `slack__update_message`
+  with explicit rich_text blocks carrying `{"bold": true}` (and `{"code": true}` where wanted).
 - Markdown `[text](url)` links are NOT converted — they arrive as literal text. Convert to
   `<url|text>` or a bare URL when composing the post (bare links, `<url|text>`, bold, inline
   code, fenced blocks, and numbered lists all render correctly as plain mrkdwn).
 - Angle-bracket placeholders (`<group-id>`) render correctly inside code spans and preformatted
   blocks; only the plain-text fallback shows `&lt;…&gt;`.
-- `*bold*`, `` `code` ``, fenced blocks, and bare links all render correctly as plain mrkdwn text.
+- `*bold*` in `markdown_text` renders as **italic, not bold, even around a non-code span** —
+  the Factory Connector's markdown converter treats single-asterisk emphasis as markdown
+  italic (v0.27.0; supersedes the v0.24.0 observation that non-code spans render bold). The
+  bold biggest-change lead therefore needs a post-then-edit: `slack__update_message` with the
+  full message as explicit rich_text blocks, the lead phrase carrying `{"bold": true}`.
+  `` `code` ``, fenced blocks, and bare links all render correctly as plain mrkdwn text.
+- `slack__update_message` rejects `markdown_text`-only edits ("Slack edits require text or
+  blocks") — the fix-up edit must pass the complete rich_text block array.
 
 ## Posting with the Claude.ai Slack connector
 

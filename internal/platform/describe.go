@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/datarobot/cli/internal/siteconfig"
 	"github.com/datarobot/cli/internal/version"
 )
 
@@ -54,7 +55,7 @@ func Describe(ctx context.Context) (*Report, error) {
 		return nil, stopped{"cannot send the request: " + reason(err), err}
 	}
 
-	var cfg publicConfig
+	var cfg siteconfig.Config
 
 	reads := []struct {
 		name string

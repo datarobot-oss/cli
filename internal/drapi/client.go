@@ -37,8 +37,17 @@ var tokenMu sync.Mutex
 // getToken returns the memoized API token, resolving and caching it on first
 // use to avoid repeated VerifyToken() round-trips. The lock is held across
 // resolveToken so concurrent callers share one round-trip instead of each
-// making their own. A failed resolve is not cached, so a later call retries.
-// The `token` variable and resolveToken() are defined in get.go.
+// making their own. A definitive server verdict on the credential (see
+// definitiveTokenFailure in get.go) is cached too, in errToken: an invalid
+// credential would otherwise re-probe /api/v2/version/ on every API call the
+// process makes. Transient failures are returned uncached, so the next call
+// probes again rather than replaying a blip for the process's remaining
+// lifetime. The verdict is remembered together with the credentials it judged
+// and ignored once the configured endpoint or token differs, so a login
+// that rewrites the config mid-process gets a fresh probe without anyone
+// clearing the cache; SetToken also clears it explicitly. The `token`,
+// `errToken` and `errTokenFor` variables and resolveToken() are defined in
+// get.go.
 func getToken() (string, error) {
 	tokenMu.Lock()
 	defer tokenMu.Unlock()
@@ -47,8 +56,26 @@ func getToken() (string, error) {
 		return token, nil
 	}
 
+	// Sampled before resolving, so a config change racing the probe leaves the
+	// verdict keyed to the credentials actually probed and the next call
+	// re-probes rather than trusting it.
+	creds := currentCredentials()
+
+	if errToken != nil {
+		if errTokenFor == creds {
+			return "", errToken
+		}
+
+		errToken = nil
+	}
+
 	resolved, err := resolveToken()
 	if err != nil {
+		if definitiveTokenFailure(err) {
+			errToken = err
+			errTokenFor = creds
+		}
+
 		return "", err
 	}
 

@@ -70,6 +70,43 @@ func (e *unsupportedSchemeError) Error() string {
 
 func (e *unsupportedSchemeError) Unwrap() error { return ErrInvalidURL }
 
+// invalidURLError echoes the input as typed. SchemeHostOnly's own parse error
+// names the https:// it prepends, which the user never wrote.
+type invalidURLError struct{ raw string }
+
+func (e *invalidURLError) Error() string {
+	return fmt.Sprintf("Invalid URL %q. Use a host like app.datarobot.com or a full http(s):// URL.", e.raw)
+}
+
+func (e *invalidURLError) Unwrap() error { return ErrInvalidURL }
+
+var schemePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*$`)
+
+// userBaseURL normalizes a URL the user typed (or a picker shortcut) to an
+// http(s) scheme and host. Every failure wraps ErrInvalidURL so pickers re-ask.
+func userBaseURL(raw string) (string, error) {
+	resolved := urlFromShortcut(raw)
+
+	baseURL, err := SchemeHostOnly(resolved)
+	if err != nil {
+		// Checked first so file:///etc/passwd gets the scheme message, not a host one.
+		scheme, _, found := strings.Cut(strings.TrimSpace(resolved), "://")
+		if found && schemePattern.MatchString(scheme) {
+			if schemeErr := RequireHTTPScheme(strings.ToLower(scheme) + "://"); schemeErr != nil {
+				return "", schemeErr
+			}
+		}
+
+		return "", &invalidURLError{raw: strings.TrimSpace(raw)}
+	}
+
+	if err := RequireHTTPScheme(baseURL); err != nil {
+		return "", err
+	}
+
+	return baseURL, nil
+}
+
 // RequireHTTPScheme rejects a normalized base URL that is not http or https.
 // SchemeHostOnly stays scheme-agnostic because export and GetBaseURL share it.
 func RequireHTTPScheme(baseURL string) error {
@@ -200,12 +237,8 @@ func RedactSecretFields(s string) string {
 // TODO: I believe we want to delete this function as there is SetURLToConfig function
 // But it is used in cmd/templates/setup/model.go.
 func SaveURLToConfig(newURL string) error {
-	newURL, err := SchemeHostOnly(urlFromShortcut(newURL))
+	newURL, err := userBaseURL(newURL)
 	if err != nil {
-		return err
-	}
-
-	if err = RequireHTTPScheme(newURL); err != nil {
 		return err
 	}
 
@@ -231,12 +264,8 @@ func SaveURLToConfig(newURL string) error {
 // It is used by both cmd/auth/set-url and cmd/auth/login to ensure consistent URL formatting.
 // It does NOT write to the config file, in order not to break drconfig.yaml file once URL is not valid or some issues with API key.
 func SetURLToConfig(newURL string) error {
-	newURL, err := SchemeHostOnly(urlFromShortcut(newURL))
+	newURL, err := userBaseURL(newURL)
 	if err != nil {
-		return err
-	}
-
-	if err := RequireHTTPScheme(newURL); err != nil {
 		return err
 	}
 
