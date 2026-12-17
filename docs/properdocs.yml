@@ -111,6 +111,7 @@ nav:
       - Setup: development/setup.md
       - Devcontainer: development/devcontainer.md
       - Building: development/building.md
+      - Live testing: development/live-testing.md
       - Structure: development/structure.md
       - Authentication: development/authentication.md
       - Releasing: development/releasing.md
