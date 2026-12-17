@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package envflag is the --env flag and DATAROBOT_CLI_ENV variable shared by
+// Package envflag is the --env flag and DATAROBOT_CLI_WORKLOAD_ENV variable shared by
 // every command that works on one environment of a project.
 package envflag
 
@@ -30,14 +30,14 @@ const (
 
 	// VarName is the variable that selects an environment for CI, where the
 	// flag is awkward to thread through every step.
-	VarName = "DATAROBOT_CLI_ENV"
+	VarName = "DATAROBOT_CLI_WORKLOAD_ENV"
 
 	// key is the viper key the variable is bound to. It is never listed in
 	// config.PersistableKeys, so a selection cannot leak into drconfig.yaml.
 	key = "workload-env"
 )
 
-// Add registers --env and binds DATAROBOT_CLI_ENV. The flag is read straight
+// Add registers --env and binds DATAROBOT_CLI_WORKLOAD_ENV. The flag is read straight
 // from cobra, never bound to viper, so it stays transient.
 func Add(cmd *cobra.Command) {
 	cmd.Flags().String(FlagName, "",

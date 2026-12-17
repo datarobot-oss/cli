@@ -417,7 +417,7 @@ Removing `useCaseId` from the file, and dropping the flag, stops managing the li
 
 One checkout can deploy to several workloads, for example staging and production, or the same code on two installs. `.datarobot.yaml` is the default environment. Any other environment is a complete manifest named `.datarobot.<env>.yaml`, with its own `workloadId`, environment variables, replicas, and sizing.
 
-Select an environment with `--env <name>` or the `DATAROBOT_CLI_ENV` variable. The flag wins over the variable. A name is 1 to 32 lowercase letters, digits, `-`, or `_`. `--env` works with `up`, `config`, `delete`, and every command that reads the `workloadId` from the manifest. The profile (`--profile`) is chosen separately and does not change during a run.
+Select an environment with `--env <name>` or the `DATAROBOT_CLI_WORKLOAD_ENV` variable. The flag wins over the variable. A name is 1 to 32 lowercase letters, digits, `-`, or `_`. `--env` works with `up`, `config`, `delete`, and every command that reads the `workloadId` from the manifest. The profile (`--profile`) is chosen separately and does not change during a run.
 
 ```bash
 # Create the staging environment from the default one, then deploy it.

@@ -27,7 +27,7 @@ const (
 	EnvVarName = envflag.VarName
 )
 
-// AddEnvFlag registers --env and binds DATAROBOT_CLI_ENV.
+// AddEnvFlag registers --env and binds DATAROBOT_CLI_WORKLOAD_ENV.
 func AddEnvFlag(cmd *cobra.Command) { envflag.Add(cmd) }
 
 // EnvFlag returns the environment the command was asked for, "" for the default.
