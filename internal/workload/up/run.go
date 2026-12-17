@@ -98,12 +98,6 @@ type Options struct {
 	// is the default environment, .datarobot.yaml.
 	Env string
 
-	// ChooseMissing is asked once when the file's workloadId is not on this
-	// install: it gets the missing id and the file name and returns what to do,
-	// plus the environment name for MissingNewEnv. Nil when nobody can be asked
-	// (no terminal, --yes, JSON), which recreates the workload.
-	ChooseMissing func(workloadID, file string) (MissingChoice, string, error)
-
 	// NonInteractive forbids prompting. With no manifest the setup answers
 	// itself from the project, the way `dr workload config --yes` does, and
 	// writes the file before the deploy reads it.
@@ -312,7 +306,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		UseCaseID:  useCaseID,
 	}
 
-	loaded, live, err := lookAndResolve(ctx, loaded, opts, &early)
+	live, err := lookSettled(ctx, loaded.WorkloadID(), opts)
 	if err != nil {
 		return early, err
 	}

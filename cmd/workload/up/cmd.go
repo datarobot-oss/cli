@@ -475,7 +475,6 @@ func run(cmd *cobra.Command, f flags, poll pollflags.Set, format outputformat.Ou
 	result, runErr := runFn(cmd.Context(), up.Options{
 		Dir:            dir,
 		Env:            env,
-		ChooseMissing:  askMissing(cmd, nonInteractive, dir, stdin),
 		NonInteractive: nonInteractive,
 		DryRun:         f.dryRun,
 		Diff:           f.diff,
@@ -578,7 +577,7 @@ func doctorExplains(httpErr *drapi.HTTPError) bool {
 // decline, the interrupt explained, and the result rendered when there is one
 // worth showing.
 func report(cmd *cobra.Command, f flags, format outputformat.OutputFormat, result up.Result, runErr error) error {
-	if errors.Is(runErr, up.ErrDeclined) || errors.Is(runErr, up.ErrEnvCreated) {
+	if errors.Is(runErr, up.ErrDeclined) {
 		// The gate said no. Nothing was deployed, so there is no endpoint to
 		// print and no envelope to emit: falling through to render would
 		// print the endpoint of a workload this run deliberately left alone.
@@ -1160,12 +1159,3 @@ func followUps(result up.Result, dir string, draft, failed bool) []tui.NextStep 
 	}
 }
 
-// askMissing is the prompt for a workloadId this install lacks, nil when nobody
-// can answer so the deploy recreates the workload as it always did.
-func askMissing(cmd *cobra.Command, nonInteractive bool, dir string, stdin *bufio.Reader) func(string, string) (up.MissingChoice, string, error) {
-	if nonInteractive || !canAskFn(cmd) {
-		return nil
-	}
-
-	return chooseMissing(cmd.ErrOrStderr(), stdin, dir)
-}
