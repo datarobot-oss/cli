@@ -77,3 +77,28 @@ func TestWithEnvScopesTheCommandsARemedyNames(t *testing.T) {
 	assert.Equal(t, "dr artifact code init --env qa <artifact-id>", WithEnv(RemedyPresence, "qa"))
 	assert.Equal(t, "dr auth login", WithEnv("dr auth login", "qa"), "other commands are left alone")
 }
+
+func TestFixRestoresOnlyTheNamedEnvironmentsRollback(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0", Env: "staging"}))
+	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}))
+
+	defaultBackup := filepath.Join(wapi.RollbackDir(dir), "app.py")
+	stagingBackup := filepath.Join(wapi.RollbackDirEnv(dir, "staging"), "app.py")
+
+	for path, contents := range map[string]string{defaultBackup: "default backup", stagingBackup: "staging backup"} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(contents), 0o600))
+	}
+
+	working := filepath.Join(dir, "app.py")
+	require.NoError(t, os.WriteFile(working, []byte("drifted"), 0o600))
+
+	RunFixEnv(t.Context(), dir, "staging")
+
+	got, err := os.ReadFile(working)
+	require.NoError(t, err)
+	assert.Equal(t, "staging backup", string(got))
+	assert.NoDirExists(t, wapi.RollbackDirEnv(dir, "staging"))
+	assert.FileExists(t, defaultBackup)
+}

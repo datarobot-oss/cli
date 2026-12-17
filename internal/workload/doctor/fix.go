@@ -232,7 +232,7 @@ func fixRollback(projectDir, env string) core.Action {
 		return core.Action{ID: CheckIDRollback, Status: core.ActionNotNeeded}
 	}
 
-	restored, err := sync.RestoreStaleIfPresent(projectDir)
+	restored, err := sync.RestoreStaleIfPresentEnv(projectDir, env)
 	if err != nil {
 		return core.Action{
 			ID:     CheckIDRollback,
