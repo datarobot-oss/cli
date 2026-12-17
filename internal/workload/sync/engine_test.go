@@ -519,3 +519,51 @@ func TestNewCatalogName_NoIDClampsTheFallback(t *testing.T) {
 func TestNewCatalogName_NoArtifact(t *testing.T) {
 	assert.Empty(t, newCatalogName(&Engine{}))
 }
+
+func TestEngine_Run_InAnEnvironmentLeavesTheDefaultStateAlone(t *testing.T) {
+	dir := initProject(t, map[string]string{"agent.py": "print('hi')\n"})
+	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-stg-456", Env: "staging"}))
+
+	defaultFiles := []string{"config.json", "manifest.json", "history.log"}
+	before := make(map[string][]byte, len(defaultFiles))
+
+	for _, name := range defaultFiles {
+		data, err := os.ReadFile(filepath.Join(wapi.Dir(dir), name))
+		require.NoError(t, err)
+
+		before[name] = data
+	}
+
+	var fetched string
+
+	e, err := newWithDeps(dir, Options{Yes: true, Env: "staging"}, Deps{
+		Files: &fakeFilesClient{catalogID: "cid-new", stageID: "stage-1", versionID: "ver-1"},
+		Artifacts: &fakeArtifactStore{
+			GetFn: func(id string) (*workload.Artifact, error) {
+				fetched = id
+
+				return draftArtifact(id, "", ""), nil
+			},
+		},
+		Now: time.Now,
+	})
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = e.Close() })
+
+	_, err = e.Run()
+	require.NoError(t, err)
+
+	assert.Equal(t, "art-stg-456", fetched)
+
+	staging, err := wapi.LoadConfigEnv(dir, "staging")
+	require.NoError(t, err)
+	require.NotNil(t, staging.LastSyncedVersionID)
+	assert.Equal(t, "ver-1", *staging.LastSyncedVersionID)
+
+	for _, name := range defaultFiles {
+		after, err := os.ReadFile(filepath.Join(wapi.Dir(dir), name))
+		require.NoError(t, err)
+		assert.Equal(t, string(before[name]), string(after), name)
+	}
+}
