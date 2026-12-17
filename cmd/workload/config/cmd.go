@@ -469,7 +469,7 @@ func checkDockerfileFlag(cmd *cobra.Command, path string) error {
 func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, result wizard.Result) error {
 	if format == outputformat.OutputFormatJSON {
 		return outputformat.PrintJSONEnvelope(cmd.OutOrStdout(), "config", configResult{
-			Environment:          envName(manifest.EnvOf(result.Path)),
+			Environment:          idargs.EnvName(manifest.EnvOf(result.Path)),
 			Path:                 result.Path,
 			Name:                 result.Draft.Name,
 			WorkloadID:           result.Draft.WorkloadID,
@@ -603,14 +603,4 @@ func secretSuffix(secrets int) string {
 
 	return fmt.Sprintf("; %d %s a credential id in place of %s",
 		secrets, wizard.Plural(secrets, "needs", "need"), manifest.CredentialPlaceholder)
-}
-
-// envName is the envelope's environment: null for the default, the name
-// otherwise, so a consumer tells "no environment" from an empty one.
-func envName(env string) *string {
-	if env == "" {
-		return nil
-	}
-
-	return &env
 }

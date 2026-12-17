@@ -32,3 +32,13 @@ func AddEnvFlag(cmd *cobra.Command) { envflag.Add(cmd) }
 
 // EnvFlag returns the environment the command was asked for, "" for the default.
 func EnvFlag(cmd *cobra.Command) (string, error) { return envflag.Get(cmd) }
+
+// EnvName is the envelope's environment: null for the default, the name
+// otherwise, so a consumer tells "no environment" from an empty one.
+func EnvName(env string) *string {
+	if env == "" {
+		return nil
+	}
+
+	return &env
+}

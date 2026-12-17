@@ -36,6 +36,7 @@ import (
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/datarobot/cli/internal/telemetry"
 	"github.com/datarobot/cli/internal/workload/envflag"
+	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/sync"
 	"github.com/datarobot/cli/internal/workload/sync/display"
 	"github.com/datarobot/cli/internal/workload/wapi"
@@ -282,7 +283,7 @@ func runSync(cmd *cobra.Command, outputFormat outputformat.OutputFormat, deps De
 	}
 
 	if !wapi.ExistsEnv(dir, env) {
-		return errors.New("not linked: run 'dr artifact code init <artifact-id>' first" + envHint(env))
+		return errors.New("not linked: run 'dr artifact code init <artifact-id>" + manifest.EnvFlag(env) + "' first")
 	}
 
 	// Quiet: the symlink and divergence findings are summarised below, once
@@ -657,13 +658,4 @@ func finishJSON(engine engineRunner, plan *sync.SyncPlan, out, errOut io.Writer,
 	format.Warning(errOut, result.ExecutableNotice)
 
 	return display.RenderSyncJSON(out, plan, result, locked, findings)
-}
-
-// envHint names the environment a remedy is about, empty for the default.
-func envHint(env string) string {
-	if env == "" {
-		return ""
-	}
-
-	return " --env " + env
 }

@@ -891,7 +891,7 @@ func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, resul
 
 	if format == outputformat.OutputFormatJSON {
 		return outputformat.PrintJSONEnvelope(cmd.OutOrStdout(), "up", upResult{
-			Environment:   useCaseID(f.env),
+			Environment:   idargs.EnvName(f.env),
 			WorkloadID:    result.WorkloadID,
 			Name:          result.Name,
 			Status:        result.Status,
