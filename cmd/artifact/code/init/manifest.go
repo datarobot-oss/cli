@@ -150,8 +150,8 @@ func findWorkload(stderr io.Writer, art *workload.Artifact) (string, error) {
 }
 
 // write puts the manifest in dir. An existing manifest is left alone.
-func (m *portableManifest) write(stderr io.Writer, dir string, result *initResult) error {
-	path := manifest.Path(dir)
+func (m *portableManifest) write(stderr io.Writer, dir, env string, result *initResult) error {
+	path := manifest.PathFor(dir, env)
 
 	err := manifest.Write(path, m.content)
 	if errors.Is(err, manifest.ErrExists) {

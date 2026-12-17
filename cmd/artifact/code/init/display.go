@@ -35,6 +35,9 @@ type initResult struct {
 	CatalogVersionID *string `json:"catalogVersionId"`
 	Dir              string  `json:"dir"`
 
+	// env is the environment the link was made in, empty for the default.
+	env string
+
 	// Set only with --with-manifest: written, kept (a file was already there), none (no workload found) or failed (the write failed).
 	ManifestStatus string `json:"manifestStatus,omitempty"`
 
@@ -94,7 +97,7 @@ func renderInitResult(stderr io.Writer, format outputformat.OutputFormat, result
 	// The --dir goes along: init may have been pointed at, or prompted for, a
 	// directory the shell is not standing in, and a bare sync run from here
 	// would find no link.
-	step := tui.NextStep{Command: "dr artifact code sync" + manifest.DirFlag(result.Dir)}
+	step := tui.NextStep{Command: "dr artifact code sync" + manifest.DirFlag(result.Dir) + manifest.EnvFlag(result.env)}
 
 	if result.CatalogVersionID != nil {
 		printLinkedExistingCode(result.Name, result.ArtifactID, shortVer(*result.CatalogVersionID))
@@ -109,7 +112,7 @@ func renderInitResult(stderr io.Writer, format outputformat.OutputFormat, result
 	// Sync cannot write to a locked artifact.
 	if workload.IsLockedStatus(result.Status) {
 		step = tui.NextStep{
-			Command:     "dr artifact code checkout" + manifest.DirFlag(result.Dir),
+			Command:     "dr artifact code checkout" + manifest.DirFlag(result.Dir) + manifest.EnvFlag(result.env),
 			Description: "Read the code of this locked artifact; sync cannot write to it",
 		}
 	}

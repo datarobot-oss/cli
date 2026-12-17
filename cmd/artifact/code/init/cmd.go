@@ -157,21 +157,22 @@ func runInit(cmd *cobra.Command, args []string, outputFormat outputformat.Output
 		return err
 	}
 
-	return finishInit(cmd, dir, *art, portable, outputFormat)
+	return finishInit(cmd, dir, env, *art, portable, outputFormat)
 }
 
 func finishInit(
-	cmd *cobra.Command, dir string, art workload.Artifact, portable *portableManifest,
+	cmd *cobra.Command, dir, env string, art workload.Artifact, portable *portableManifest,
 	outputFormat outputformat.OutputFormat,
 ) error {
 	result := newInitResult(art, dir)
+	result.env = env
 
 	if withManifest, _ := cmd.Flags().GetBool(withManifestFlag); withManifest && portable == nil {
 		result.ManifestStatus = manifestNone
 	}
 
 	if portable != nil {
-		if err := portable.write(cmd.ErrOrStderr(), dir, &result); err != nil {
+		if err := portable.write(cmd.ErrOrStderr(), dir, env, &result); err != nil {
 			result.ManifestStatus = manifestFailed
 
 			// The link exists; keep stdout informative for JSON consumers.
@@ -184,7 +185,7 @@ func finishInit(
 
 		fmt.Fprintf(cmd.ErrOrStderr(),
 			"To deploy this to another install, delete %s first: it names this install's artifact.\n",
-			wapi.Dir(dir))
+			wapi.EnvDir(dir, env))
 	}
 
 	return renderInitResult(cmd.ErrOrStderr(), outputFormat, result)
