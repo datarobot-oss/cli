@@ -94,6 +94,29 @@ artifact:
 	require.ErrorIs(t, err, ErrExists, "an existing environment is never overwritten")
 }
 
+func TestCopyEnvironment_RefusedEditLeavesNoCopy(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, ".datarobot.yaml")
+	dst := filepath.Join(dir, ".datarobot.qa.yaml")
+
+	require.NoError(t, os.WriteFile(src, []byte(`workloadId: 6aee1d34963fff3140df5bb0
+name: app
+importance: LOW
+runtime:
+  replicas: 2
+artifact:
+  spec:
+    containerGroups: []
+---
+name: second
+`), 0o600))
+
+	_, err := CopyEnvironment(src, dst)
+
+	require.Error(t, err)
+	assert.NoFileExists(t, dst, "a copy still bound to the source's workload must not be left behind")
+}
+
 func TestEnvFlag(t *testing.T) {
 	assert.Empty(t, EnvFlag(""))
 	assert.Equal(t, " --env staging", EnvFlag("staging"))

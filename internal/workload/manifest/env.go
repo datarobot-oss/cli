@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // envNamePattern keeps an environment name safe as a path segment and as a
@@ -94,25 +96,55 @@ func CopyEnvironment(src, dst string) (int, error) {
 		return 0, err
 	}
 
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return 0, fmt.Errorf("cannot read manifest %s: %w", src, err)
-	}
-
-	if err := Write(dst, data); err != nil {
-		return 0, err
-	}
-
-	if id := m.WorkloadID(); id != "" {
-		if _, err := ClearWorkloadID(dst, id); err != nil {
-			return 0, err
-		}
-	}
-
 	ids := make(map[string]bool, len(compiled.CredentialRefs))
 	for _, ref := range compiled.CredentialRefs {
 		ids[ref.CredentialID] = true
 	}
 
-	return ResetCredentialReferences(dst, ids)
+	rendered, reset, err := renderCopy(src, m.WorkloadID(), ids)
+	if err != nil {
+		return 0, err
+	}
+
+	if err := Write(dst, rendered); err != nil {
+		return 0, err
+	}
+
+	return reset, nil
+}
+
+// renderCopy renders src with its binding cleared and its credential
+// references reset, and reports how many it reset. Both edits are made before
+// anything is written, so a refused edit leaves no copy that is still bound to
+// the source's workload.
+func renderCopy(src, workloadID string, ids map[string]bool) ([]byte, int, error) {
+	reset := 0
+
+	changed, rendered, err := renderEdit(src, "copy the environment", false, func(root *yaml.Node) (bool, error) {
+		cleared := false
+
+		if workloadID != "" {
+			var err error
+
+			if cleared, err = clearWorkloadID(root, workloadID); err != nil {
+				return false, err
+			}
+		}
+
+		reset = resetCredentialRefs(root, ids)
+
+		return cleared || reset > 0, nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if !changed {
+		rendered, err = os.ReadFile(src)
+		if err != nil {
+			return nil, 0, fmt.Errorf("cannot read manifest %s: %w", src, err)
+		}
+	}
+
+	return rendered, reset, nil
 }
