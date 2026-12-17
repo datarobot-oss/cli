@@ -1158,4 +1158,3 @@ func followUps(result up.Result, dir string, draft, failed bool) []tui.NextStep 
 		{Command: "dr workload stop" + at, Description: "Stop the workload, retaining its version"},
 	}
 }
-

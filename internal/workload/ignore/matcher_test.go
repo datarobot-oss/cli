@@ -51,7 +51,9 @@ func TestSystemExcludes_AlwaysApply(t *testing.T) {
 		{"sub/.wapi/config.json", true},
 		{"sub/.datarobot.yaml", true},
 		{".datarobot.staging.yaml", true},
-		{".datarobot/workload/envs/staging/config.json", true},
+		{".datarobot/workload-envs/staging", true},
+		{".datarobot/workload-envs/staging/config.json", true},
+		{".datarobot/workload-envs/staging/.rollback/app.py", true},
 		// Names that merely contain an excluded one are not it.
 		{"sub/.github/workflows/ci.yml", false},
 		{"sub/.gitattributes", false},

@@ -76,7 +76,8 @@ func IsBackupCopy(relPath string) bool {
 //
 // Entries must be lowercase: matchesSystemExclude folds the path it is given.
 var systemPatterns = []string{
-	"/.datarobot/workload", // the leading slash keeps the state dir root-anchored
+	"/.datarobot/workload",      // the leading slash keeps the state dir root-anchored
+	"/.datarobot/workload-envs", // one state directory per named environment
 	".wapi",
 	".git",
 	// Root-anchored: a nested .gitignore is often the "keep this empty

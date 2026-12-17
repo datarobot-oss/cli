@@ -130,19 +130,12 @@ func createStateDir(projectDir, env string) error {
 		return fmt.Errorf("create %s directory: %w", RootDirName, err)
 	}
 
-	err := os.Mkdir(stateDir, 0o755)
-	if err == nil {
-		return nil
-	}
+	if err := os.Mkdir(stateDir, 0o755); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return ErrAlreadyLinked
+		}
 
-	if !errors.Is(err, os.ErrExist) {
 		return fmt.Errorf("create %s directory: %w", stateDir, err)
-	}
-
-	// The default's directory also holds the named environments, so it can
-	// exist before the default is linked. That is not a link: Exists says so.
-	if ExistsEnv(projectDir, env) {
-		return ErrAlreadyLinked
 	}
 
 	return nil

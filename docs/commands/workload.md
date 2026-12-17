@@ -428,7 +428,7 @@ dr workload up --env staging
 
 - The copy has no `workloadId` and its credential references are unfinished, so `--sync-env` against the target install finishes them.
 - With `--env`, `--sync-env` reads `.env.<name>` and falls back to `.env`.
-- Each environment keeps its own sync state in `.datarobot/workload/envs/<env>/`. Deploying one environment never marks another as up to date.
+- Each environment keeps its own sync state in `.datarobot/workload-envs/<env>/`. Deploying one environment never marks another as up to date.
 - `up --env <name>` never creates the file. A missing file is an error naming the `config --env` command.
 - `delete --env <name>` clears the binding in that file only. `--purge` removes only that environment's state.
 - `dr artifact code init`, `sync`, `versions`, `checkout`, and `doctor` take `--env` as well, so each environment links to its own artifact.

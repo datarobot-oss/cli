@@ -15,7 +15,6 @@
 package wapi
 
 import (
-	"os"
 	"path/filepath"
 
 	"github.com/datarobot/cli/internal/fsutil"
@@ -45,9 +44,11 @@ const (
 	ManifestVersion  = 1
 	CheckoutsDirName = ".checkouts"
 
-	// EnvsDirName holds one state directory per named environment, inside the
-	// default state directory.
-	EnvsDirName = "envs"
+	// EnvsDirName holds one state directory per named environment, beside the
+	// default state directory rather than inside it: a named environment's
+	// state must never make the default look linked, and the legacy .wapi
+	// fallback must keep working after one is linked.
+	EnvsDirName = "workload-envs"
 )
 
 // Internal layout constants. Stay private so consumers go through the
@@ -172,38 +173,22 @@ func ignorePath(projectDir string) string {
 }
 
 // EnvDir is the state directory of one environment: Dir for the default
-// environment ("") and <Dir>/envs/<env> otherwise. env must already have passed
-// manifest.ValidateEnv, since it becomes a path segment.
+// environment ("") and <projectDir>/.datarobot/workload-envs/<env> otherwise.
+// env must already have passed manifest.ValidateEnv, since it becomes a path
+// segment.
 func EnvDir(projectDir, env string) string {
 	if env == "" {
 		return Dir(projectDir)
 	}
 
-	return filepath.Join(projectDir, RootDirName, StateDirName, EnvsDirName, env)
+	return filepath.Join(projectDir, RootDirName, EnvsDirName, env)
 }
 
 // Exists reports whether the project's default environment is linked, at either
 // the current or the legacy location. False if the path is a file rather than a
-// directory, or if the directory exists only to hold environments: a named
-// environment's state must not make the default look linked.
+// directory.
 func Exists(projectDir string) bool {
-	dir := Dir(projectDir)
-	if !fsutil.DirExists(dir) {
-		return false
-	}
-
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) == 0 {
-		return true
-	}
-
-	for _, entry := range entries {
-		if entry.Name() != EnvsDirName {
-			return true
-		}
-	}
-
-	return false
+	return fsutil.DirExists(Dir(projectDir))
 }
 
 // ExistsEnv reports whether an environment is linked. The default environment

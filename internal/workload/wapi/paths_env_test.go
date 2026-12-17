@@ -27,7 +27,7 @@ func TestEnvStateDoesNotLinkDefault(t *testing.T) {
 	dir := t.TempDir()
 
 	assert.Equal(t, Dir(dir), EnvDir(dir, ""))
-	assert.Equal(t, filepath.Join(dir, ".datarobot", "workload", "envs", "staging"), EnvDir(dir, "staging"))
+	assert.Equal(t, filepath.Join(dir, ".datarobot", "workload-envs", "staging"), EnvDir(dir, "staging"))
 
 	require.NoError(t, os.MkdirAll(EnvDir(dir, "staging"), 0o750))
 
@@ -35,6 +35,7 @@ func TestEnvStateDoesNotLinkDefault(t *testing.T) {
 	assert.False(t, ExistsEnv(dir, "prod"))
 	assert.False(t, Exists(dir), "an environment's state must not make the default look linked")
 
+	require.NoError(t, os.MkdirAll(Dir(dir), 0o750))
 	require.NoError(t, os.WriteFile(filepath.Join(Dir(dir), "config.json"), []byte("{}"), 0o600))
 
 	assert.True(t, Exists(dir))
@@ -59,8 +60,6 @@ func TestEnvironmentsKeepSeparateState(t *testing.T) {
 	}
 }
 
-// Linking a named environment first must not stop the default from linking
-// afterwards: the default's directory already exists to hold the environment.
 func TestDefaultLinksAfterANamedEnvironment(t *testing.T) {
 	dir := t.TempDir()
 
@@ -69,6 +68,29 @@ func TestDefaultLinksAfterANamedEnvironment(t *testing.T) {
 	require.ErrorIs(t, Initialize(dir, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}), ErrAlreadyLinked)
 
 	cfg, err := LoadConfigEnv(dir, "staging")
+	require.NoError(t, err)
+	assert.Equal(t, "6aee1d34963fff3140df5bb0", cfg.ArtifactID)
+}
+
+func TestLinkingAnEnvironmentCreatesNothingInTheDefaultStateDir(t *testing.T) {
+	dir := t.TempDir()
+
+	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0", Env: "staging"}))
+
+	assert.NoDirExists(t, Dir(dir))
+}
+
+func TestLinkingAnEnvironmentLeavesAnUnmigratedDefaultLinked(t *testing.T) {
+	dir := t.TempDir()
+
+	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0"}))
+	require.NoError(t, os.Rename(Dir(dir), filepath.Join(dir, LegacyDirName)))
+	require.NoError(t, os.Remove(filepath.Join(dir, RootDirName)))
+
+	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1", Env: "staging"}))
+	EnsureMigrated(dir)
+
+	cfg, err := LoadConfig(dir)
 	require.NoError(t, err)
 	assert.Equal(t, "6aee1d34963fff3140df5bb0", cfg.ArtifactID)
 }
