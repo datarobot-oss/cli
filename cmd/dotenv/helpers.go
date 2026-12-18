@@ -15,7 +15,6 @@
 package dotenv
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -34,35 +33,42 @@ import (
 
 // ensureAuthenticatedForDotenv is the PreRunE of the commands that write .env.
 //
-// Task, direnv and docker compose load .env into the environment, so the token in .env
-// reaches dr as DATAROBOT_API_TOKEN. auth.EnsureAuthenticated refuses an environment
-// token the server rejects and never tries the stored login, so an expired token in .env
-// would block the very commands that replace it. A rejected environment token equal to
-// the one in .env is dropped, and the stored login is used. Any other environment token
-// keeps its precedence.
+// Task, direnv and docker compose load .env into the environment, so the credentials in
+// .env reach dr as DATAROBOT_ENDPOINT and DATAROBOT_API_TOKEN. auth.EnsureAuthenticated
+// refuses an environment token the server rejects and never tries the stored login, so an
+// expired token in .env would block the very commands that replace it. When the
+// environment's endpoint and token are the ones in that .env and the server answers 401,
+// the token is dropped and the stored login is used. Any other environment token keeps
+// its precedence.
 func ensureAuthenticatedForDotenv(cmd *cobra.Command, args []string) error {
-	dropRejectedDotenvToken(cmd.Context())
+	dropRejectedDotenvToken(cmd)
 
 	return auth.EnsureAuthenticatedE(cmd, args)
 }
 
-func dropRejectedDotenvToken(ctx context.Context) {
-	token := os.Getenv("DATAROBOT_API_TOKEN")
-	if token == "" {
+func dropRejectedDotenvToken(cmd *cobra.Command) {
+	creds := auth.GetEnvCredentials()
+	if creds.Token == "" {
 		return
 	}
 
-	repoRoot, err := repo.FindRepoRoot()
-	if err != nil {
+	// The folder RunE writes .env to: setup's --output, otherwise the repository root.
+	dir, _ := cmd.Flags().GetString("output")
+	if dir == "" {
+		var err error
+
+		dir, err = repo.FindRepoRoot()
+		if err != nil {
+			return
+		}
+	}
+
+	values, err := godotenv.Read(filepath.Join(dir, ".env"))
+	if err != nil || values["DATAROBOT_API_TOKEN"] != creds.Token || values[creds.EndpointVar] != creds.Endpoint {
 		return
 	}
 
-	values, err := godotenv.Read(filepath.Join(repoRoot, ".env"))
-	if err != nil || values["DATAROBOT_API_TOKEN"] != token {
-		return
-	}
-
-	_, err = auth.VerifyEnvCredentials(ctx)
+	_, err = auth.VerifyEnvCredentials(cmd.Context())
 
 	var statusErr *config.HTTPStatusError
 

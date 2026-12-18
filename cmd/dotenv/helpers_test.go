@@ -21,22 +21,27 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestDropRejectedDotenvToken(t *testing.T) {
 	tests := []struct {
-		name      string
-		envToken  string
-		fileToken string
-		status    int
-		dropped   bool
+		name         string
+		envToken     string
+		fileToken    string
+		fileEndpoint string // empty: the test server's
+		output       bool   // .env in setup's --output folder, not the repository root
+		status       int
+		dropped      bool
 	}{
-		{"rejected token from .env is dropped", "expired", "expired", http.StatusUnauthorized, true},
-		{"rejected token not from .env is kept", "exported", "expired", http.StatusUnauthorized, false},
-		{"valid token from .env is kept", "valid", "valid", http.StatusOK, false},
-		{"server error keeps the token", "expired", "expired", http.StatusInternalServerError, false},
+		{"rejected token from .env is dropped", "expired", "expired", "", false, http.StatusUnauthorized, true},
+		{"rejected token from --output .env is dropped", "expired", "expired", "", true, http.StatusUnauthorized, true},
+		{"rejected token not from .env is kept", "exported", "expired", "", false, http.StatusUnauthorized, false},
+		{"token for another endpoint is kept", "expired", "expired", "https://other.example/api/v2", false, http.StatusUnauthorized, false},
+		{"valid token from .env is kept", "valid", "valid", "", false, http.StatusOK, false},
+		{"server error keeps the token", "expired", "expired", "", false, http.StatusInternalServerError, false},
 	}
 
 	for _, tt := range tests {
@@ -46,15 +51,32 @@ func TestDropRejectedDotenvToken(t *testing.T) {
 			}))
 			defer server.Close()
 
-			repoDir := setupTestRepo(t)
-			dotenv := "DATAROBOT_ENDPOINT=" + server.URL + "\nDATAROBOT_API_TOKEN=" + tt.fileToken + "\n"
+			fileEndpoint := tt.fileEndpoint
+			if fileEndpoint == "" {
+				fileEndpoint = server.URL
+			}
 
-			require.NoError(t, os.WriteFile(filepath.Join(repoDir, ".env"), []byte(dotenv), 0o600))
+			repoDir := setupTestRepo(t)
+			envDir := repoDir
+
+			cmd := &cobra.Command{}
+			cmd.Flags().String("output", "", "")
+			cmd.SetContext(t.Context())
+
+			if tt.output {
+				envDir = t.TempDir()
+
+				require.NoError(t, cmd.Flags().Set("output", envDir))
+			}
+
+			dotenv := "DATAROBOT_ENDPOINT=" + fileEndpoint + "\nDATAROBOT_API_TOKEN=" + tt.fileToken + "\n"
+
+			require.NoError(t, os.WriteFile(filepath.Join(envDir, ".env"), []byte(dotenv), 0o600))
 			t.Chdir(repoDir)
 			t.Setenv("DATAROBOT_ENDPOINT", server.URL)
 			t.Setenv("DATAROBOT_API_TOKEN", tt.envToken)
 
-			dropRejectedDotenvToken(t.Context())
+			dropRejectedDotenvToken(cmd)
 
 			token, set := os.LookupEnv("DATAROBOT_API_TOKEN")
 
