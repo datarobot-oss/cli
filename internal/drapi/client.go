@@ -25,6 +25,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/datarobot/cli/internal/config"
 )
 
 // DefaultClientTimeout is the read/write timeout used by NewHTTPClient when
@@ -52,7 +54,9 @@ func getToken() (string, error) {
 	tokenMu.Lock()
 	defer tokenMu.Unlock()
 
-	if token != "" {
+	// An OAuth session's token is not cached: a cached copy would outlive its
+	// expiry, and GetAPIKey returns it without a probe while it is fresh.
+	if token != "" && !config.IsOAuthSession() {
 		return token, nil
 	}
 

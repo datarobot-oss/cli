@@ -119,7 +119,13 @@ func tokenCheckStatus(ctx context.Context, checkURL, token string) (int, error) 
 	return resp.StatusCode, nil
 }
 
+// GetAPIKey returns the stored token if the server accepts it. An OAuth
+// session's token is refreshed instead of verified (see oauthAccessToken).
 func GetAPIKey(ctx context.Context) (string, error) {
+	if IsOAuthSession() {
+		return oauthAccessToken(ctx)
+	}
+
 	viperEndpoint := viper.GetString(DataRobotURL)
 	viperToken := viper.GetString(DataRobotAPIKey)
 

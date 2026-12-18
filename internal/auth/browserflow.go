@@ -51,8 +51,9 @@ var ErrLoginInterrupted = errors.New("login was interrupted")
 // deadline. Callers print FprintLoginTimeoutHelp instead of the raw error.
 var ErrLoginTimedOut = errors.New("browser login timed out")
 
-// BrowserFlow owns the local HTTP listener that receives the API key after the
-// user authorizes the CLI in their browser.
+// BrowserFlow owns the local HTTP listener that receives the API key (or, for
+// an OAuth sign-in, the authorization code) after the user authorizes the CLI
+// in their browser.
 //
 // The three steps are deliberately separate so that both the blocking CLI path
 // and the bubbletea setup wizard can drive them from their own control flow:
@@ -70,6 +71,7 @@ type BrowserFlow struct {
 	listener net.Listener
 	server   *http.Server
 	keyCh    chan string
+	errCh    chan error
 	timeout  time.Duration
 
 	closeOnce sync.Once
@@ -90,23 +92,26 @@ func newBrowserFlowOn(addr, datarobotHost string) (*BrowserFlow, error) {
 		return nil, err
 	}
 
+	return newFlow(listener, AuthCallbackURL(datarobotHost), (*BrowserFlow).handleCallback), nil
+}
+
+// newFlow serves handle on listener. handle hands the result to Wait with
+// deliver or fail.
+func newFlow(listener net.Listener, authURL string, handle func(*BrowserFlow, http.ResponseWriter, *http.Request)) *BrowserFlow {
 	flow := &BrowserFlow{
-		authURL:  AuthCallbackURL(datarobotHost),
+		authURL:  authURL,
 		listener: listener,
 		keyCh:    make(chan string, 1),
+		errCh:    make(chan error, 1),
 		timeout:  DefaultLoginTimeout,
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", flow.handleCallback)
-
 	flow.server = &http.Server{
-		Addr:              addr,
-		Handler:           mux,
+		Handler:           http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handle(flow, w, r) }),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	return flow, nil
+	return flow
 }
 
 // AuthURL is the DataRobot URL the user must visit to authorize the CLI.
@@ -129,8 +134,8 @@ func (f *BrowserFlow) OpenBrowser() error {
 	return open.Open(f.authURL)
 }
 
-// Wait serves the callback endpoint until the API key arrives, the user
-// interrupts, or the timeout elapses.
+// Wait serves the callback endpoint until the API key or code arrives, the
+// callback reports a failure, the user interrupts, or the timeout elapses.
 func (f *BrowserFlow) Wait(ctx context.Context) (string, error) {
 	go func() {
 		err := f.server.Serve(f.listener)
@@ -153,6 +158,9 @@ func (f *BrowserFlow) Wait(ctx context.Context) (string, error) {
 		log.Debug("Successfully consumed API key from callback request")
 
 		return apiKey, nil
+
+	case err := <-f.errCh:
+		return "", err
 
 	case <-ctx.Done():
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -221,12 +229,25 @@ func (f *BrowserFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Non-blocking: the channel holds one key and Wait may already have returned.
-	// A stray extra callback must not park this handler goroutine forever.
+	f.deliver(apiKey)
+}
+
+// deliver hands Wait its result. Non-blocking: the channel holds one value and
+// Wait may already have returned, so a stray extra callback must not park the
+// handler goroutine forever.
+func (f *BrowserFlow) deliver(value string) {
 	select {
-	case f.keyCh <- apiKey:
+	case f.keyCh <- value:
 	default:
-		log.Debug("Discarding duplicate auth callback; a key was already received")
+		log.Debug("Discarding duplicate auth callback; a result was already received")
+	}
+}
+
+// fail ends Wait with err, without blocking (see deliver).
+func (f *BrowserFlow) fail(err error) {
+	select {
+	case f.errCh <- err:
+	default:
 	}
 }
 

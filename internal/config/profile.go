@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -46,9 +47,13 @@ const DefaultProfileLabel = "default"
 // passthrough value the config writer preserves rather than a profile knob
 // that would imply it gates this CLI's TLS behaviour.
 var ProfileScopedKeys = map[string]struct{}{
-	DataRobotURL:    {},
-	DataRobotAPIKey: {},
-	"ca-cert":       {},
+	DataRobotURL:          {},
+	DataRobotAPIKey:       {},
+	"ca-cert":             {},
+	OAuthClientIDKey:      {},
+	OAuthTokenEndpointKey: {},
+	OAuthRefreshTokenKey:  {},
+	OAuthExpiryKey:        {},
 }
 
 // profileNamePattern is what viper can address as a dotted-path key segment:
@@ -233,10 +238,11 @@ func namedProfileKeys(profiles map[string]any) []string {
 // flags and environment variables (both of which sit above the config layer
 // in viper's own precedence). name must already be normalized.
 //
-// endpoint and token are merged atomically: if the profile section defines
-// either one, both are merged (substituting "" for the one it omits), so a
-// profile can never end up pairing its own endpoint with the root profile's
-// token or vice versa. This includes an explicit profiles.default section.
+// endpoint, token and the OAuth session keys are merged atomically: if the
+// profile section defines endpoint or token, all of them are merged
+// (substituting "" for the ones it omits), so a profile can never end up
+// pairing its own endpoint with the root profile's token or OAuth session, or
+// vice versa. This includes an explicit profiles.default section.
 func applyProfile(name string) error {
 	if err := ValidateProfileName(name); err != nil {
 		return err
@@ -252,13 +258,16 @@ func applyProfile(name string) error {
 	_, hasEndpoint := section[DataRobotURL]
 	_, hasToken := section[DataRobotAPIKey]
 
+	credentialKeys := append([]string{DataRobotURL, DataRobotAPIKey}, OAuthKeys...)
+
 	if hasEndpoint || hasToken {
-		overlay[DataRobotURL] = stringOrEmpty(section[DataRobotURL])
-		overlay[DataRobotAPIKey] = stringOrEmpty(section[DataRobotAPIKey])
+		for _, key := range credentialKeys {
+			overlay[key] = stringOrEmpty(section[key])
+		}
 	}
 
 	for key := range ProfileScopedKeys {
-		if key == DataRobotURL || key == DataRobotAPIKey {
+		if slices.Contains(credentialKeys, key) {
 			continue
 		}
 

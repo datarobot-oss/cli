@@ -20,13 +20,12 @@ import (
 	"github.com/datarobot/cli/internal/auth"
 	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/config"
-	"github.com/datarobot/cli/internal/config/viperx"
 	"github.com/datarobot/cli/internal/log"
 	"github.com/spf13/cobra"
 )
 
 func RunE(cmd *cobra.Command, _ []string) error {
-	viperx.Set(config.DataRobotAPIKey, "")
+	config.ClearCredentials()
 
 	err := auth.WriteConfigFile(cmd)
 	if err != nil {
@@ -44,7 +43,7 @@ func Cmd() *cobra.Command {
 		Short:         "🚪 Log out from DataRobot",
 		SilenceErrors: true,
 		SilenceUsage:  true,
-		Long:          `Log out from DataRobot and clear the stored API key.`,
+		Long:          `Log out from DataRobot and clear the stored API key or OAuth session.`,
 		RunE:          RunE,
 	}
 }

@@ -40,7 +40,7 @@ import (
 
 // APIKeyCallbackFunc is a variable that holds the function for retrieving API keys.
 // This can be overridden in tests to mock the browser-based authentication flow.
-var APIKeyCallbackFunc = RunBrowserLogin
+var APIKeyCallbackFunc = RunBrowserLoginWith
 
 // AuthCallbackURL returns the DataRobot URL the user must visit to authorize the CLI.
 func AuthCallbackURL(datarobotHost string) string {
@@ -458,23 +458,26 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 		return false
 	}
 
-	log.Warn("No valid API key found. Starting authentication flow...")
+	log.Warn("No valid credentials found. Starting authentication flow...")
 
 	// Auto-retrieve new credentials without prompting
 	viperx.Set(config.DataRobotAPIKey, "")
 
-	key, err := APIKeyCallbackFunc(ctx, datarobotHost)
+	clientID := config.RequestedOAuthClientID(viperx.GetBool(config.OAuthModeKey))
+
+	err := SignIn(ctx, datarobotHost, clientID, LoginOptions{})
 	if err != nil {
-		if errors.Is(err, ErrLoginTimedOut) {
+		switch {
+		case errors.Is(err, ErrLoginTimedOut):
 			FprintLoginTimeoutHelp(os.Stderr)
-		} else {
-			log.Error("Failed to retrieve API key.", "error", err)
+		case clientID != "":
+			log.Error("OAuth sign-in failed.", "client", clientID, "error", err)
+		default:
+			log.Error("Failed to get an API key.", "error", err)
 		}
 
 		return false
 	}
-
-	viperx.Set(config.DataRobotAPIKey, strings.ReplaceAll(key, "\n", ""))
 
 	err = WriteConfigFileSilent()
 	if err != nil {
@@ -495,13 +498,33 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 	return true
 }
 
+// SignIn runs the browser sign-in for host and stores the credentials in
+// viper; the caller persists them. With a clientID it is an OAuth sign-in, for
+// installs that issue no API keys, such as the Agent Runtime Grid. Without
+// one, APIKeyCallbackFunc gets an API key.
+func SignIn(ctx context.Context, host, clientID string, opts LoginOptions) error {
+	if clientID != "" {
+		return RunOAuthLogin(ctx, host, clientID, opts)
+	}
+
+	key, err := APIKeyCallbackFunc(ctx, host, opts)
+	if err != nil {
+		return err
+	}
+
+	config.ClearCredentials()
+	viperx.Set(config.DataRobotAPIKey, strings.ReplaceAll(key, "\n", ""))
+
+	return nil
+}
+
 func WriteConfigFileSilent() error {
-	// Persist endpoint/token explicitly first: a bare sweep alone would skip
+	// Persist endpoint, token and OAuth session explicitly first: a bare sweep would skip
 	// them for a brand-new profile, since config.candidateKeys restricts a
 	// bare sweep's profile-scoped keys to ones the profile's own section
 	// already owns (to avoid forking an inherited value into it), and a
 	// brand-new profile owns nothing yet.
-	if err := config.UpdateConfigFile(config.DataRobotURL, config.DataRobotAPIKey); err != nil {
+	if err := config.UpdateConfigFile(append([]string{config.DataRobotURL, config.DataRobotAPIKey}, config.OAuthKeys...)...); err != nil {
 		log.Error(err)
 		return err
 	}

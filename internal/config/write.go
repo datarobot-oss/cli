@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/datarobot/cli/internal/fsutil"
@@ -45,6 +46,10 @@ var PersistableKeys = map[string]struct{}{
 	"pulumi_config_passphrase": {},
 	"ca-cert":                  {},
 	DefaultLLMID:               {},
+	OAuthClientIDKey:           {},
+	OAuthTokenEndpointKey:      {},
+	OAuthRefreshTokenKey:       {},
+	OAuthExpiryKey:             {},
 }
 
 // UpdateConfigFile writes only the allowlisted keys from viper back to the
@@ -59,6 +64,12 @@ var PersistableKeys = map[string]struct{}{
 // allowlist. If keys is empty, all allowlisted keys currently set in viper
 // are written. Any key passed in that is not in the allowlist is ignored.
 func UpdateConfigFile(keys ...string) error {
+	return updateConfigFile(profileDestPath, keys)
+}
+
+// updateConfigFile is UpdateConfigFile with destPath choosing the YAML path
+// each key is written to.
+func updateConfigFile(destPath func(node *yaml.Node, key string) string, keys []string) error {
 	if err := CreateConfigFileDirIfNotExists(); err != nil {
 		return err
 	}
@@ -73,7 +84,7 @@ func UpdateConfigFile(keys ...string) error {
 		return err
 	}
 
-	applyAllowedKeysToNode(rootNode, keys)
+	applyAllowedKeysToNode(rootNode, keys, destPath)
 
 	return writeYAMLNode(configFile, rootNode)
 }
@@ -222,7 +233,7 @@ func decodeYAMLNode(data []byte) (*yaml.Node, error) {
 // applyAllowedKeysToNode updates keys in a yaml.Node, preserving comments
 // and non-allowlisted keys. It navigates to nested keys using dotted notation
 // (e.g. "foo.bar.baz").
-func applyAllowedKeysToNode(node *yaml.Node, keys []string) {
+func applyAllowedKeysToNode(node *yaml.Node, keys []string, destPath func(node *yaml.Node, key string) string) {
 	for _, key := range candidateKeys(node, keys) {
 		if _, ok := PersistableKeys[key]; !ok {
 			continue
@@ -232,7 +243,38 @@ func applyAllowedKeysToNode(node *yaml.Node, keys []string) {
 			continue
 		}
 
-		setNestedKeyInNode(node, profileDestPath(node, key), viper.Get(key))
+		// applyProfile and ClearCredentials set OAuth keys to "" in memory;
+		// on disk an absent key means the same, so the file keeps its shape.
+		if slices.Contains(OAuthKeys, key) && viper.GetString(key) == "" {
+			deleteKeyInNode(node, destPath(node, key))
+
+			continue
+		}
+
+		setNestedKeyInNode(node, destPath(node, key), viper.Get(key))
+	}
+}
+
+// deleteKeyInNode removes a dotted key from a mapping node, if present.
+func deleteKeyInNode(node *yaml.Node, key string) {
+	parts := strings.Split(key, ".")
+
+	for _, part := range parts[:len(parts)-1] {
+		node = mappingValueNode(node, part)
+	}
+
+	if node == nil || node.Kind != yaml.MappingNode {
+		return
+	}
+
+	last := parts[len(parts)-1]
+
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == last {
+			node.Content = append(node.Content[:i], node.Content[i+2:]...)
+
+			return
+		}
 	}
 }
 

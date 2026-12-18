@@ -41,10 +41,12 @@ dr auth login
 
 **Options:**
 
-| Flag           | Description                                                         |
-| -------------- | ------------------------------------------------------------------- |
-| `--no-browser` | Print the login link instead of opening a browser (useful over SSH) |
-| `--timeout`    | How long to wait for the browser callback (default 5m)              |
+| Flag                | Description                                                         |
+| ------------------- | ------------------------------------------------------------------- |
+| `--no-browser`      | Print the login link instead of opening a browser (useful over SSH) |
+| `--timeout`         | How long to wait for the browser callback (default 5m)              |
+| `--oauth`           | Sign in with OAuth instead of getting an API key                    |
+| `--oauth-client-id` | The OAuth client to sign in as (default `dr-cli`); needs `--oauth`  |
 
 **What happens:**
 
@@ -57,10 +59,83 @@ dr auth login
    profile chosen with `--profile`) and the config file path.
 
 > [!NOTE]
-> Despite the name, this is not an OAuth grant: there is no `client_id`, no PKCE, and
+> Without `--oauth`, this is not an OAuth grant: there is no `client_id`, no PKCE, and
 > no authorization-code exchange. DataRobot returns the API key directly to the local
 > callback server. The port is fixed at `51164` because the web app's redirect target
 > is part of the contract, so there is no fallback port.
+
+**OAuth sign-in (Agent Runtime Grid):**
+
+Installs without API keys, such as the Agent Runtime Grid, sign the CLI in with OAuth.
+Pass `--oauth`. The CLI signs in as the client `dr-cli`; pass `--oauth-client-id` if
+your org registered the CLI under another name:
+
+```bash
+dr auth login https://grid.example.com --oauth
+```
+
+Scripts that run `dr` unchanged can set `DATAROBOT_CLI_OAUTH=true` instead of `--oauth`, and
+`DATAROBOT_CLI_OAUTH_CLIENT_ID` instead of `--oauth-client-id`. Both also apply when another
+command signs in on its own, such as `dr start` without credentials. Flags win over the
+variables, and neither is saved to `drconfig.yaml`.
+
+The CLI reads the install's OIDC discovery document
+(`/.well-known/openid-configuration`), opens the authorization page, and receives
+the code on `http://127.0.0.1:<any free port>/callback` (authorization code with
+PKCE). It stores the access token as `token` and, next to it, `oauth-client-id`,
+`oauth-token-endpoint`, `oauth-refresh-token` and `oauth-expiry`. Other commands
+refresh the access token on their own when it has under 5 minutes left. When the
+refresh token is refused, the CLI signs in again with the stored client ID. Two `dr`
+processes never refresh at once: they take turns on `drconfig.yaml.lock`. `dr auth login`
+without `--oauth` replaces the session with an API key; `dr auth logout` or a different
+URL clears it. `dr self config` and `--debug` hide `oauth-refresh-token`.
+
+The client is registered at Hydra as a public client: `token_endpoint_auth_method: none`,
+grant types `authorization_code` and `refresh_token`, scope `openid offline_access`,
+and redirect URI `http://127.0.0.1/callback`.
+
+Sign-in. The CLI talks only to Hydra; authn and the org's IdP (Okta, Entra ID,
+Keycloak) are behind it.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CLI as dr auth login
+    participant Browser
+    participant Hydra as Hydra (OAuth server)
+    participant authn
+    participant IdP as Org's IdP
+
+    CLI->>Hydra: GET /.well-known/openid-configuration
+    Hydra-->>CLI: authorization and token endpoints
+    CLI->>CLI: PKCE verifier, state, listen on 127.0.0.1:<free port>
+    CLI->>Browser: open /oauth2/auth (client_id, code_challenge, redirect_uri)
+    Browser->>Hydra: authorize
+    Hydra->>authn: login request
+    authn->>IdP: redirect to the org's IdP
+    IdP-->>authn: person signed in
+    authn->>Hydra: accept login and consent
+    Hydra-->>Browser: redirect to 127.0.0.1:<port>/callback?code&state
+    Browser->>CLI: code, state checked
+    CLI->>Hydra: POST /oauth2/token (code, code_verifier)
+    Hydra-->>CLI: access token (1h), refresh token
+    CLI->>CLI: save to drconfig.yaml (profile)
+```
+
+Every other command. The token is never probed with `/version/`: its expiry says
+how long it works.
+
+```mermaid
+flowchart TD
+    A[Command needs a token] --> B{Expires in over 5 min?}
+    B -- yes --> U[Send Authorization: Bearer]
+    B -- no --> C{Refresh token stored?}
+    C -- no --> L[Sign in again in the browser]
+    C -- yes --> D[POST /oauth2/token, grant_type=refresh_token]
+    D -- refused --> L
+    D -- ok --> S[Save the new access and refresh tokens<br/>Hydra refuses a used refresh token]
+    S --> U
+```
 
 **Example:**
 

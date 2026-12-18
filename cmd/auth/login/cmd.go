@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 
 	"github.com/datarobot/cli/internal/auth"
 	"github.com/datarobot/cli/internal/cli"
@@ -87,11 +86,20 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 
 	noBrowser, _ := cmd.Flags().GetBool("no-browser")
 
-	key, err := auth.RunBrowserLoginWith(cmd.Context(), datarobotHost, auth.LoginOptions{
+	clientID, err := oauthClientID(cmd)
+	if err != nil {
+		log.Error(err)
+
+		return cli.ErrSilent
+	}
+
+	opts := auth.LoginOptions{
 		NoBrowser:  noBrowser,
 		Timeout:    timeout,
 		JSONOutput: outputformat.GetFormat(cmd) == outputformat.OutputFormatJSON,
-	})
+	}
+
+	err = auth.SignIn(cmd.Context(), datarobotHost, clientID, opts)
 	if err != nil {
 		cmd.SilenceUsage = true
 
@@ -107,11 +115,9 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 		return cli.ErrSilent
 	}
 
-	if key == "" {
+	if viperx.GetString(config.DataRobotAPIKey) == "" {
 		return nil
 	}
-
-	viperx.Set(config.DataRobotAPIKey, strings.ReplaceAll(key, "\n", ""))
 
 	// The write succeeded or the error is returned; on success the single
 	// save notice names the profile and the config file the credentials
@@ -128,6 +134,39 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 	return nil
 }
 
+const (
+	oauthFlag         = config.OAuthModeKey
+	oauthClientIDFlag = "oauth-client-id"
+)
+
+// oauthClientID returns the OAuth client to sign in as, or "" for an API key.
+// Only --oauth or DATAROBOT_CLI_OAUTH picks OAuth: a session stored in the
+// profile does not. The client is --oauth-client-id, else what
+// config.RequestedOAuthClientID picks.
+func oauthClientID(cmd *cobra.Command) (string, error) {
+	useOAuth, _ := cmd.Flags().GetBool(oauthFlag)
+	useOAuth = useOAuth || viperx.GetBool(config.OAuthModeKey)
+
+	if !useOAuth {
+		if cmd.Flags().Changed(oauthClientIDFlag) {
+			return "", errors.New("--oauth-client-id needs --oauth")
+		}
+
+		return "", nil
+	}
+
+	if cmd.Flags().Changed(oauthClientIDFlag) {
+		clientID, _ := cmd.Flags().GetString(oauthClientIDFlag)
+		if clientID == "" {
+			return "", errors.New("--oauth-client-id must not be empty")
+		}
+
+		return clientID, nil
+	}
+
+	return config.RequestedOAuthClientID(true), nil
+}
+
 func Cmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "login [url]",
@@ -140,7 +179,12 @@ This command will:
   3. Securely store your API key for future CLI operations.
 
 If the browser cannot be opened, the CLI prints a link to open yourself. Pass
---no-browser to skip the browser launch entirely, which is useful over SSH.`,
+--no-browser to skip the browser launch entirely, which is useful over SSH.
+
+On installs that issue no API keys, such as the Agent Runtime Grid, pass
+--oauth. The CLI then signs in with OAuth as the client named by
+--oauth-client-id and refreshes its token on its own. Without --oauth, login
+gets an API key, also on a profile that used OAuth before.`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE:          RunE,
@@ -154,6 +198,10 @@ If the browser cannot be opened, the CLI prints a link to open yourself. Pass
 	// per-invocation flag and must never be persisted to drconfig.yaml.
 	cmd.Flags().Bool("no-browser", false, "print the login link instead of opening a browser")
 	cmd.Flags().Duration("timeout", 0, "how long to wait for the browser callback (default 5m)")
+	cmd.Flags().Bool(oauthFlag, false,
+		"sign in with OAuth instead of getting an API key, on installs without API keys such as the Agent Runtime Grid (env DATAROBOT_CLI_OAUTH)")
+	cmd.Flags().String(oauthClientIDFlag, "",
+		"the OAuth client to sign in as (default dr-cli, env DATAROBOT_CLI_OAUTH_CLIENT_ID); needs --oauth")
 
 	return cmd
 }

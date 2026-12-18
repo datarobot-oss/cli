@@ -110,7 +110,7 @@ func TestEnsureAuthenticated_MissingCredentials(t *testing.T) {
 	os.Unsetenv("DATAROBOT_API_TOKEN")
 
 	// Mock the callback to simulate failure to retrieve API key.
-	APIKeyCallbackFunc = func(_ context.Context, _ string) (string, error) {
+	APIKeyCallbackFunc = func(_ context.Context, _ string, _ LoginOptions) (string, error) {
 		return "", errors.New("simulated authentication failure")
 	}
 
@@ -130,7 +130,7 @@ func TestEnsureAuthenticated_LoginTimeoutPrintsHelp(t *testing.T) {
 	viperx.Set(config.DataRobotAPIKey, "")
 	os.Unsetenv("DATAROBOT_API_TOKEN")
 
-	APIKeyCallbackFunc = func(_ context.Context, _ string) (string, error) {
+	APIKeyCallbackFunc = func(_ context.Context, _ string, _ LoginOptions) (string, error) {
 		return "", ErrLoginTimedOut
 	}
 
@@ -155,7 +155,7 @@ func TestEnsureAuthenticated_ExpiredCredentials(t *testing.T) {
 	assert.Empty(t, apiKey, "Expected GetAPIKey to return empty string for expired token")
 
 	// Mock the callback to simulate failure to refresh expired credentials.
-	APIKeyCallbackFunc = func(_ context.Context, _ string) (string, error) {
+	APIKeyCallbackFunc = func(_ context.Context, _ string, _ LoginOptions) (string, error) {
 		return "", errors.New("simulated authentication failure")
 	}
 
@@ -207,7 +207,7 @@ func TestEnsureAuthenticated_EnvInvalidStoredValid(t *testing.T) {
 	t.Setenv("DATAROBOT_API_TOKEN", "expired-token")
 
 	// The login flow must not start either; fail the test if it does.
-	APIKeyCallbackFunc = func(_ context.Context, _ string) (string, error) {
+	APIKeyCallbackFunc = func(_ context.Context, _ string, _ LoginOptions) (string, error) {
 		t.Error("login flow must not start when explicit env credentials fail")
 
 		return "", errors.New("unexpected login flow")
@@ -641,7 +641,7 @@ func TestEnsureAuthenticated_NoTokenBadEndpoint(t *testing.T) {
 	viperx.Set(config.DataRobotAPIKey, "")
 
 	loginStarted := false
-	APIKeyCallbackFunc = func(_ context.Context, _ string) (string, error) {
+	APIKeyCallbackFunc = func(_ context.Context, _ string, _ LoginOptions) (string, error) {
 		loginStarted = true
 
 		return "fresh-token", nil
@@ -666,7 +666,7 @@ func TestEnsureAuthenticated_StoredProfileServerError(t *testing.T) {
 	viperx.Set(config.DataRobotURL, server.URL+"/api/v2")
 	viperx.Set(config.DataRobotAPIKey, "valid-token")
 
-	APIKeyCallbackFunc = func(_ context.Context, _ string) (string, error) {
+	APIKeyCallbackFunc = func(_ context.Context, _ string, _ LoginOptions) (string, error) {
 		t.Error("login flow must not start when the instance never judged the token")
 
 		return "", errors.New("unexpected login flow")
@@ -688,7 +688,7 @@ func TestEnsureAuthenticated_StoredProfileRejected(t *testing.T) {
 	viperx.Set(config.DataRobotAPIKey, "expired-token")
 
 	loginStarted := false
-	APIKeyCallbackFunc = func(_ context.Context, _ string) (string, error) {
+	APIKeyCallbackFunc = func(_ context.Context, _ string, _ LoginOptions) (string, error) {
 		loginStarted = true
 
 		return "fresh-token", nil
@@ -715,7 +715,7 @@ func TestEnsureAuthenticated_StoredProfile403(t *testing.T) {
 	viperx.Set(config.DataRobotURL, server.URL+"/api/v2")
 	viperx.Set(config.DataRobotAPIKey, "valid-token")
 
-	APIKeyCallbackFunc = func(_ context.Context, _ string) (string, error) {
+	APIKeyCallbackFunc = func(_ context.Context, _ string, _ LoginOptions) (string, error) {
 		t.Error("login flow must not start on a 403; a fresh key would 403 too")
 
 		return "", errors.New("unexpected login flow")
@@ -737,7 +737,7 @@ func TestEnsureAuthenticated_NoStoredToken(t *testing.T) {
 	viperx.Set(config.DataRobotAPIKey, "")
 
 	loginStarted := false
-	APIKeyCallbackFunc = func(_ context.Context, _ string) (string, error) {
+	APIKeyCallbackFunc = func(_ context.Context, _ string, _ LoginOptions) (string, error) {
 		loginStarted = true
 
 		return "fresh-token", nil
@@ -1121,7 +1121,7 @@ func TestEnsureAuthenticatedE_ReturnsErrSilent(t *testing.T) {
 	t.Setenv("DATAROBOT_ENDPOINT", server.URL+"/api/v2")
 	t.Setenv("DATAROBOT_API_TOKEN", "expired-token")
 
-	APIKeyCallbackFunc = func(_ context.Context, _ string) (string, error) {
+	APIKeyCallbackFunc = func(_ context.Context, _ string, _ LoginOptions) (string, error) {
 		t.Error("login flow must not start when explicit env credentials fail")
 
 		return "", errors.New("unexpected login flow")
