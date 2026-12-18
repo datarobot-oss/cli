@@ -1560,7 +1560,7 @@ func beforeAnything(loaded Loaded, live Live, plan Plan, result Result, opts Opt
 	// once rather than per branch: a stopped workload with drift now reaches
 	// both the start and the roll, each of which used to verify for itself,
 	// and the check is a round trip per reference.
-	if err := verifyCredentials(credentialRefs(loaded, plan), result.Name); err != nil {
+	if err := verifyCredentials(credentialRefs(loaded, plan), result.Name, manifest.FileNameFor(loaded.Environment)); err != nil {
 		return false, err
 	}
 
@@ -1635,7 +1635,7 @@ func previewCredentials(loaded Loaded, plan Plan, workloadName string) error {
 		}
 	}
 
-	return verifyCredentials(concrete, workloadName)
+	return verifyCredentials(concrete, workloadName, manifest.FileNameFor(loaded.Environment))
 }
 
 // announce prints the plan and says whether the run may carry it out, which is
