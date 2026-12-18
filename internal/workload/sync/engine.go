@@ -47,14 +47,7 @@ type Options struct {
 	// never be treated as a preview mode: previewOnly must not consider it,
 	// and a Verify run without DryRun/ShowDiffs still reaches Execute.
 	Verify bool
-
-	// Env is the environment whose state the engine reads and writes, "" for
-	// the default. It must have passed manifest.ValidateEnv.
-	Env string
 }
-
-// env is the environment the engine works in, "" for the default.
-func (e *Engine) env() string { return e.opts.Env }
 
 // Result is the outcome of a successful sync.
 type Result struct {
@@ -127,8 +120,10 @@ func defaultDeps() Deps {
 // Engine wires the sync pipeline. Construct with New, call Plan, Execute,
 // or Run, then Close to release the project lock.
 type Engine struct {
-	projectDir string
-	opts       Options
+	// target is the project directory and the environment whose state the
+	// engine reads and writes.
+	target wapi.Target
+	opts   Options
 
 	files     filesapi.Client
 	artifacts artifactStore
@@ -183,16 +178,16 @@ type Engine struct {
 	lockfileHint      string
 }
 
-// New constructs an Engine bound to projectDir with production deps.
-func New(projectDir string, opts Options) (*Engine, error) {
-	return newWithDeps(projectDir, opts, defaultDeps())
+// New constructs an Engine bound to a project environment with production deps.
+func New(t wapi.Target, opts Options) (*Engine, error) {
+	return newWithDeps(t, opts, defaultDeps())
 }
 
 // newWithDeps is the test seam: callers in this package supply a custom
 // Deps to inject fakes for Files, Artifacts, or Now.
-func newWithDeps(projectDir string, opts Options, deps Deps) (*Engine, error) {
-	if projectDir == "" {
-		return nil, errors.New("sync.New: projectDir is required")
+func newWithDeps(t wapi.Target, opts Options, deps Deps) (*Engine, error) {
+	if t.Dir == "" {
+		return nil, errors.New("sync.New: project directory is required")
 	}
 
 	if deps.Lockfile == nil {
@@ -204,7 +199,7 @@ func newWithDeps(projectDir string, opts Options, deps Deps) (*Engine, error) {
 	}
 
 	return &Engine{
-		projectDir:      projectDir,
+		target:          t,
 		opts:            opts,
 		files:           deps.Files,
 		artifacts:       deps.Artifacts,
@@ -382,7 +377,7 @@ func (e *Engine) releaseLock() error {
 	e.lock = nil
 
 	if err != nil {
-		log.Warn("failed to release sync lock", "err", err, "project", e.projectDir)
+		log.Warn("failed to release sync lock", "err", err, "project", e.target.Dir)
 	}
 
 	return err

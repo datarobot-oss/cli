@@ -66,13 +66,24 @@ const (
 	historyRotateBytes int64 = 1 << 20
 )
 
-// Dir is the directory holding this project's machine-managed sync state:
-// <projectDir>/.datarobot/workload, falling back to a legacy <projectDir>/.wapi
-// that EnsureMigrated has not moved yet. The fallback is a stat rather than
-// cached state, so a migration that cannot complete degrades to reading the
-// old location instead of failing the command. It can go once the workload
-// feature gate is removed.
-func Dir(projectDir string) string {
+// Target is one environment of one project: the pair every state path, state
+// file and next-step hint depends on. Env is "" for the default environment,
+// and otherwise must have passed manifest.ValidateEnv, since it becomes a path
+// segment. Functions that need both take a Target instead of a directory and
+// an environment string, so a caller cannot pass the directory and forget the
+// environment.
+type Target struct {
+	Dir string
+	Env string
+}
+
+// defaultDir is the directory holding the default environment's machine-managed
+// sync state: <projectDir>/.datarobot/workload, falling back to a legacy
+// <projectDir>/.wapi that EnsureMigrated has not moved yet. The fallback is a
+// stat rather than cached state, so a migration that cannot complete degrades
+// to reading the old location instead of failing the command. It can go once
+// the workload feature gate is removed.
+func defaultDir(projectDir string) string {
 	current := filepath.Join(projectDir, RootDirName, StateDirName)
 	if fsutil.DirExists(current) {
 		return current
@@ -89,15 +100,21 @@ func legacyDir(projectDir string) string {
 	return filepath.Join(projectDir, LegacyDirName)
 }
 
-// RollbackDir is the sync engine's backup tree for a single run. Callers go
-// through this rather than joining the name themselves.
-func RollbackDir(projectDir string) string {
-	return RollbackDirEnv(projectDir, "")
+// StateDir is the directory holding the environment's sync state: the default
+// state directory for the default environment and
+// <Dir>/.datarobot/workload-envs/<Env> otherwise.
+func (t Target) StateDir() string {
+	if t.Env == "" {
+		return defaultDir(t.Dir)
+	}
+
+	return filepath.Join(t.Dir, RootDirName, EnvsDirName, t.Env)
 }
 
-// RollbackDirEnv is RollbackDir for one environment.
-func RollbackDirEnv(projectDir, env string) string {
-	return filepath.Join(EnvDir(projectDir, env), RollbackDirName)
+// RollbackDir is the sync engine's backup tree for a single run. Callers go
+// through this rather than joining the name themselves.
+func (t Target) RollbackDir() string {
+	return filepath.Join(t.StateDir(), RollbackDirName)
 }
 
 // StaleRollbackDirs lists every place a rollback tree from a crashed sync
@@ -105,64 +122,41 @@ func RollbackDirEnv(projectDir, env string) string {
 // RollbackDir alone because a sync that crashed before the state directory
 // moved leaves its backups under the legacy path, where nothing will relocate
 // them if a current directory also exists. They are the only copy of the
-// user's overwritten files.
-func StaleRollbackDirs(projectDir string) []string {
-	return StaleRollbackDirsEnv(projectDir, "")
-}
-
-// StaleRollbackDirsEnv is StaleRollbackDirs for one environment. A named
-// environment has no legacy location, so it lists only its own tree.
-func StaleRollbackDirsEnv(projectDir, env string) []string {
-	if env != "" {
-		return []string{filepath.Join(EnvDir(projectDir, env), RollbackDirName)}
+// user's overwritten files. A named environment has no legacy location, so it
+// lists only its own tree.
+func (t Target) StaleRollbackDirs() []string {
+	if t.Env != "" {
+		return []string{t.RollbackDir()}
 	}
 
-	current := filepath.Join(projectDir, RootDirName, StateDirName, RollbackDirName)
-	legacy := filepath.Join(legacyDir(projectDir), RollbackDirName)
+	current := filepath.Join(t.Dir, RootDirName, StateDirName, RollbackDirName)
+	legacy := filepath.Join(legacyDir(t.Dir), RollbackDirName)
 
 	return []string{current, legacy}
 }
 
-// ConfigPath is the project's config.json, exported so commands can name the
-// real file when wrapping a read error rather than hard-coding a path.
-func ConfigPath(projectDir string) string {
-	return configPath(projectDir, "")
+// ConfigPath is the environment's config.json, exported so commands can name
+// the real file when wrapping a read error rather than hard-coding a path.
+func (t Target) ConfigPath() string {
+	return filepath.Join(t.StateDir(), configFile)
 }
 
-// ConfigPathEnv is ConfigPath for one environment.
-func ConfigPathEnv(projectDir, env string) string {
-	return configPath(projectDir, env)
+// ManifestPath is the environment's manifest.json, exported for the same
+// reason as ConfigPath: diagnostics should name the real file, not re-derive it.
+func (t Target) ManifestPath() string {
+	return filepath.Join(t.StateDir(), manifestFile)
 }
 
-// ManifestPath is the project's manifest.json, exported for the same reason
-// as ConfigPath: diagnostics should name the real file, not re-derive it.
-func ManifestPath(projectDir string) string {
-	return manifestPath(projectDir, "")
+func (t Target) historyPath() string {
+	return filepath.Join(t.StateDir(), HistoryFile)
 }
 
-// ManifestPathEnv is ManifestPath for one environment.
-func ManifestPathEnv(projectDir, env string) string {
-	return manifestPath(projectDir, env)
+func (t Target) historyBackupPath() string {
+	return filepath.Join(t.StateDir(), historyBackupFile)
 }
 
-func configPath(projectDir, env string) string {
-	return filepath.Join(EnvDir(projectDir, env), configFile)
-}
-
-func manifestPath(projectDir, env string) string {
-	return filepath.Join(EnvDir(projectDir, env), manifestFile)
-}
-
-func historyPath(projectDir, env string) string {
-	return filepath.Join(EnvDir(projectDir, env), HistoryFile)
-}
-
-func historyBackupPath(projectDir, env string) string {
-	return filepath.Join(EnvDir(projectDir, env), historyBackupFile)
-}
-
-func gitignorePath(projectDir, env string) string {
-	return filepath.Join(EnvDir(projectDir, env), gitignoreFile)
+func (t Target) gitignorePath() string {
+	return filepath.Join(t.StateDir(), gitignoreFile)
 }
 
 // The ignore file lives at the project root, not inside the state directory:
@@ -172,43 +166,31 @@ func ignorePath(projectDir string) string {
 	return filepath.Join(projectDir, ignore.FileName)
 }
 
-// EnvDir is the state directory of one environment: Dir for the default
-// environment ("") and <projectDir>/.datarobot/workload-envs/<env> otherwise.
-// env must already have passed manifest.ValidateEnv, since it becomes a path
-// segment.
-func EnvDir(projectDir, env string) string {
-	if env == "" {
-		return Dir(projectDir)
+// Exists reports whether the environment is linked. The default environment
+// is linked at either the current or the legacy location. False if the path is
+// a file rather than a directory.
+func (t Target) Exists() bool {
+	return fsutil.DirExists(t.StateDir())
+}
+
+// StateDirs is every state directory the environment has, for a caller
+// removing its state rather than reading it. The default environment has its
+// current and its legacy directory: defaultDir prefers the current one, and a
+// legacy tree left beside it would be found again once the current one is
+// gone. A named environment has its own directory when it exists, nothing
+// otherwise.
+func (t Target) StateDirs() []string {
+	if t.Env != "" {
+		if dir := t.StateDir(); fsutil.DirExists(dir) {
+			return []string{dir}
+		}
+
+		return nil
 	}
 
-	return filepath.Join(projectDir, RootDirName, EnvsDirName, env)
-}
-
-// Exists reports whether the project's default environment is linked, at either
-// the current or the legacy location. False if the path is a file rather than a
-// directory.
-func Exists(projectDir string) bool {
-	return fsutil.DirExists(Dir(projectDir))
-}
-
-// ExistsEnv reports whether an environment is linked. The default environment
-// ("") defers to Exists.
-func ExistsEnv(projectDir, env string) bool {
-	if env == "" {
-		return Exists(projectDir)
-	}
-
-	return fsutil.DirExists(EnvDir(projectDir, env))
-}
-
-// StateDirs is every state directory the project has, current and legacy,
-// for a caller removing the project's state rather than reading it: Dir
-// prefers the current one, and a legacy tree left beside it would be found
-// again once the current one is gone.
-func StateDirs(projectDir string) []string {
 	var dirs []string
 
-	for _, dir := range []string{filepath.Join(projectDir, RootDirName, StateDirName), legacyDir(projectDir)} {
+	for _, dir := range []string{filepath.Join(t.Dir, RootDirName, StateDirName), legacyDir(t.Dir)} {
 		if fsutil.DirExists(dir) {
 			dirs = append(dirs, dir)
 		}
@@ -217,39 +199,15 @@ func StateDirs(projectDir string) []string {
 	return dirs
 }
 
-// StateDirsEnv is StateDirs for one environment: its own directory when it
-// exists, nothing otherwise.
-func StateDirsEnv(projectDir, env string) []string {
-	if env == "" {
-		return StateDirs(projectDir)
-	}
-
-	if dir := EnvDir(projectDir, env); fsutil.DirExists(dir) {
-		return []string{dir}
-	}
-
-	return nil
-}
-
 // CheckoutsDir is the parent directory holding read-only version snapshots
 // produced by `dr artifact code checkout`. Each snapshot is a sub-directory
 // named after the full catalog version ID.
-func CheckoutsDir(projectDir string) string {
-	return CheckoutsDirEnv(projectDir, "")
-}
-
-// CheckoutsDirEnv is CheckoutsDir for one environment.
-func CheckoutsDirEnv(projectDir, env string) string {
-	return filepath.Join(EnvDir(projectDir, env), CheckoutsDirName)
+func (t Target) CheckoutsDir() string {
+	return filepath.Join(t.StateDir(), CheckoutsDirName)
 }
 
 // CheckoutDir is the snapshot directory for a single version, identified by
 // its full catalog version ID.
-func CheckoutDir(projectDir, versionID string) string {
-	return CheckoutDirEnv(projectDir, "", versionID)
-}
-
-// CheckoutDirEnv is CheckoutDir for one environment.
-func CheckoutDirEnv(projectDir, env, versionID string) string {
-	return filepath.Join(CheckoutsDirEnv(projectDir, env), versionID)
+func (t Target) CheckoutDir(versionID string) string {
+	return filepath.Join(t.CheckoutsDir(), versionID)
 }

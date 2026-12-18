@@ -121,12 +121,14 @@ func runInit(cmd *cobra.Command, args []string, outputFormat outputformat.Output
 		return err
 	}
 
+	t := wapi.Target{Dir: dir, Env: env}
+
 	if env == "" {
 		format.StateNotice(cmd.ErrOrStderr(), wapi.EnsureMigrated(dir))
 	}
 
-	if wapi.ExistsEnv(dir, env) {
-		return alreadyLinked(cmd, dir, env, givenArtifactID(args), outputFormat)
+	if t.Exists() {
+		return alreadyLinked(cmd, t, givenArtifactID(args), outputFormat)
 	}
 
 	artifactID, err := dirprompt.ResolveArtifactID(args, yes, dirprompt.Ask)
@@ -147,32 +149,31 @@ func runInit(cmd *cobra.Command, args []string, outputFormat outputformat.Output
 
 	codeRef := workload.ExtractCodeRef(*art)
 	opts := buildInitOptions(artifactID, codeRef)
-	opts.Env = env
 
-	if err := wapi.Initialize(dir, opts); err != nil {
+	if err := wapi.Initialize(t, opts); err != nil {
 		if errors.Is(err, wapi.ErrAlreadyLinked) {
-			return alreadyLinked(cmd, dir, env, artifactID, outputFormat)
+			return alreadyLinked(cmd, t, artifactID, outputFormat)
 		}
 
 		return err
 	}
 
-	return finishInit(cmd, dir, env, *art, portable, outputFormat)
+	return finishInit(cmd, t, *art, portable, outputFormat)
 }
 
 func finishInit(
-	cmd *cobra.Command, dir, env string, art workload.Artifact, portable *portableManifest,
+	cmd *cobra.Command, t wapi.Target, art workload.Artifact, portable *portableManifest,
 	outputFormat outputformat.OutputFormat,
 ) error {
-	result := newInitResult(art, dir)
-	result.env = env
+	result := newInitResult(art, t.Dir)
+	result.env = t.Env
 
 	if withManifest, _ := cmd.Flags().GetBool(withManifestFlag); withManifest && portable == nil {
 		result.ManifestStatus = manifestNone
 	}
 
 	if portable != nil {
-		if err := portable.write(cmd.ErrOrStderr(), dir, env, &result); err != nil {
+		if err := portable.write(cmd.ErrOrStderr(), t, &result); err != nil {
 			result.ManifestStatus = manifestFailed
 
 			// The link exists; keep stdout informative for JSON consumers.
@@ -185,7 +186,7 @@ func finishInit(
 
 		fmt.Fprintf(cmd.ErrOrStderr(),
 			"To deploy this to another install, delete %s first: it names this install's artifact.\n",
-			wapi.EnvDir(dir, env))
+			t.StateDir())
 	}
 
 	return renderInitResult(cmd.ErrOrStderr(), outputFormat, result)
@@ -243,14 +244,14 @@ func buildInitOptions(artifactID string, codeRef *workload.DatarobotCodeRef) wap
 func reportAlreadyLinked(cmd *cobra.Command, dir, givenID string, outputFormat outputformat.OutputFormat) error {
 	stderr := cmd.ErrOrStderr()
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	if err != nil {
 		// Corrupt config: cannot read the linked artifact id. Do NOT fetch;
 		// report unreadable, remedy names doctor --relink, never deletion.
 		// The underlying LoadConfig error is wrapped so the user sees the
 		// root cause (e.g. JSON parse error), and the config path is included
 		// in both text and JSON stderr so the user knows which file is bad.
-		configPath := wapi.ConfigPath(dir)
+		configPath := wapi.Target{Dir: dir}.ConfigPath()
 
 		wrappedErr := fmt.Errorf("init aborted: project already linked (config unreadable at %s): %w", configPath, err)
 
@@ -307,10 +308,10 @@ func reportAlreadyLinked(cmd *cobra.Command, dir, givenID string, outputFormat o
 // alreadyLinked reports a project that is already linked. The relink offer and
 // the doctor remedies it carries work on the default environment only, so a
 // named environment gets the plain fact and where its state is.
-func alreadyLinked(cmd *cobra.Command, dir, env, givenID string, outputFormat outputformat.OutputFormat) error {
-	if env == "" {
-		return reportAlreadyLinked(cmd, dir, givenID, outputFormat)
+func alreadyLinked(cmd *cobra.Command, t wapi.Target, givenID string, outputFormat outputformat.OutputFormat) error {
+	if t.Env == "" {
+		return reportAlreadyLinked(cmd, t.Dir, givenID, outputFormat)
 	}
 
-	return fmt.Errorf("environment %q is already linked; its state is in %s", env, wapi.EnvDir(dir, env))
+	return fmt.Errorf("environment %q is already linked; its state is in %s", t.Env, t.StateDir())
 }

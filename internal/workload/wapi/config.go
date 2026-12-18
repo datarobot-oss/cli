@@ -61,17 +61,12 @@ type Config struct {
 	ExecutableUnreported bool `json:"executableUnreported,omitempty"`
 }
 
-// LoadConfig reads and parses the project's config.json. Returns ErrNotInitialized if
+// LoadConfig reads and parses the environment's config.json. Returns ErrNotInitialized if
 // the state directory (or config.json inside it) is missing, and a *CorruptedError
 // wrapping parse or semantic validation failures if the file is unreadable,
 // malformed, or invalid.
-func LoadConfig(projectDir string) (Config, error) {
-	return LoadConfigEnv(projectDir, "")
-}
-
-// LoadConfigEnv is LoadConfig for one environment.
-func LoadConfigEnv(projectDir, env string) (Config, error) {
-	path := configPath(projectDir, env)
+func (t Target) LoadConfig() (Config, error) {
+	path := t.ConfigPath()
 
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -95,15 +90,10 @@ func LoadConfigEnv(projectDir, env string) (Config, error) {
 	return cfg, nil
 }
 
-// SaveConfig atomically writes the config to the project's config.json. Returns
-// ErrNotInitialized if the state directory does not exist.
-func SaveConfig(projectDir string, c Config) error {
-	return SaveConfigEnv(projectDir, "", c)
-}
-
-// SaveConfigEnv is SaveConfig for one environment.
-func SaveConfigEnv(projectDir, env string, c Config) error {
-	if err := writeConfig(projectDir, env, c); err != nil {
+// SaveConfig atomically writes the config to the environment's config.json.
+// Returns ErrNotInitialized if the state directory does not exist.
+func (t Target) SaveConfig(c Config) error {
+	if err := t.writeConfig(c); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return ErrNotInitialized
 		}
@@ -117,13 +107,13 @@ func SaveConfigEnv(projectDir, env string, c Config) error {
 // writeConfig writes the config to config.json. Shared by SaveConfig (which
 // maps os.ErrNotExist → ErrNotInitialized) and by Initialize (which has
 // just mkdir'd the state directory, so that error can't occur).
-func writeConfig(projectDir, env string, c Config) error {
+func (t Target) writeConfig(c Config) error {
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
 	}
 
-	return fsutil.AtomicWriteFile(configPath(projectDir, env), data)
+	return fsutil.AtomicWriteFile(t.ConfigPath(), data)
 }
 
 // stringPtr lets callers express "absent" as nil so optional Config fields

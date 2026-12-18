@@ -34,7 +34,7 @@ import (
 func remoteFromBase(t *testing.T, dir string, runSh []byte, runShExec bool) map[string]filesapi.FileMeta {
 	t.Helper()
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	remote := map[string]filesapi.FileMeta{}
@@ -130,7 +130,7 @@ func TestEngine_PushOnlyBackfillLeavesSkippedBitsUnknown(t *testing.T) {
 		}
 	}
 
-	e, err := newWithDeps(dir, Options{Yes: true, PushOnly: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true, PushOnly: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{GetFn: func(id string) (*workload.Artifact, error) {
 			return draftArtifact(id, "cid", "v1"), nil
@@ -146,7 +146,7 @@ func TestEngine_PushOnlyBackfillLeavesSkippedBitsUnknown(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, plan.Skipped, 1)
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 	assert.Nil(t, m.Files["run.sh"].Executable, "a set-aside file's bit is not recorded")
 }
@@ -162,7 +162,7 @@ func TestEngine_OldServerRecordsNoBitAndStopsListing(t *testing.T) {
 	require.NoError(t, os.Chmod(filepath.Join(dir, "run.sh"), 0o755))
 
 	// The catalog holds every synced file, and reports no bits.
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	v1 := map[string]filesapi.FileMeta{}
@@ -178,7 +178,7 @@ func TestEngine_OldServerRecordsNoBitAndStopsListing(t *testing.T) {
 	assert.Equal(t, 1, result.UploadedCount)
 	assert.Empty(t, result.ExecutableNotice, "the bit never reached the catalog")
 
-	m, err = wapi.LoadManifest(dir)
+	m, err = wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 	assert.Nil(t, m.Files["run.sh"].Executable)
 
@@ -188,7 +188,7 @@ func TestEngine_OldServerRecordsNoBitAndStopsListing(t *testing.T) {
 	require.NoError(t, first.Close())
 	assert.Equal(t, 1, fake.AllFilesCalls(), "the unknown bit triggers one listing")
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 	assert.True(t, cfg.ExecutableUnreported)
 

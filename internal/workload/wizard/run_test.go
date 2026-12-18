@@ -25,6 +25,7 @@ import (
 
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,7 +33,7 @@ import (
 // headless is a run that never prompts, which is what every test here wants:
 // the terminal path is exercised through the flow model instead.
 func headless(dir string, answers Answers) Options {
-	return Options{Dir: dir, NonInteractive: true, Answers: answers, Stderr: &bytes.Buffer{}}
+	return Options{Target: wapi.Target{Dir: dir}, NonInteractive: true, Answers: answers, Stderr: &bytes.Buffer{}}
 }
 
 // stubLive points the binding path at fixed documents.
@@ -81,7 +82,7 @@ func TestRun_ProbeFlagOnAnUnmodelledProbeIsRefused(t *testing.T) {
 		"a path":   {WorkloadID: "68b0c1d2e3f4a5b6c7d8e9f0", HealthPath: "/ready"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Run(Options{Dir: dir, NonInteractive: true, Answers: answers})
+			_, err := Run(Options{Target: wapi.Target{Dir: dir}, NonInteractive: true, Answers: answers})
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "readiness probe with no path")
@@ -91,7 +92,7 @@ func TestRun_ProbeFlagOnAnUnmodelledProbeIsRefused(t *testing.T) {
 
 	// Binding without saying anything about the probe still works, and keeps it.
 	result, err := Run(Options{
-		Dir: dir, NonInteractive: true,
+		Target: wapi.Target{Dir: dir}, NonInteractive: true,
 		Answers: Answers{WorkloadID: "68b0c1d2e3f4a5b6c7d8e9f0"},
 		DryRun:  true,
 	})
@@ -500,7 +501,7 @@ func TestRun_CancelledWritesNothing(t *testing.T) {
 
 	dir := writeDockerfile(t, t.TempDir(), "FROM scratch\n")
 
-	_, err := Run(Options{Dir: dir, Stderr: &bytes.Buffer{}})
+	_, err := Run(Options{Target: wapi.Target{Dir: dir}, Stderr: &bytes.Buffer{}})
 	require.ErrorIs(t, err, ErrCancelled)
 
 	assert.NoFileExists(t, manifest.Path(dir))
@@ -524,7 +525,7 @@ func TestRun_NoTerminalNeverPrompts(t *testing.T) {
 
 	dir := writeDockerfile(t, t.TempDir(), "FROM scratch\n")
 
-	_, err := Run(Options{Dir: dir, Answers: Answers{Name: "my-app"}, Stderr: &bytes.Buffer{}})
+	_, err := Run(Options{Target: wapi.Target{Dir: dir}, Answers: Answers{Name: "my-app"}, Stderr: &bytes.Buffer{}})
 	require.NoError(t, err)
 }
 
@@ -732,7 +733,7 @@ func TestRun_HeadlessWarnsAboutASuspectDirectory(t *testing.T) {
 	// fails on its own terms. The warning must land first: it names the fix
 	// (--dir web) for the failure that follows.
 	_, err := Run(Options{
-		Dir: dir, NonInteractive: true, Stderr: &stderr,
+		Target: wapi.Target{Dir: dir}, NonInteractive: true, Stderr: &stderr,
 		Answers: Answers{Name: "my-app", BuildMode: manifest.BuildModeDockerfile},
 	})
 	require.Error(t, err, "no Dockerfile here; the warning explains why")
@@ -759,7 +760,7 @@ func TestRun_HeadlessWarnsWhenTheDeployWillGenerateTheLock(t *testing.T) {
 
 	var stderr bytes.Buffer
 
-	_, err := Run(Options{Dir: unlocked, NonInteractive: true, Stderr: &stderr, Answers: answers})
+	_, err := Run(Options{Target: wapi.Target{Dir: unlocked}, NonInteractive: true, Stderr: &stderr, Answers: answers})
 	require.NoError(t, err)
 	assert.Contains(t, stderr.String(), "Warning: pyproject.toml has no uv.lock")
 	assert.Contains(t, stderr.String(), "commit it")
@@ -771,7 +772,7 @@ func TestRun_HeadlessWarnsWhenTheDeployWillGenerateTheLock(t *testing.T) {
 
 	stderr.Reset()
 
-	_, err = Run(Options{Dir: locked, NonInteractive: true, Stderr: &stderr, Answers: answers})
+	_, err = Run(Options{Target: wapi.Target{Dir: locked}, NonInteractive: true, Stderr: &stderr, Answers: answers})
 	require.NoError(t, err)
 	assert.NotContains(t, stderr.String(), "uv.lock")
 }
@@ -787,7 +788,7 @@ func TestRun_HeadlessImageModeSkipsTheSuspectDirWarning(t *testing.T) {
 	var stderr bytes.Buffer
 
 	_, err := Run(Options{
-		Dir: dir, NonInteractive: true, Stderr: &stderr,
+		Target: wapi.Target{Dir: dir}, NonInteractive: true, Stderr: &stderr,
 		Answers: Answers{Name: "my-app", BuildMode: manifest.BuildModeImage, Image: "registry/team/app:v1"},
 	})
 	require.NoError(t, err)
@@ -803,7 +804,7 @@ func TestRun_HeadlessStaysQuietAboutAProjectRoot(t *testing.T) {
 	var stderr bytes.Buffer
 
 	_, err := Run(Options{
-		Dir: dir, NonInteractive: true, Stderr: &stderr,
+		Target: wapi.Target{Dir: dir}, NonInteractive: true, Stderr: &stderr,
 		Answers: Answers{Name: "my-app", BuildMode: manifest.BuildModeImage, Image: "registry/team/app:v1"},
 	})
 	require.NoError(t, err)
@@ -820,7 +821,7 @@ func TestRun_WritesWhereTheFlowEndedUp(t *testing.T) {
 
 	restoreFlow := SetInteractiveFlowForTest(
 		func(Options, Detected) ([]byte, manifest.Draft, string, error) {
-			draft := defaultDraft(Detect(app))
+			draft := defaultDraft(Detect(wapi.Target{Dir: app}))
 			draft.Name = "moved"
 			draft.Build = manifest.Build{Mode: manifest.BuildModeImage, ImageURI: "registry/team/app:v1"}
 
@@ -835,7 +836,7 @@ func TestRun_WritesWhereTheFlowEndedUp(t *testing.T) {
 
 	var stderr bytes.Buffer
 
-	result, err := Run(Options{Dir: parent, Stderr: &stderr})
+	result, err := Run(Options{Target: wapi.Target{Dir: parent}, Stderr: &stderr})
 	require.NoError(t, err)
 
 	assert.Equal(t, manifest.Path(app), result.Path)

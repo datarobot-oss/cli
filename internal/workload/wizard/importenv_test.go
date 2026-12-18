@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1281,7 +1282,7 @@ func TestReportEnvDrift_NamesBothDriftsAndTheCallersOwnCommand(t *testing.T) {
 
 	stderr := &bytes.Buffer{}
 
-	ReportEnvDrift(dir, "dr workload up", stderr, parsed)
+	ReportEnvDrift(wapi.Target{Dir: dir}, "dr workload up", stderr, parsed)
 
 	out := stderr.String()
 
@@ -1305,7 +1306,7 @@ func TestReportEnvDrift_SilentWhenTheFilesAgree(t *testing.T) {
 
 	stderr := &bytes.Buffer{}
 
-	ReportEnvDrift(dir, "dr workload up", stderr, parsed)
+	ReportEnvDrift(wapi.Target{Dir: dir}, "dr workload up", stderr, parsed)
 
 	assert.Empty(t, stderr.String())
 }
@@ -1322,7 +1323,7 @@ func TestReportEnvDrift_EmptyEnvFileReportsNoRemovals(t *testing.T) {
 
 	stderr := &bytes.Buffer{}
 
-	ReportEnvDrift(dir, "dr workload up", stderr, parsed)
+	ReportEnvDrift(wapi.Target{Dir: dir}, "dr workload up", stderr, parsed)
 
 	assert.Empty(t, stderr.String())
 }
@@ -1353,7 +1354,7 @@ func TestReportEnvDrift_LeavesTheStandingLinesToConfig(t *testing.T) {
 
 	notice := &bytes.Buffer{}
 
-	ReportEnvDrift(dir, "dr workload up", notice, parsed)
+	ReportEnvDrift(wapi.Target{Dir: dir}, "dr workload up", notice, parsed)
 
 	assert.Empty(t, notice.String(), "everything that has moved agrees")
 }
@@ -1375,7 +1376,7 @@ func TestReportEnvDrift_DoesNotCountAllOfEnvAsMissingOnAManifestNoFlagCanEdit(t 
 
 	notice := &bytes.Buffer{}
 
-	ReportEnvDrift(dir, "dr workload up", notice, parsed)
+	ReportEnvDrift(wapi.Target{Dir: dir}, "dr workload up", notice, parsed)
 
 	out := notice.String()
 
@@ -1923,7 +1924,7 @@ func TestCreate_InAnEnvironmentImportsThatEnvironmentsEnvFile(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".env.staging"), []byte("STAGING_ONLY=2\n"), 0o600))
 
 	opts := headless(dir, Answers{Name: "my-app"})
-	opts.Env = "staging"
+	opts.Target.Env = "staging"
 
 	_, err := Run(opts)
 	require.NoError(t, err)
@@ -1940,7 +1941,7 @@ func TestCreate_InAnEnvironmentWithoutItsOwnEnvFileImportsTheSharedOne(t *testin
 	writeEnvFile(t, dir, "SHARED_ONLY=1\n")
 
 	opts := headless(dir, Answers{Name: "my-app"})
-	opts.Env = "staging"
+	opts.Target.Env = "staging"
 
 	_, err := Run(opts)
 	require.NoError(t, err)
@@ -1956,7 +1957,7 @@ func TestImportEnv_InAnEnvironmentWithoutItsManifestNamesThatFile(t *testing.T) 
 	writeEnvFile(t, dir, "REGION=eu-west-1\n")
 
 	opts := syncing(dir, Answers{})
-	opts.Env = "staging"
+	opts.Target.Env = "staging"
 
 	_, err := Run(opts)
 

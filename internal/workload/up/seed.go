@@ -74,13 +74,13 @@ func seedFromLiveArtifact(loaded Loaded, live Live, opts Options) error {
 	// an empty directory reaches for the live artifact, so the reads that
 	// resolve its code run after these gates rather than before — a transient
 	// files-API failure must not block a deploy that never needed seeding.
-	if !wizard.Detect(loaded.ProjectDir).SuspectDir() {
+	if !wizard.Detect(loaded.Target).SuspectDir() {
 		// A directory that already looks like a project is the normal case: the
 		// user has the code, and the deploy reads it as it always has.
 		return nil
 	}
 
-	empty, err := looksEmpty(loaded.ProjectDir)
+	empty, err := looksEmpty(loaded.Target.Dir)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func seedFromLiveArtifact(loaded Loaded, live Live, opts Options) error {
 			"refusing to deploy: %s has files but no recognised project layout, so a deploy would roll "+
 				"whatever is here onto workload %s. Deploy from the project root, or start from an empty "+
 				"directory to pull the workload's current code first",
-			loaded.ProjectDir, name(loaded, live))
+			loaded.Target.Dir, name(loaded, live))
 	}
 
 	return pullLiveCode(loaded, live, opts)
@@ -127,7 +127,7 @@ func pullLiveCode(loaded Loaded, live Live, opts Options) error {
 		return nil
 	}
 
-	return pullCode(client, loaded.ProjectDir, codeRef, files, live, loaded, opts)
+	return pullCode(client, loaded.Target.Dir, codeRef, files, live, loaded, opts)
 }
 
 // seedApplies reports whether this run is the one shape a pull is for: a
@@ -140,7 +140,7 @@ func seedApplies(loaded Loaded, live Live) bool {
 		return false
 	}
 
-	return live.ArtifactID != "" && !projectLinkedFn(loaded.ProjectDir, loaded.Environment)
+	return live.ArtifactID != "" && !projectLinkedFn(loaded.Target)
 }
 
 // artifactCodeRef reads the code catalog behind the artifact the workload is

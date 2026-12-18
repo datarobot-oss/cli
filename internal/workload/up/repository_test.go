@@ -24,6 +24,7 @@ import (
 	"github.com/datarobot/cli/internal/drapi"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -303,7 +304,7 @@ func TestWithRepository_LeavesTheCompiledBlockAlone(t *testing.T) {
 // a repository, which is the only path that reaches the leftover-draft check.
 func builtRollInRepository(tr *track, draftRepositoryID string) fakes {
 	f := builtRoll(tr)
-	f.linked = func(string, string) bool { return true }
+	f.linked = func(wapi.Target) bool { return true }
 	f.project = syncedProject("art-abandoned")
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{
@@ -451,7 +452,7 @@ func builtRollLeavingTheLineage(tr *track) fakes {
 	const agentRepositoryID = "68c0000000000000000000f2"
 
 	f := builtRoll(tr)
-	f.linked = func(string, string) bool { return true }
+	f.linked = func(wapi.Target) bool { return true }
 	f.project = syncedProject("art-abandoned")
 	f.getArtifact = func(id string) (*workload.Artifact, error) {
 		return &workload.Artifact{

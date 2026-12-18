@@ -30,9 +30,9 @@ func TestManifestCheck_OK(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveManifest(dir, validManifest(testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(validManifest(testVersionID)))
 
-	res := (&manifestCheck{projectDir: dir}).Run(context.Background())
+	res := (&manifestCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusOK, res.Status)
 
@@ -44,7 +44,7 @@ func TestManifestCheck_FAIL_Missing(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	res := (&manifestCheck{projectDir: dir}).Run(context.Background())
+	res := (&manifestCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 
@@ -54,7 +54,7 @@ func TestManifestCheck_FAIL_Missing(t *testing.T) {
 
 	assert.True(t, res.Fixable)
 
-	wantPath, err := filepath.Abs(wapi.ManifestPath(dir))
+	wantPath, err := filepath.Abs(wapi.Target{Dir: dir}.ManifestPath())
 
 	require.NoError(t, err)
 
@@ -66,11 +66,11 @@ func TestManifestCheck_FAIL_CorruptShowsAbsolutePath(t *testing.T) {
 
 	writeStateFile(t, dir, "manifest.json", `{"version":1,`)
 
-	res := (&manifestCheck{projectDir: dir}).Run(context.Background())
+	res := (&manifestCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 
-	wantPath, err := filepath.Abs(wapi.ManifestPath(dir))
+	wantPath, err := filepath.Abs(wapi.Target{Dir: dir}.ManifestPath())
 
 	require.NoError(t, err)
 
@@ -85,11 +85,11 @@ func TestManifestCheck_FAIL_InvalidSemantics(t *testing.T) {
 
 		writeStateFile(t, dir, "manifest.json", `{"version":2,"syncedAt":null,"syncedVersionId":null,"files":{}}`)
 
-		res := (&manifestCheck{projectDir: dir}).Run(context.Background())
+		res := (&manifestCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 		assert.Equal(t, core.StatusFAIL, res.Status)
 
-		wantPath, err := filepath.Abs(wapi.ManifestPath(dir))
+		wantPath, err := filepath.Abs(wapi.Target{Dir: dir}.ManifestPath())
 
 		require.NoError(t, err)
 
@@ -102,7 +102,7 @@ func TestManifestCheck_FAIL_InvalidSemantics(t *testing.T) {
 		writeStateFile(t, dir, "manifest.json",
 			`{"version":1,"syncedAt":null,"syncedVersionId":"`+testVersionID+`","files":{}}`)
 
-		res := (&manifestCheck{projectDir: dir}).Run(context.Background())
+		res := (&manifestCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 		assert.Equal(t, core.StatusFAIL, res.Status)
 	})
@@ -113,7 +113,7 @@ func TestManifestCheck_FAIL_InvalidSemantics(t *testing.T) {
 		writeStateFile(t, dir, "manifest.json",
 			`{"version":1,"syncedAt":"2026-01-01T00:00:00Z","syncedVersionId":null,"files":{}}`)
 
-		res := (&manifestCheck{projectDir: dir}).Run(context.Background())
+		res := (&manifestCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 		assert.Equal(t, core.StatusFAIL, res.Status)
 	})
@@ -124,11 +124,11 @@ func TestManifestCheck_FAIL_InvalidSemantics(t *testing.T) {
 		writeStateFile(t, dir, "manifest.json",
 			`{"version":1,"syncedAt":null,"syncedVersionId":null,"files":{"app/main.go":{"hash":"nothex","size":3}}}`)
 
-		res := (&manifestCheck{projectDir: dir}).Run(context.Background())
+		res := (&manifestCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 		assert.Equal(t, core.StatusFAIL, res.Status)
 
-		wantPath, err := filepath.Abs(wapi.ManifestPath(dir))
+		wantPath, err := filepath.Abs(wapi.Target{Dir: dir}.ManifestPath())
 
 		require.NoError(t, err)
 
@@ -137,7 +137,7 @@ func TestManifestCheck_FAIL_InvalidSemantics(t *testing.T) {
 }
 
 func TestManifestCheck_SKIP_NotLinked(t *testing.T) {
-	res := (&manifestCheck{projectDir: t.TempDir()}).Run(context.Background())
+	res := (&manifestCheck{target: wapi.Target{Dir: t.TempDir()}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusSKIP, res.Status)
 

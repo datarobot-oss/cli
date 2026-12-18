@@ -40,10 +40,10 @@ func TestConfig_SaveLoadRoundTrip(t *testing.T) {
 		CLIVersion:          "0.2.0",
 	}
 
-	err := SaveConfig(tmp, original)
+	err := Target{Dir: tmp}.SaveConfig(original)
 	require.NoError(t, err)
 
-	got, err := LoadConfig(tmp)
+	got, err := Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, err)
 
 	assert.Equal(t, original.ArtifactID, got.ArtifactID)
@@ -59,7 +59,7 @@ func TestConfig_SaveLoadRoundTrip_NullsForEmptyOptionals(t *testing.T) {
 	tmp := t.TempDir()
 	initWapiDir(t, tmp)
 
-	err := SaveConfig(tmp, Config{
+	err := Target{Dir: tmp}.SaveConfig(Config{
 		ArtifactID:          "art-abc-123",
 		CatalogID:           nil,
 		LastSyncedVersionID: nil,
@@ -68,7 +68,7 @@ func TestConfig_SaveLoadRoundTrip_NullsForEmptyOptionals(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	raw, err := os.ReadFile(filepath.Join(Dir(tmp), configFile))
+	raw, err := os.ReadFile(filepath.Join(Target{Dir: tmp}.StateDir(), configFile))
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -80,7 +80,7 @@ func TestConfig_SaveLoadRoundTrip_NullsForEmptyOptionals(t *testing.T) {
 	assert.Nil(t, parsed["lastSyncedVersionId"])
 
 	// Round-trip still returns nil pointers.
-	got, err := LoadConfig(tmp)
+	got, err := Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, err)
 	assert.Nil(t, got.CatalogID)
 	assert.Nil(t, got.LastSyncedVersionID)
@@ -89,14 +89,14 @@ func TestConfig_SaveLoadRoundTrip_NullsForEmptyOptionals(t *testing.T) {
 func TestConfig_LoadNotInitialized(t *testing.T) {
 	tmp := t.TempDir()
 
-	_, err := LoadConfig(tmp)
+	_, err := Target{Dir: tmp}.LoadConfig()
 	assert.ErrorIs(t, err, ErrNotInitialized)
 }
 
 func TestConfig_SaveNotInitialized(t *testing.T) {
 	tmp := t.TempDir()
 
-	err := SaveConfig(tmp, Config{ArtifactID: "art-abc"})
+	err := Target{Dir: tmp}.SaveConfig(Config{ArtifactID: "art-abc"})
 	assert.ErrorIs(t, err, ErrNotInitialized)
 }
 
@@ -104,11 +104,11 @@ func TestConfig_LoadCorrupted_InvalidJSON(t *testing.T) {
 	tmp := t.TempDir()
 	initWapiDir(t, tmp)
 
-	path := filepath.Join(Dir(tmp), configFile)
+	path := filepath.Join(Target{Dir: tmp}.StateDir(), configFile)
 	err := os.WriteFile(path, []byte("not json {"), 0o644)
 	require.NoError(t, err)
 
-	_, err = LoadConfig(tmp)
+	_, err = Target{Dir: tmp}.LoadConfig()
 	require.Error(t, err)
 
 	var ce *CorruptedError
@@ -122,11 +122,11 @@ func TestConfig_LoadCorrupted_WrongType(t *testing.T) {
 	tmp := t.TempDir()
 	initWapiDir(t, tmp)
 
-	path := filepath.Join(Dir(tmp), configFile)
+	path := filepath.Join(Target{Dir: tmp}.StateDir(), configFile)
 	err := os.WriteFile(path, []byte(`{"createdAt": 42}`), 0o644)
 	require.NoError(t, err)
 
-	_, err = LoadConfig(tmp)
+	_, err = Target{Dir: tmp}.LoadConfig()
 	require.Error(t, err)
 
 	var ce *CorruptedError
@@ -173,11 +173,11 @@ func TestConfig_LoadInvalid(t *testing.T) {
 			tmp := t.TempDir()
 			initWapiDir(t, tmp)
 
-			path := filepath.Join(Dir(tmp), configFile)
+			path := filepath.Join(Target{Dir: tmp}.StateDir(), configFile)
 			err := os.WriteFile(path, []byte(tc.json), 0o644)
 			require.NoError(t, err)
 
-			_, err = LoadConfig(tmp)
+			_, err = Target{Dir: tmp}.LoadConfig()
 			require.Error(t, err)
 
 			var ce *CorruptedError

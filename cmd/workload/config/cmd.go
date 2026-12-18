@@ -34,6 +34,7 @@ import (
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/datarobot/cli/internal/telemetry"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/datarobot/cli/internal/workload/wizard"
 	"github.com/datarobot/cli/tui"
 	"github.com/spf13/cobra"
@@ -307,8 +308,7 @@ func run(cmd *cobra.Command, f flags, format outputformat.OutputFormat) error {
 	stdin := bufio.NewReader(cmd.InOrStdin())
 
 	result, err := wizard.Run(wizard.Options{
-		Dir:            dir,
-		Env:            env,
+		Target:         wapi.Target{Dir: dir, Env: env},
 		NonInteractive: yes || asJSON,
 		DryRun:         f.dryRun,
 		SyncEnv:        f.syncEnv,

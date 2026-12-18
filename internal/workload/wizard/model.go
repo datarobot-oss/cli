@@ -27,6 +27,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 )
 
 // screen is one question. The order here is the order of the design's
@@ -261,7 +262,7 @@ func (f flow) checkPrepared(content []byte) error {
 		return err
 	}
 
-	return checkRendered(content, f.detected.Dir, authorUser)
+	return checkRendered(content, f.detected.Target.Dir, authorUser)
 }
 
 // preparedBuildFailure is the build problem the spec file has in this
@@ -863,8 +864,8 @@ func (f *flow) acceptKind() (tea.Cmd, error) {
 // one's manifest. f.offer stays untouched throughout, so Escape re-poses the
 // original question.
 func (f *flow) acceptDirectory() (tea.Cmd, error) {
-	if chosen := f.choice.value(); chosen != f.detected.Dir {
-		f.detected = detectFor(chosen, f.detected.Env)
+	if chosen := f.choice.value(); chosen != f.detected.Target.Dir {
+		f.detected = Detect(wapi.Target{Dir: chosen, Env: f.detected.Target.Env})
 		f.envTable = envTable{}
 
 		// A spec file's answers are the file's, not the old directory's, so
@@ -919,7 +920,7 @@ func (f *flow) acceptSource() (tea.Cmd, error) {
 	// Refusing before recording keeps a rejected pick from destroying the
 	// answer the screen is about to be shown again with.
 	if mode == manifest.BuildModeDockerfile && !f.detected.HasDockerfile {
-		return nil, fmt.Errorf("no %s in %s: pick another source or add one", DockerfileName, f.detected.Dir)
+		return nil, fmt.Errorf("no %s in %s: pick another source or add one", DockerfileName, f.detected.Target.Dir)
 	}
 
 	if mode == manifest.BuildModeGenerated && !f.keepsLiveCode() {

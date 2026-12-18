@@ -68,10 +68,10 @@ var (
 	updateSettingsFn     = workload.UpdateWorkloadSettings
 	writeWorkloadIDFn    = manifest.WriteWorkloadID
 	codeChangeFn         = defaultCodeChange
-	projectLinkedFn      = wapi.ExistsEnv
-	loadProjectFn        = wapi.LoadConfigEnv
+	projectLinkedFn      = wapi.Target.Exists
+	loadProjectFn        = wapi.Target.LoadConfig
 	initProjectFn        = wapi.Initialize
-	saveProjectFn        = wapi.SaveConfigEnv
+	saveProjectFn        = wapi.Target.SaveConfig
 	patchCodeRefFn       = workload.PatchArtifactCodeRef
 	syncProjectFn        = defaultSync
 
@@ -90,13 +90,11 @@ var ErrDeclined = errors.New("declined: nothing was deployed")
 
 // Options is everything a run needs from its caller.
 type Options struct {
-	// Dir is where to start looking for the manifest. The search walks
-	// upward from here.
-	Dir string
-
-	// Env selects .datarobot.<Env>.yaml and that environment's own state. ""
-	// is the default environment, .datarobot.yaml.
-	Env string
+	// Target is the environment to deploy. Its Dir is where to start looking
+	// for the manifest: the search walks upward from here. Its Env selects
+	// .datarobot.<Env>.yaml and that environment's own state, and "" is the
+	// default environment, .datarobot.yaml.
+	Target wapi.Target
 
 	// NonInteractive forbids prompting. With no manifest the setup answers
 	// itself from the project, the way `dr workload config --yes` does, and
@@ -275,12 +273,14 @@ func Interrupted(err error) bool {
 
 // Run reads, plans, and applies as much of the plan as this release can.
 func Run(ctx context.Context, opts Options) (Result, error) {
-	dir, err := filepath.Abs(opts.Dir)
+	dir, err := filepath.Abs(opts.Target.Dir)
 	if err != nil {
-		return Result{}, fmt.Errorf("cannot resolve %s: %w", opts.Dir, err)
+		return Result{}, fmt.Errorf("cannot resolve %s: %w", opts.Target.Dir, err)
 	}
 
-	loaded, err := load(dir, opts)
+	opts.Target.Dir = dir
+
+	loaded, err := load(opts)
 	if err != nil {
 		return Result{}, err
 	}
@@ -290,7 +290,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 	// with the file costs nothing there either.
 	loaded, useCaseID, err := withUseCase(loaded, opts.UseCaseID)
 	if err != nil {
-		return Result{ProjectDir: loaded.ProjectDir, Env: loaded.Env}, err
+		return Result{ProjectDir: loaded.Target.Dir, Env: loaded.Env}, err
 	}
 
 	// What a failure between here and the plan still has to report. The
@@ -301,7 +301,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 	// while it goes on serving the old value.
 	early := Result{
 		WorkloadID: loaded.WorkloadID(),
-		ProjectDir: loaded.ProjectDir,
+		ProjectDir: loaded.Target.Dir,
 		Env:        loaded.Env,
 		UseCaseID:  useCaseID,
 	}
@@ -342,7 +342,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		// below this. What was wanted stays readable under plan.action.
 		Action:     ActionUnchanged,
 		Locked:     live.Locked,
-		ProjectDir: loaded.ProjectDir,
+		ProjectDir: loaded.Target.Dir,
 		// What the .env flags did before any of this, so a run that re-sent a
 		// secret and found nothing else to do can say so: that edit changes no
 		// file and appears in no plan.
@@ -396,7 +396,7 @@ func carryOut(ctx context.Context, loaded Loaded, live Live, plan Plan, result R
 	// After either path, failed or not: a roll moves result.ArtifactID onto the
 	// new version only once it has seen the rollout promote it, so it never
 	// names a version a swap was merely asked for.
-	clearServedRollout(loaded.ProjectDir, loaded.Environment, result.ArtifactID)
+	clearServedRollout(loaded.Target, result.ArtifactID)
 
 	return result, err
 }
@@ -408,7 +408,7 @@ func keepInPlace(loaded Loaded, live Live, plan Plan) Plan {
 		return plan
 	}
 
-	if linked := linkedArtifact(loaded.ProjectDir, loaded.Environment); linked != "" && linked != live.ArtifactID {
+	if linked := linkedArtifact(loaded.Target); linked != "" && linked != live.ArtifactID {
 		plan.InPlace = false
 	}
 
@@ -417,12 +417,12 @@ func keepInPlace(loaded Loaded, live Live, plan Plan) Plan {
 
 // linkedArtifact is the artifact this project pushes to, "" when it is not
 // linked or the link cannot be read.
-func linkedArtifact(projectDir, env string) string {
-	if !projectLinkedFn(projectDir, env) {
+func linkedArtifact(t wapi.Target) string {
+	if !projectLinkedFn(t) {
 		return ""
 	}
 
-	cfg, err := loadProjectFn(projectDir, env)
+	cfg, err := loadProjectFn(t)
 	if err != nil {
 		return ""
 	}
@@ -478,7 +478,7 @@ func planFor(loaded Loaded, live Live, code CodeChange, opts Options) (Plan, err
 		return Plan{}, err
 	}
 
-	plan.LinkedArtifact = projectLinkedFn(loaded.ProjectDir, loaded.Environment)
+	plan.LinkedArtifact = projectLinkedFn(loaded.Target)
 	plan = noteStaleGeneration(live, keepInPlace(loaded, live, plan))
 
 	plan.Unbuildable, err = unbuildableGenerated(loaded, live, plan)
@@ -543,7 +543,7 @@ func unbuildableGenerated(loaded Loaded, live Live, plan Plan) (string, error) {
 		return "", nil
 	}
 
-	detected := wizard.Detect(loaded.ProjectDir)
+	detected := wizard.Detect(loaded.Target)
 	if seedApplies(loaded, live) && detected.SuspectDir() {
 		return "", nil
 	}
@@ -1073,8 +1073,10 @@ func noteUnusedForce(plan Plan, opts Options) {
 // committed file, which is as true here as it is there, and the report below
 // that says the file was written: nobody commits a file they were not told
 // about, and a CI job that never commits it would create a workload per run.
-func load(dir string, opts Options) (Loaded, error) {
-	loaded, err := LoadEnv(dir, opts.Env)
+func load(opts Options) (Loaded, error) {
+	t := opts.Target
+
+	loaded, err := Load(t)
 	if err == nil {
 		if opts.SpecFile != "" {
 			return loaded, fmt.Errorf("--spec-file is for a first deploy, and this project already has %s; "+
@@ -1097,10 +1099,10 @@ func load(dir string, opts Options) (Loaded, error) {
 
 	// A named environment is never created by a deploy: the file holds its own
 	// workload binding, and a guess copied from the default would be wrong.
-	if opts.Env != "" {
+	if t.Env != "" {
 		return loaded, fmt.Errorf("no %s in %s or any parent directory. Create it with "+
 			"'dr workload config --env %s [--copy-from <env|file>]%s'",
-			manifest.FileNameFor(opts.Env), dir, opts.Env, manifest.DirFlag(dir))
+			manifest.FileNameFor(t.Env), t.Dir, t.Env, manifest.DirFlag(t.Dir))
 	}
 
 	// Remedy for the same reason the deploy path sets it: nothing setup prints
@@ -1119,15 +1121,15 @@ func load(dir string, opts Options) (Loaded, error) {
 	// settle it. That error is better than one written here, because it is
 	// the one `dr workload config` gives for the same project.
 	setup, err := runWizardFn(wizard.Options{
-		Dir:            dir,
+		Target:         t,
 		NonInteractive: opts.NonInteractive,
 		DryRun:         opts.DryRun,
-		Remedy:         "dr workload up" + manifest.DirFlag(dir),
+		Remedy:         "dr workload up" + manifest.DirFlag(t.Dir),
 		Stderr:         opts.Stderr,
 		SpecFile:       opts.SpecFile,
 	})
 	if err != nil {
-		return Loaded{}, setupRefused(err, opts.NonInteractive, dir)
+		return Loaded{}, setupRefused(err, opts.NonInteractive, t.Dir)
 	}
 
 	reportSetup(setup, opts)
@@ -1140,10 +1142,10 @@ func load(dir string, opts Options) (Loaded, error) {
 	// deploy has to follow the file it wrote: re-searching from where the
 	// command ran walks upward and cannot see a manifest one level down.
 	if setup.Path != "" {
-		return Load(filepath.Dir(setup.Path))
+		return Load(wapi.Target{Dir: filepath.Dir(setup.Path), Env: t.Env})
 	}
 
-	return Load(dir)
+	return Load(t)
 }
 
 // reportSetup says what setup just did to the project, because nothing else
@@ -1223,8 +1225,6 @@ func setupRefused(err error, nonInteractive bool, dir string) error {
 // file the reader had in front of them. `dr workload config` had the notice
 // all along, and nothing on the deploy path pointed at it.
 func (o Options) editEnv(loaded Loaded) (Loaded, error) {
-	dir := loaded.ProjectDir
-
 	// What a notice tells the reader to run, carrying this run's --dir.
 	// `config` looks only in the directory it is given while `up` walks upward
 	// for the manifest, so a bare flag on a deploy made from a subdirectory
@@ -1232,7 +1232,7 @@ func (o Options) editEnv(loaded Loaded) (Loaded, error) {
 	remedy := "dr workload up" + dirFlagFor(loaded)
 
 	if !o.SyncEnv {
-		o.reportEnvDrift(dir, remedy, loaded.Manifest)
+		o.reportEnvDrift(loaded.Target, remedy, loaded.Manifest)
 
 		return loaded, nil
 	}
@@ -1242,8 +1242,7 @@ func (o Options) editEnv(loaded Loaded) (Loaded, error) {
 	// and rewrote the manifest would have changed two things the plan below
 	// then reports it is not going to do.
 	edit, err := runWizardFn(wizard.Options{
-		Dir:            dir,
-		Env:            loaded.Environment,
+		Target:         loaded.Target,
 		NonInteractive: true,
 		DryRun:         o.DryRun,
 		SyncEnv:        true,
@@ -1270,7 +1269,7 @@ func (o Options) editEnv(loaded Loaded) (Loaded, error) {
 	// read, so it is read again rather than patched in memory: the deploy
 	// validates and compiles what is on disk, and that is what a later run
 	// will compare against.
-	reloaded, err := LoadEnv(dir, o.Env)
+	reloaded, err := Load(loaded.Target)
 	if err != nil {
 		return Loaded{}, err
 	}
@@ -1286,7 +1285,7 @@ func (o Options) editEnv(loaded Loaded) (Loaded, error) {
 // because they were written to sit beside its own; wrapping those as well
 // would put them at four while `up`'s own summary of the same edit stayed at
 // two. Its prose is the half that starts flush.
-func (o Options) reportEnvDrift(dir, remedy string, parsed *manifest.Manifest) {
+func (o Options) reportEnvDrift(t wapi.Target, remedy string, parsed *manifest.Manifest) {
 	if o.Stderr == nil {
 		return
 	}
@@ -1297,7 +1296,7 @@ func (o Options) reportEnvDrift(dir, remedy string, parsed *manifest.Manifest) {
 	// prints, the ignore notice and the summary of an env edit, already sits
 	// straight above the plan. Whether the plan should lead with a blank line
 	// of its own is a question about all of them.
-	wizard.ReportEnvDrift(dir, remedy, indent(o.Stderr, deployMargin), parsed)
+	wizard.ReportEnvDrift(t, remedy, indent(o.Stderr, deployMargin), parsed)
 }
 
 // reportEnvEdit says what the flags did to the manifest, before the plan that
@@ -1401,7 +1400,7 @@ func boundID(live Live) string {
 // so both go through one implementation rather than two notions of "already
 // there" that can disagree about one directory.
 func dirFlagFor(loaded Loaded) string {
-	return manifest.DirFlag(loaded.ProjectDir) + manifest.EnvFlag(loaded.Environment)
+	return manifest.DirFlag(loaded.Target.Dir) + manifest.EnvFlag(loaded.Target.Env)
 }
 
 // name is what to call this workload: the live one's name once it exists, the
@@ -1560,7 +1559,7 @@ func beforeAnything(loaded Loaded, live Live, plan Plan, result Result, opts Opt
 	// once rather than per branch: a stopped workload with drift now reaches
 	// both the start and the roll, each of which used to verify for itself,
 	// and the check is a round trip per reference.
-	if err := verifyCredentials(credentialRefs(loaded, plan), result.Name, manifest.FileNameFor(loaded.Environment)); err != nil {
+	if err := verifyCredentials(credentialRefs(loaded, plan), result.Name, manifest.FileNameFor(loaded.Target.Env)); err != nil {
 		return false, err
 	}
 
@@ -1635,7 +1634,7 @@ func previewCredentials(loaded Loaded, plan Plan, workloadName string) error {
 		}
 	}
 
-	return verifyCredentials(concrete, workloadName, manifest.FileNameFor(loaded.Environment))
+	return verifyCredentials(concrete, workloadName, manifest.FileNameFor(loaded.Target.Env))
 }
 
 // announce prints the plan and says whether the run may carry it out, which is
@@ -2451,14 +2450,14 @@ func defaultCodeChange(loaded Loaded, live Live) (change CodeChange, err error) 
 	// deploy of an unlinked project never builds one, and that is exactly the
 	// run where someone who has just cloned a project carrying the old name
 	// needs to hear it is going away.
-	notice := ignoreFileNotice(loaded.ProjectDir)
+	notice := ignoreFileNotice(loaded.Target.Dir)
 
-	if !wapi.ExistsEnv(loaded.ProjectDir, loaded.Environment) {
+	if !loaded.Target.Exists() {
 		// Nothing has ever been synced from here, so everything is new.
 		return CodeChange{Applies: true, FirstDeploy: true, IgnoreNotice: notice}, nil
 	}
 
-	engine, err := sync.New(loaded.ProjectDir, sync.Options{DryRun: true, Yes: true, Env: loaded.Environment})
+	engine, err := sync.New(loaded.Target, sync.Options{DryRun: true, Yes: true})
 	if err != nil {
 		return CodeChange{}, fmt.Errorf("cannot inspect the working tree: %w", err)
 	}
@@ -2486,8 +2485,8 @@ func defaultCodeChange(loaded Loaded, live Live) (change CodeChange, err error) 
 		// Close below.
 		SyncPlan:     plan,
 		IgnoreNotice: notice,
-		ImageStale:   imageStale(loaded.ProjectDir, loaded.Environment, live),
-		Unserved:     unserved(loaded.ProjectDir, loaded.Environment, live),
+		ImageStale:   imageStale(loaded.Target, live),
+		Unserved:     unserved(loaded.Target, live),
 		// The engine says so rather than this asking a second time: it fetched
 		// the artifact to build the plan, and a locked one is the reason it
 		// left a notice at all.
@@ -2505,12 +2504,12 @@ func defaultCodeChange(loaded Loaded, live Live) (change CodeChange, err error) 
 // project until its next build, and saying "not stale" there would put exactly
 // those runs on the fast path unchecked, where nothing would ever write the
 // record that ends it. Saying "stale" costs one build, and then it opens.
-func imageStale(projectDir, env string, live Live) bool {
-	if !projectLinkedFn(projectDir, env) {
+func imageStale(t wapi.Target, live Live) bool {
+	if !projectLinkedFn(t) {
 		return true
 	}
 
-	cfg, err := loadProjectFn(projectDir, env)
+	cfg, err := loadProjectFn(t)
 	if err != nil || cfg.LastBuiltVersionID == nil {
 		return true
 	}
@@ -2548,12 +2547,12 @@ func imageStale(projectDir, env string, live Live) bool {
 // Unlike imageStale, an answer it cannot establish is no. This decides whether
 // a run rolls at all, so a record that is missing or unreadable would roll
 // every run for as long as it stayed that way.
-func unserved(projectDir, env string, live Live) bool {
-	if live.CodeVersionID == "" || !projectLinkedFn(projectDir, env) {
+func unserved(t wapi.Target, live Live) bool {
+	if live.CodeVersionID == "" || !projectLinkedFn(t) {
 		return false
 	}
 
-	cfg, err := loadProjectFn(projectDir, env)
+	cfg, err := loadProjectFn(t)
 	if err != nil || cfg.LastSyncedVersionID == nil || deref(cfg.PendingRolloutArtifactID) != cfg.ArtifactID {
 		return false
 	}
@@ -2568,20 +2567,20 @@ func unserved(projectDir, env string, live Live) bool {
 //
 // Best effort: a mark that stays only means the next run that sees the version
 // serving clears it instead.
-func clearServedRollout(projectDir, env, servingArtifactID string) {
-	if servingArtifactID == "" || !projectLinkedFn(projectDir, env) {
+func clearServedRollout(t wapi.Target, servingArtifactID string) {
+	if servingArtifactID == "" || !projectLinkedFn(t) {
 		return
 	}
 
-	cfg, err := loadProjectFn(projectDir, env)
+	cfg, err := loadProjectFn(t)
 	if err != nil || deref(cfg.PendingRolloutArtifactID) != servingArtifactID {
 		return
 	}
 
 	cfg.PendingRolloutArtifactID = nil
 
-	if err := saveProjectFn(projectDir, env, cfg); err != nil {
-		log.Debug("cannot clear the pending rollout mark", "project_dir", projectDir, "err", err)
+	if err := saveProjectFn(t, cfg); err != nil {
+		log.Debug("cannot clear the pending rollout mark", "project_dir", t.Dir, "err", err)
 	}
 }
 

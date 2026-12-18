@@ -51,7 +51,7 @@ func TestDownloadOne_RejectsUnsafeServerPath(t *testing.T) {
 			// assertion that the error is the unsafe-path wrapper proves
 			// SafeRelPath fired before any remote call ran — the fake was
 			// never reached.
-			e := &Engine{projectDir: t.TempDir(), files: &fakeFilesClient{}}
+			e := &Engine{target: wapi.Target{Dir: t.TempDir()}, files: &fakeFilesClient{}}
 
 			err := downloadOne(e, "cid", "vid", FileAction{Path: bad})
 			require.Error(t, err)
@@ -68,8 +68,8 @@ func TestBackupOverwrittenLocals_RejectsUnsafeServerPath(t *testing.T) {
 			rb := newTestRollback(t, dir)
 
 			e := &Engine{
-				projectDir: dir,
-				nowFn:      staticNow,
+				target: wapi.Target{Dir: dir},
+				nowFn:  staticNow,
 				plan: &SyncPlan{
 					Deletes: []FileAction{{Path: bad, Action: ActDownloadDelete}},
 				},
@@ -96,8 +96,8 @@ func TestBackupOverwrittenLocals_DoesNotTouchOutsideProjectDir(t *testing.T) {
 	rb := newTestRollback(t, dir)
 
 	e := &Engine{
-		projectDir: dir,
-		nowFn:      staticNow,
+		target: wapi.Target{Dir: dir},
+		nowFn:  staticNow,
 		plan: &SyncPlan{
 			Deletes: []FileAction{
 				{Path: "../" + filepath.Base(sentinel), Action: ActDownloadDelete},
@@ -122,8 +122,8 @@ func TestBackupOverwrittenLocals_IgnoresUploadDeleteEntries(t *testing.T) {
 	rb := newTestRollback(t, dir)
 
 	e := &Engine{
-		projectDir: dir,
-		nowFn:      staticNow,
+		target: wapi.Target{Dir: dir},
+		nowFn:  staticNow,
 		plan: &SyncPlan{
 			Deletes: []FileAction{
 				{Path: "../would-be-unsafe", Action: ActUploadDelete},
@@ -193,7 +193,7 @@ func TestValidateServerPaths_SkipsLocalDrivenEntries(t *testing.T) {
 // otherwise reach rb.Backup via backupOverwrittenLocals before any
 // per-call-site guard fired. The up-front check must short-circuit
 // before NewRollback runs, so no rollback dir is created and
-// no bytes outside e.projectDir are read.
+// no bytes outside e.target.Dir are read.
 func TestPhase5Execute_RejectsUnsafePathBeforeAnyFilesystemOp(t *testing.T) {
 	dir := t.TempDir()
 
@@ -203,7 +203,7 @@ func TestPhase5Execute_RejectsUnsafePathBeforeAnyFilesystemOp(t *testing.T) {
 	t.Cleanup(func() { _ = os.Remove(sentinel) })
 
 	e := &Engine{
-		projectDir: dir,
+		target: wapi.Target{Dir: dir},
 		plan: &SyncPlan{
 			Downloads: []FileAction{
 				{Path: "../" + filepath.Base(sentinel), Action: ActDownloadAdd},
@@ -215,7 +215,7 @@ func TestPhase5Execute_RejectsUnsafePathBeforeAnyFilesystemOp(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "server returned unsafe download path")
 
-	_, statErr := os.Stat(wapi.RollbackDir(dir))
+	_, statErr := os.Stat(wapi.Target{Dir: dir}.RollbackDir())
 	assert.True(t, os.IsNotExist(statErr), "rollback dir must not be created when validation fails")
 
 	_, statErr = os.Stat(sentinel)

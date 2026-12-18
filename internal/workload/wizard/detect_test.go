@@ -23,6 +23,7 @@ import (
 
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,7 +39,7 @@ func writeDockerfile(t *testing.T, dir, content string) string {
 }
 
 func TestDetect_NoDockerfile(t *testing.T) {
-	detected := Detect(t.TempDir())
+	detected := Detect(wapi.Target{Dir: t.TempDir()})
 
 	assert.False(t, detected.HasDockerfile)
 	assert.Equal(t, manifest.DefaultPort, detected.Port)
@@ -66,7 +67,7 @@ func TestDetect_ReadsExpose(t *testing.T) {
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			detected := Detect(writeDockerfile(t, t.TempDir(), test.dockerfile))
+			detected := Detect(wapi.Target{Dir: writeDockerfile(t, t.TempDir(), test.dockerfile)})
 
 			assert.True(t, detected.HasDockerfile)
 			assert.Equal(t, test.wantPort, detected.Port)
@@ -100,7 +101,7 @@ func TestDetect_SuggestsANameFromTheDirectory(t *testing.T) {
 			// the path, so nothing here needs one to exist, and "..." is a
 			// name Windows refuses to create: it strips trailing dots, so the
 			// path resolves to the parent and the mkdir fails as EEXIST.
-			assert.Equal(t, want, Detect(filepath.Join(t.TempDir(), dirName)).Name)
+			assert.Equal(t, want, Detect(wapi.Target{Dir: filepath.Join(t.TempDir(), dirName)}).Name)
 		})
 	}
 }
@@ -112,7 +113,7 @@ func TestDetect_ReadsEnvKeyNamesInOrder(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName),
 		[]byte("# a comment\nLOG_LEVEL=debug\nOPENAI_API_KEY=sk-secret\n\nexport DATABASE_URL=postgres://x\n"), 0o600))
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 
 	names := make([]string, 0, len(detected.EnvVars))
 	for _, v := range detected.EnvVars {
@@ -130,7 +131,7 @@ func TestDetect_HoldsBackDataRobotEndpoint(t *testing.T) {
 	dir := t.TempDir()
 	writeEnv(t, dir, "DATAROBOT_ENDPOINT=https://app.datarobot.com/api/v2\nLOG_LEVEL=debug\n")
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 
 	require.Len(t, detected.EnvVars, 2)
 	assert.Equal(t, "DATAROBOT_ENDPOINT", detected.EnvVars[0].Name)
@@ -139,7 +140,7 @@ func TestDetect_HoldsBackDataRobotEndpoint(t *testing.T) {
 }
 
 func TestDetect_NoEnvFileIsSilent(t *testing.T) {
-	detected := Detect(t.TempDir())
+	detected := Detect(wapi.Target{Dir: t.TempDir()})
 
 	assert.Empty(t, detected.EnvVars)
 	assert.False(t, detected.HasEnvFile())
@@ -149,14 +150,14 @@ func TestDetect_EmptyEnvFileIsSilent(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName), []byte("# nothing set yet\n"), 0o600))
 
-	assert.False(t, Detect(dir).HasEnvFile())
+	assert.False(t, Detect(wapi.Target{Dir: dir}).HasEnvFile())
 }
 
 func TestDetect_SingularKey(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName), []byte("ONLY=one\n"), 0o600))
 
-	require.Len(t, Detect(dir).EnvVars, 1)
+	require.Len(t, Detect(wapi.Target{Dir: dir}).EnvVars, 1)
 }
 
 // writeEnv puts a .env in dir, which is all Detect needs to try parsing it.
@@ -174,7 +175,7 @@ func TestEnvVars_ParseErrorNamesTheLineWithoutTheFile(t *testing.T) {
 	dir := t.TempDir()
 	writeEnv(t, dir, "GOOD=1\nBAD-NAME=x\nAPI_TOKEN=sk-live-do-not-print\nDB_PASSWORD=hunter2\n")
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 
 	require.Error(t, detected.EnvErr)
 	assert.Empty(t, detected.EnvVars)
@@ -194,7 +195,7 @@ func TestEnvVars_ParseErrorCountsBlankLines(t *testing.T) {
 	dir := t.TempDir()
 	writeEnv(t, dir, "A=1\n\n# a comment\n\nB-C=3\nZ=sk-tail\n")
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 
 	require.Error(t, detected.EnvErr)
 	assert.Contains(t, detected.EnvErr.Error(), "on line 5")
@@ -207,7 +208,7 @@ func TestEnvVars_UnterminatedQuoteIsNotEchoed(t *testing.T) {
 	dir := t.TempDir()
 	writeEnv(t, dir, "TOKEN=\"unclosed-sk-live-secret\nNEXT=2\n")
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 
 	require.Error(t, detected.EnvErr)
 	assert.Contains(t, detected.EnvErr.Error(), "quoted value is never closed")
@@ -270,7 +271,7 @@ func TestDetect_LanguageAndEnvironmentMismatch(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(dir, f), []byte("x\n"), 0o644))
 			}
 
-			detected := Detect(dir)
+			detected := Detect(wapi.Target{Dir: dir})
 			assert.Equal(t, c.language, detected.Language())
 
 			for _, ee := range c.refuses {
@@ -311,7 +312,7 @@ func TestDetect_SuspectDirOffersItsProjectLookingSubdirectories(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(configured, "go.mod"), []byte("module x\n"), 0o644))
 	require.NoError(t, os.WriteFile(manifest.Path(configured), []byte("name: x\n"), 0o644))
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 
 	assert.True(t, detected.SuspectDir())
 	require.Len(t, detected.Candidates, 1)
@@ -330,7 +331,7 @@ func TestDetect_MarkerBearingDirIsNotSuspect(t *testing.T) {
 	require.NoError(t, os.MkdirAll(app, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(app, "package.json"), []byte("{}"), 0o644))
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 
 	assert.False(t, detected.SuspectDir())
 	assert.Contains(t, detected.RootMarkers, "Dockerfile")
@@ -349,7 +350,7 @@ func TestDetect_CandidateBehindSymlinkIsOffered(t *testing.T) {
 		t.Skipf("symlinks are not available here: %v", err)
 	}
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 
 	require.Len(t, detected.Candidates, 1)
 	assert.Equal(t, "linked-app", detected.Candidates[0].Rel)
@@ -367,7 +368,7 @@ func TestDetect_HomeDirectoryIsNeverScanned(t *testing.T) {
 	t.Setenv("HOME", home)        // unix
 	t.Setenv("USERPROFILE", home) // windows
 
-	detected := Detect(home)
+	detected := Detect(wapi.Target{Dir: home})
 
 	assert.True(t, detected.SuspectDir())
 	assert.Empty(t, detected.Candidates)
@@ -386,7 +387,7 @@ func TestDetect_TruncatedOfferReportsMoreCandidates(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(app, "go.mod"), []byte("module x\n"), 0o644))
 	}
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 
 	assert.Len(t, detected.Candidates, maxDirCandidates)
 	assert.True(t, detected.MoreCandidates)

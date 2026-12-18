@@ -29,6 +29,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -213,7 +214,7 @@ func TestFlow_RejectedSourceKeepsTheLiveImage(t *testing.T) {
 	stubLiveDocs(t)
 
 	workloads := []workload.Workload{{ID: "68b0", Name: "live-app", UpdatedAt: time.Now()}}
-	model := press(t, newFlow(Detect(t.TempDir()), workloads, Answers{}), "down", "enter")
+	model := press(t, newFlow(Detect(wapi.Target{Dir: t.TempDir()}), workloads, Answers{}), "down", "enter")
 
 	model = press(t, model, "enter") // kind, unchanged
 	require.Equal(t, screenSource, model.at)
@@ -341,7 +342,7 @@ func TestAnswers_A2AFlagSemantics(t *testing.T) {
 
 	// The rule is judged against the kind that will be written, so it runs
 	// once the draft has one. With nothing bound, that is the default.
-	_, err = Answers{A2AEnabled: true}.draft(Detect(dir))
+	_, err = Answers{A2AEnabled: true}.draft(Detect(wapi.Target{Dir: dir}))
 	require.Error(t, err, "with the default kind being service, the pair is still a contradiction")
 	assert.Contains(t, err.Error(), "--a2a-enabled applies to --type agent")
 }
@@ -367,7 +368,7 @@ func TestRun_LiveWorkloadTheReaderRejectsSaysSo(t *testing.T) {
 // Detection must not suggest a port the ledger will refuse, or the Dockerfile
 // track dead-ends on an ordinary nginx image.
 func TestDetect_PrivilegedExposeIsNotAdopted(t *testing.T) {
-	detected := Detect(writeDockerfile(t, t.TempDir(), "FROM nginx:alpine\nEXPOSE 80\n"))
+	detected := Detect(wapi.Target{Dir: writeDockerfile(t, t.TempDir(), "FROM nginx:alpine\nEXPOSE 80\n")})
 
 	assert.Equal(t, manifest.DefaultPort, detected.Port)
 	assert.Contains(t, detected.PortSource, "cannot bind below")
@@ -481,7 +482,7 @@ func TestFlow_EnvTableIsPerRowAndOverridable(t *testing.T) {
 		[]byte("LOG_LEVEL=debug\nOPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz01\nVITE_DEV_PORT=3000\n"), 0o600))
 
 	// Four Enters reach it: name, kind, source, readiness.
-	model := press(t, pastName(t, newFlow(Detect(dir), nil, Answers{})), "enter", "enter", "enter")
+	model := press(t, pastName(t, newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})), "enter", "enter", "enter")
 	require.Equal(t, screenEnv, model.at)
 
 	view := model.View()
@@ -526,7 +527,7 @@ func TestFlow_EnvTableChangesOnlyTheRowUnderTheCursor(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName),
 		[]byte("FIRST=one\nSECOND=two\n"), 0o600))
 
-	model := press(t, pastName(t, newFlow(Detect(dir), nil, Answers{})), "enter", "enter", "enter")
+	model := press(t, pastName(t, newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})), "enter", "enter", "enter")
 	require.Equal(t, screenEnv, model.at)
 
 	model = press(t, model, "down", " ")
@@ -558,7 +559,7 @@ func TestFlow_EnvTableOverridesAreIndependentAndPersist(t *testing.T) {
 	dir := writeDockerfile(t, t.TempDir(), "FROM scratch\n")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName), []byte("SETTING=plain\n"), 0o600))
 
-	atTable := press(t, pastName(t, newFlow(Detect(dir), nil, Answers{})), "enter", "enter", "enter")
+	atTable := press(t, pastName(t, newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})), "enter", "enter", "enter")
 	require.Equal(t, screenEnv, atTable.at)
 	require.Equal(t, EnvConfig, atTable.envTable.rows[0].Kind)
 
@@ -679,7 +680,7 @@ func TestFlow_ClearedHealthPathWritesNoProbe(t *testing.T) {
 	assert.NotContains(t, string(model.content), "readinessProbe")
 	assert.Contains(t, model.View(), "no probe")
 
-	parsed, err := manifest.Parse(model.content, model.detected.Dir)
+	parsed, err := manifest.Parse(model.content, model.detected.Target.Dir)
 	require.NoError(t, err)
 	require.NoError(t, parsed.Validate(), "a workload without a probe is a valid workload")
 }
@@ -838,7 +839,7 @@ func TestFlow_ConfirmNamesTheTargetFile(t *testing.T) {
 	assert.Contains(t, model.View(), "Writing to")
 	// The path may wrap on a narrow terminal, so the assertion is on the part
 	// that identifies it rather than on the whole string.
-	assert.Contains(t, model.View(), filepath.Base(model.detected.Dir))
+	assert.Contains(t, model.View(), filepath.Base(model.detected.Target.Dir))
 }
 
 func TestShortPath(t *testing.T) {
@@ -958,7 +959,7 @@ func TestRowTable_EmptyWithoutAFilterIsSilent(t *testing.T) {
 // error; interactively it is simply what the source screen is for.
 func TestFlow_DoesNotReportWhatItIsAboutToAsk(t *testing.T) {
 	// No Dockerfile and no flags: the headless path refuses this outright.
-	detected := Detect(t.TempDir())
+	detected := Detect(wapi.Target{Dir: t.TempDir()})
 
 	_, err := Answers{}.draft(detected)
 	require.Error(t, err, "the headless path still refuses it")
@@ -1046,7 +1047,7 @@ func TestFlow_DockerfileConflictOnlyOnTheSourceScreen(t *testing.T) {
 
 	// A project with no Dockerfile, bound to a workload that builds one.
 	workloads := []workload.Workload{{ID: "68b0", Name: "builds-a-dockerfile", UpdatedAt: time.Now()}}
-	model := press(t, newFlow(Detect(t.TempDir()), workloads, Answers{}), "down", "enter")
+	model := press(t, newFlow(Detect(wapi.Target{Dir: t.TempDir()}), workloads, Answers{}), "down", "enter")
 
 	require.Equal(t, screenKind, model.at)
 	assert.NotContains(t, model.View(), "No Dockerfile", "not the kind screen's business")
@@ -1060,7 +1061,7 @@ func TestFlow_DockerfileConflictOnlyOnTheSourceScreen(t *testing.T) {
 // A missing Dockerfile is a reason the option will not work, so it reads as a
 // warning rather than as a detail alongside the other two sources.
 func TestFlow_MissingDockerfileIsWarned(t *testing.T) {
-	without := press(t, pastName(t, newFlow(Detect(t.TempDir()), nil, Answers{})), "enter")
+	without := press(t, pastName(t, newFlow(Detect(wapi.Target{Dir: t.TempDir()}), nil, Answers{})), "enter")
 	require.Equal(t, screenSource, without.at)
 
 	options := without.choice.options
@@ -1243,7 +1244,7 @@ func TestFlow_EnvRowCycledBackKeepsItsValue(t *testing.T) {
 	dir := writeDockerfile(t, t.TempDir(), "FROM scratch\n")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName), []byte("SETTING=plain\n"), 0o600))
 
-	model := press(t, pastName(t, newFlow(Detect(dir), nil, Answers{})), "enter", "enter", "enter")
+	model := press(t, pastName(t, newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})), "enter", "enter", "enter")
 	require.Equal(t, screenEnv, model.at)
 
 	// config -> secret -> local -> config.
@@ -1262,7 +1263,7 @@ func TestRowTable_MarkerFollowsARestoredCursor(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName),
 		[]byte("FIRST=1\nSECOND=2\nTHIRD=3\n"), 0o600))
 
-	model := press(t, pastName(t, newFlow(Detect(dir), nil, Answers{})), "enter", "enter", "enter")
+	model := press(t, pastName(t, newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})), "enter", "enter", "enter")
 	require.Equal(t, screenEnv, model.at)
 
 	model = press(t, model, "down", "down", " ")
@@ -1363,7 +1364,7 @@ func TestFlow_ConfirmPreviewScrollsALongManifest(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName), []byte(env.String()), 0o600))
 
-	model := newFlow(Detect(dir), nil, Answers{})
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})
 	model.width, model.height = 100, 30
 
 	model = press(t, pastName(t, model), "enter", "enter", "enter", "enter")
@@ -1414,7 +1415,7 @@ func TestFlow_ConfirmPreviewDoesNotOfferScrollingItDoesNotNeed(t *testing.T) {
 // run anyway, and arriving at the first screen would clear it.
 func TestRunInteractiveFlow_RejectsWorkloadIDWithName(t *testing.T) {
 	_, _, _, err := runInteractiveFlow(
-		Options{Dir: t.TempDir(), Answers: Answers{WorkloadID: "68b0", Name: "my-app"}},
+		Options{Target: wapi.Target{Dir: t.TempDir()}, Answers: Answers{WorkloadID: "68b0", Name: "my-app"}},
 		dockerfileProject(t))
 	require.Error(t, err)
 
@@ -1588,7 +1589,7 @@ func TestFlow_SkipEnvSkipsTheEnvScreen(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName),
 		[]byte("LOG_LEVEL=debug\nAPI_KEY=sk-abcdefghijklmnopqrstuvwxyz01\n"), 0o600))
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 	require.True(t, detected.HasEnvFile())
 
 	model := press(t, pastName(t, newFlow(detected, nil, Answers{SkipEnv: true})), "enter", "enter", "enter")
@@ -1673,7 +1674,7 @@ func TestFlow_BoundEnvCountsOnlyWhatWasAdded(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName),
 		[]byte("LOG_LEVEL=debug\nFEATURE_X=on\n"), 0o600))
 
-	model := newFlow(Detect(dir), nil, Answers{WorkloadID: "68b0c1d2e3f4a5b6c7d8e9f0"})
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{WorkloadID: "68b0c1d2e3f4a5b6c7d8e9f0"})
 
 	updated, _ := model.Update(liveLoadedMsg{live: mustFetchLive(t, "68b0c1d2e3f4a5b6c7d8e9f0")})
 	model, ok := updated.(flow)
@@ -1710,7 +1711,7 @@ func parentOfProject(t *testing.T) Detected {
 	require.NoError(t, os.MkdirAll(app, 0o755))
 	writeDockerfile(t, app, "FROM scratch\nEXPOSE 3000\n")
 
-	return Detect(dir)
+	return Detect(wapi.Target{Dir: dir})
 }
 
 // Run from a directory that looks wrong, the wizard's first question is the
@@ -1744,13 +1745,13 @@ func TestFlow_SuspectDirCanBeKeptAnyway(t *testing.T) {
 	model = press(t, model, "down", "enter")
 	require.NoError(t, model.failed)
 	assert.Equal(t, screenName, model.at)
-	assert.Equal(t, detected.Dir, model.detected.Dir, "the directory setup ran from stands")
+	assert.Equal(t, detected.Target.Dir, model.detected.Target.Dir, "the directory setup ran from stands")
 }
 
 // A suspect directory with nothing to offer has no question to ask: an offer
 // needs candidates, and the headless warning covers the rest.
 func TestFlow_SuspectDirWithoutCandidatesAsksNothingExtra(t *testing.T) {
-	model := newFlow(Detect(t.TempDir()), nil, Answers{})
+	model := newFlow(Detect(wapi.Target{Dir: t.TempDir()}), nil, Answers{})
 
 	assert.Equal(t, screenName, model.at)
 }

@@ -21,6 +21,7 @@ import (
 
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -116,7 +117,7 @@ func TestAnswers_TypeFlagStillWritesAnAgent(t *testing.T) {
 
 	dir := writeDockerfile(t, t.TempDir(), "FROM scratch\n")
 
-	draft, err := Answers{Name: "my-agent", Type: manifest.TypeAgent, A2AEnabled: true}.draft(Detect(dir))
+	draft, err := Answers{Name: "my-agent", Type: manifest.TypeAgent, A2AEnabled: true}.draft(Detect(wapi.Target{Dir: dir}))
 	require.NoError(t, err)
 	assert.Equal(t, manifest.TypeAgent, draft.Type)
 	assert.True(t, draft.A2AEnabled)
@@ -129,7 +130,7 @@ func TestRunInteractiveFlow_RejectsABadTypeWhileTheKindScreenIsSkipped(t *testin
 	withoutKindQuestion(t)
 
 	_, _, _, err := runInteractiveFlow(
-		Options{Dir: t.TempDir(), Answers: Answers{Name: "my-app", Type: "nim"}},
+		Options{Target: wapi.Target{Dir: t.TempDir()}, Answers: Answers{Name: "my-app", Type: "nim"}},
 		dockerfileProject(t))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `--type "nim" is not supported`)

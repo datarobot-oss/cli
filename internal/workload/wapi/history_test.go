@@ -61,7 +61,7 @@ func readHistoryLines(t *testing.T, path string) []map[string]any {
 func TestAppendHistory_NotInitialized(t *testing.T) {
 	tmp := t.TempDir()
 
-	err := AppendHistory(tmp, HistoryEntry{"op": "init"})
+	err := Target{Dir: tmp}.AppendHistory(HistoryEntry{"op": "init"})
 	assert.ErrorIs(t, err, ErrNotInitialized)
 }
 
@@ -69,14 +69,14 @@ func TestAppendHistory_WritesOneJSONLine(t *testing.T) {
 	tmp := t.TempDir()
 	initWapiDir(t, tmp)
 
-	err := AppendHistory(tmp, HistoryEntry{
+	err := Target{Dir: tmp}.AppendHistory(HistoryEntry{
 		"ts":  "2026-04-10T09:15:00Z",
 		"op":  "init",
 		"foo": "bar",
 	})
 	require.NoError(t, err)
 
-	entries := readHistoryLines(t, filepath.Join(Dir(tmp), HistoryFile))
+	entries := readHistoryLines(t, filepath.Join(Target{Dir: tmp}.StateDir(), HistoryFile))
 	require.Len(t, entries, 1)
 	assert.Equal(t, "init", entries[0]["op"])
 	assert.Equal(t, "bar", entries[0]["foo"])
@@ -88,11 +88,11 @@ func TestAppendHistory_MultipleAppendsPreserveOrder(t *testing.T) {
 
 	ops := []string{"init", "sync", "sync_failed", "sync"}
 	for _, op := range ops {
-		err := AppendHistory(tmp, HistoryEntry{"op": op})
+		err := Target{Dir: tmp}.AppendHistory(HistoryEntry{"op": op})
 		require.NoError(t, err)
 	}
 
-	entries := readHistoryLines(t, filepath.Join(Dir(tmp), HistoryFile))
+	entries := readHistoryLines(t, filepath.Join(Target{Dir: tmp}.StateDir(), HistoryFile))
 	require.Len(t, entries, len(ops))
 
 	for i, op := range ops {
@@ -104,8 +104,8 @@ func TestAppendHistory_RotatesAtThreshold(t *testing.T) {
 	tmp := t.TempDir()
 	initWapiDir(t, tmp)
 
-	path := filepath.Join(Dir(tmp), HistoryFile)
-	backup := filepath.Join(Dir(tmp), historyBackupFile)
+	path := filepath.Join(Target{Dir: tmp}.StateDir(), HistoryFile)
+	backup := filepath.Join(Target{Dir: tmp}.StateDir(), historyBackupFile)
 
 	// Seed the log at exactly the rotation threshold. Truncate creates a
 	// sparse file on APFS/ext4, so no 1 MB of zeros is actually written.
@@ -114,7 +114,7 @@ func TestAppendHistory_RotatesAtThreshold(t *testing.T) {
 	err = os.Truncate(path, historyRotateBytes)
 	require.NoError(t, err)
 
-	err = AppendHistory(tmp, HistoryEntry{"op": "sync"})
+	err = Target{Dir: tmp}.AppendHistory(HistoryEntry{"op": "sync"})
 	require.NoError(t, err)
 
 	_, err = os.Stat(backup)
@@ -129,22 +129,22 @@ func TestAppendHistory_RotationKeepsOneBackup(t *testing.T) {
 	tmp := t.TempDir()
 	initWapiDir(t, tmp)
 
-	path := filepath.Join(Dir(tmp), HistoryFile)
-	backup := filepath.Join(Dir(tmp), historyBackupFile)
-	secondBackup := filepath.Join(Dir(tmp), "history.log.2")
+	path := filepath.Join(Target{Dir: tmp}.StateDir(), HistoryFile)
+	backup := filepath.Join(Target{Dir: tmp}.StateDir(), historyBackupFile)
+	secondBackup := filepath.Join(Target{Dir: tmp}.StateDir(), "history.log.2")
 
 	// First rotation (sparse via Truncate, see TestAppendHistory_RotatesAtThreshold).
 	err := os.WriteFile(path, nil, 0o644)
 	require.NoError(t, err)
 	err = os.Truncate(path, historyRotateBytes)
 	require.NoError(t, err)
-	err = AppendHistory(tmp, HistoryEntry{"op": "first"})
+	err = Target{Dir: tmp}.AppendHistory(HistoryEntry{"op": "first"})
 	require.NoError(t, err)
 
 	// Force a second rotation by re-inflating the fresh log.
 	err = os.Truncate(path, historyRotateBytes)
 	require.NoError(t, err)
-	err = AppendHistory(tmp, HistoryEntry{"op": "second"})
+	err = Target{Dir: tmp}.AppendHistory(HistoryEntry{"op": "second"})
 	require.NoError(t, err)
 
 	// Backup exists; no secondary rollup file was created.
@@ -166,8 +166,8 @@ func TestAppendHistory_RotationRenameFailureSurfaces(t *testing.T) {
 	tmp := t.TempDir()
 	initWapiDir(t, tmp)
 
-	path := filepath.Join(Dir(tmp), HistoryFile)
-	backup := filepath.Join(Dir(tmp), historyBackupFile)
+	path := filepath.Join(Target{Dir: tmp}.StateDir(), HistoryFile)
+	backup := filepath.Join(Target{Dir: tmp}.StateDir(), historyBackupFile)
 
 	err := os.WriteFile(path, nil, 0o644)
 	require.NoError(t, err)
@@ -180,7 +180,7 @@ func TestAppendHistory_RotationRenameFailureSurfaces(t *testing.T) {
 	err = os.WriteFile(filepath.Join(backup, "blocker"), []byte("x"), 0o644)
 	require.NoError(t, err)
 
-	err = AppendHistory(tmp, HistoryEntry{"op": "sync"})
+	err = Target{Dir: tmp}.AppendHistory(HistoryEntry{"op": "sync"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "rotate")
 }

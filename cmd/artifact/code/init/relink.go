@@ -153,7 +153,7 @@ func runRelinkFromInit(cmd *cobra.Command, dir, oldID, newID string, outputForma
 	stderr := cmd.ErrOrStderr()
 
 	actions, err := runRelinkFn(cmd.Context(), wldoctor.RelinkOptions{
-		ProjectDir:    dir,
+		Target:        wapi.Target{Dir: dir},
 		NewArtifactID: newID,
 		Store:         wldoctor.ArtifactGetterFunc(getArtifactFn),
 		Confirm:       makeRelinkConfirmFn(cmd),

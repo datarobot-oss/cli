@@ -98,15 +98,15 @@ func TestPhase7State_SkippedMarksTheRemoteChangesAndKeepsTheVersionCurrent(t *te
 	// version and corrupt the state.
 	dir := initProject(t, nil)
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	catalog := "6ac38bf84f3f11ca0434ce00"
 	cfg.CatalogID = &catalog
-	require.NoError(t, wapi.SaveConfig(dir, cfg))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(cfg))
 
 	e := &Engine{
-		projectDir:   dir,
+		target:       wapi.Target{Dir: dir},
 		config:       cfg,
 		nowFn:        time.Now,
 		startedAt:    time.Now(),
@@ -117,13 +117,13 @@ func TestPhase7State_SkippedMarksTheRemoteChangesAndKeepsTheVersionCurrent(t *te
 
 	require.NoError(t, phase7State(e))
 
-	saved, err := wapi.LoadConfig(dir)
+	saved, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 	assert.Equal(t, "6ac38c074f3f11ca0434ce02", *saved.LastSyncedVersionID, "the synced version is current")
 	assert.True(t, saved.RemoteChangesSkipped, "and the state says the base is not the remote")
 	assert.True(t, drifted("6ac38c074f3f11ca0434ce02", saved), "so the next sync lists the remote")
 
-	_, err = wapi.LoadManifest(dir)
+	_, err = wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err, "the base state loads")
 
 	e.config = saved
@@ -131,7 +131,7 @@ func TestPhase7State_SkippedMarksTheRemoteChangesAndKeepsTheVersionCurrent(t *te
 
 	require.NoError(t, phase7State(e))
 
-	saved, err = wapi.LoadConfig(dir)
+	saved, err = wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 	assert.False(t, saved.RemoteChangesSkipped, "a run that applied everything clears the mark")
 	assert.False(t, drifted("6ac38c074f3f11ca0434ce02", saved))

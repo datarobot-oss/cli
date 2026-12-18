@@ -20,12 +20,14 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/datarobot/cli/internal/workload/wapi"
 )
 
 func TestSyncLock_AcquireRelease(t *testing.T) {
 	dir := setupProject(t)
 
-	lock, err := AcquireSyncLock(dir)
+	lock, err := AcquireSyncLock(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 	require.NotNil(t, lock)
 
@@ -39,18 +41,18 @@ func TestSyncLock_DoubleAcquireFailsOnUnix(t *testing.T) {
 
 	dir := setupProject(t)
 
-	lock1, err := AcquireSyncLock(dir)
+	lock1, err := AcquireSyncLock(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = lock1.Release() })
 
-	_, err = AcquireSyncLock(dir)
+	_, err = AcquireSyncLock(wapi.Target{Dir: dir})
 	assert.Error(t, err, "second acquire on the same project must fail while the first is held")
 }
 
 func TestSyncLock_NoWapiDir(t *testing.T) {
 	dir := t.TempDir() // no .wapi/
 
-	_, err := AcquireSyncLock(dir)
+	_, err := AcquireSyncLock(wapi.Target{Dir: dir})
 	assert.Error(t, err)
 }

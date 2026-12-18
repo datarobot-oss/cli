@@ -37,13 +37,8 @@ type SyncLock struct {
 // acquires an exclusive lock without waiting. The lock is advisory and
 // per-platform (flock on unix, LockFileEx on Windows), so it guards against a
 // second CLI process on the same machine, not against a shared filesystem.
-func AcquireSyncLock(projectDir string) (*SyncLock, error) {
-	return AcquireSyncLockEnv(projectDir, "")
-}
-
-// AcquireSyncLockEnv is AcquireSyncLock for one environment.
-func AcquireSyncLockEnv(projectDir, env string) (*SyncLock, error) {
-	stateDir := wapi.EnvDir(projectDir, env)
+func AcquireSyncLock(t wapi.Target) (*SyncLock, error) {
+	stateDir := t.StateDir()
 	if _, err := os.Stat(stateDir); err != nil {
 		return nil, fmt.Errorf("acquire sync lock: %w", err)
 	}

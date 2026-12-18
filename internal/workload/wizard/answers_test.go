@@ -22,6 +22,7 @@ import (
 
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -121,7 +122,7 @@ func TestAnswers_Check(t *testing.T) {
 // against the flag, so the check runs once the draft has a type. On a new
 // workload that is the documented default; binding covers the other half.
 func TestAnswers_A2AIsCheckedAgainstTheDraftType(t *testing.T) {
-	detected := Detect(writeDockerfile(t, t.TempDir(), "FROM scratch\n"))
+	detected := Detect(wapi.Target{Dir: writeDockerfile(t, t.TempDir(), "FROM scratch\n")})
 
 	_, err := Answers{Name: "my-app", A2AEnabled: true}.draft(detected)
 	require.Error(t, err)
@@ -134,7 +135,7 @@ func TestAnswers_A2AIsCheckedAgainstTheDraftType(t *testing.T) {
 // The Dockerfile track needs no flags at all: this is the headless half of
 // the Enter-through-every-screen path.
 func TestAnswers_DraftFromDetectionAlone(t *testing.T) {
-	detected := Detect(writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 3000\n"))
+	detected := Detect(wapi.Target{Dir: writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 3000\n")})
 
 	draft, err := Answers{}.draft(detected)
 	require.NoError(t, err)
@@ -151,7 +152,7 @@ func TestAnswers_DraftFromDetectionAlone(t *testing.T) {
 }
 
 func TestAnswers_FlagsWinOverDetection(t *testing.T) {
-	detected := Detect(writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 3000\n"))
+	detected := Detect(wapi.Target{Dir: writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 3000\n")})
 
 	draft, err := Answers{
 		Name:       "chosen",
@@ -180,7 +181,7 @@ func TestAnswers_FlagsWinOverDetection(t *testing.T) {
 // tell an empty value from an absent one, which is why the answer is a flag of
 // its own.
 func TestAnswers_NoProbeWritesNoProbe(t *testing.T) {
-	detected := Detect(writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 3000\n"))
+	detected := Detect(wapi.Target{Dir: writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 3000\n")})
 
 	draft, err := Answers{NoProbe: true}.draft(detected)
 	require.NoError(t, err)
@@ -191,7 +192,7 @@ func TestAnswers_NoProbeWritesNoProbe(t *testing.T) {
 	assert.NotContains(t, string(content), "readinessProbe")
 
 	// And what comes out is still a manifest this CLI reads.
-	parsed, err := manifest.Parse(content, detected.Dir)
+	parsed, err := manifest.Parse(content, detected.Target.Dir)
 	require.NoError(t, err)
 	require.NoError(t, parsed.Validate())
 }
@@ -200,7 +201,7 @@ func TestAnswers_NoProbeWritesNoProbe(t *testing.T) {
 // advanced row, so the flag is the only way a headless run can say anything
 // but the default.
 func TestAnswers_ImportanceFlag(t *testing.T) {
-	detected := Detect(writeDockerfile(t, t.TempDir(), "FROM scratch\n"))
+	detected := Detect(wapi.Target{Dir: writeDockerfile(t, t.TempDir(), "FROM scratch\n")})
 
 	draft, err := Answers{Importance: "HIGH"}.draft(detected)
 	require.NoError(t, err)
@@ -210,7 +211,7 @@ func TestAnswers_ImportanceFlag(t *testing.T) {
 // With nothing to build and nothing said, the error names the flags that
 // would settle it rather than guessing at an image source.
 func TestAnswers_NoDockerfileAndNoFlags(t *testing.T) {
-	_, err := Answers{}.draft(Detect(t.TempDir()))
+	_, err := Answers{}.draft(Detect(wapi.Target{Dir: t.TempDir()}))
 	require.Error(t, err)
 
 	assert.Contains(t, err.Error(), "--build-mode image")
@@ -218,7 +219,7 @@ func TestAnswers_NoDockerfileAndNoFlags(t *testing.T) {
 }
 
 func TestAnswers_ImageMode(t *testing.T) {
-	detected := Detect(t.TempDir())
+	detected := Detect(wapi.Target{Dir: t.TempDir()})
 
 	// A lone --image says which track this is; --build-mode is not needed.
 	draft, err := Answers{Image: "registry/team/app:v1"}.draft(detected)
@@ -247,7 +248,7 @@ func writeGeneratedProject(t *testing.T, dir string) string {
 func TestAnswers_GeneratedMode(t *testing.T) {
 	stubExecEnv(t, "68a1", "68a2", nil)
 
-	detected := Detect(writeGeneratedProject(t, t.TempDir()))
+	detected := Detect(wapi.Target{Dir: writeGeneratedProject(t, t.TempDir())})
 
 	draft, err := Answers{
 		BuildMode:            manifest.BuildModeGenerated,
@@ -282,7 +283,7 @@ func TestAnswers_GeneratedModeRefusesAMismatchedEnvironment(t *testing.T) {
 		BuildMode:            manifest.BuildModeGenerated,
 		ExecutionEnvironment: "[DataRobot] Python 3.12",
 		Entrypoint:           "node app.js",
-	}.draft(Detect(dir))
+	}.draft(Detect(wapi.Target{Dir: dir}))
 	require.Error(t, err)
 
 	assert.Contains(t, err.Error(), `--execution-environment "[DataRobot] Python 3.12"`)
@@ -292,7 +293,7 @@ func TestAnswers_GeneratedModeRefusesAMismatchedEnvironment(t *testing.T) {
 }
 
 func TestAnswers_GeneratedModeMissingFlags(t *testing.T) {
-	_, err := Answers{BuildMode: manifest.BuildModeGenerated}.draft(Detect(writeGeneratedProject(t, t.TempDir())))
+	_, err := Answers{BuildMode: manifest.BuildModeGenerated}.draft(Detect(wapi.Target{Dir: writeGeneratedProject(t, t.TempDir())}))
 	require.Error(t, err)
 
 	assert.Contains(t, err.Error(), "--execution-environment and --entrypoint are required")
@@ -323,7 +324,7 @@ func TestAnswers_GeneratedModeNeedsAProjectThePlatformCanBuild(t *testing.T) {
 				BuildMode:            manifest.BuildModeGenerated,
 				ExecutionEnvironment: "[DataRobot] Python 3.12 Applications Base",
 				Entrypoint:           "python app.py",
-			}.draft(Detect(dir))
+			}.draft(Detect(wapi.Target{Dir: dir}))
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "--build-mode generated")
@@ -344,7 +345,7 @@ func TestAnswers_GeneratedModeNeedsAProjectThePlatformCanBuild(t *testing.T) {
 		BuildMode:            manifest.BuildModeGenerated,
 		ExecutionEnvironment: "[DataRobot] NodeJS 24 Applications Base",
 		Entrypoint:           "node server.js",
-	}.draft(Detect(dir))
+	}.draft(Detect(wapi.Target{Dir: dir}))
 	require.NoError(t, err)
 }
 
@@ -364,7 +365,7 @@ func TestAnswers_GeneratedModeAcceptsAProjectTheSyncCanLock(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o600))
 			}
 
-			detected := Detect(dir)
+			detected := Detect(wapi.Target{Dir: dir})
 
 			draft, err := Answers{
 				BuildMode:            manifest.BuildModeGenerated,
@@ -391,7 +392,7 @@ func TestAnswers_GeneratedModeUnknownEnvironment(t *testing.T) {
 		BuildMode:            manifest.BuildModeGenerated,
 		ExecutionEnvironment: "nope",
 		Entrypoint:           "python main.py",
-	}.draft(Detect(writeGeneratedProject(t, t.TempDir())))
+	}.draft(Detect(wapi.Target{Dir: writeGeneratedProject(t, t.TempDir())}))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
@@ -399,7 +400,7 @@ func TestAnswers_GeneratedModeUnknownEnvironment(t *testing.T) {
 
 // A Dockerfile track asked for explicitly still needs a Dockerfile.
 func TestAnswers_DockerfileModeWithoutOne(t *testing.T) {
-	_, err := Answers{BuildMode: manifest.BuildModeDockerfile}.draft(Detect(t.TempDir()))
+	_, err := Answers{BuildMode: manifest.BuildModeDockerfile}.draft(Detect(wapi.Target{Dir: t.TempDir()}))
 	require.Error(t, err)
 
 	assert.Contains(t, err.Error(), "needs a Dockerfile")
@@ -419,7 +420,7 @@ func TestAnswers_ApplyToKeepsLiveDefaults(t *testing.T) {
 
 	// A Dockerfile in the checkout must not switch a running workload's build
 	// mode on its own.
-	detected := Detect(writeDockerfile(t, t.TempDir(), "FROM scratch\n"))
+	detected := Detect(wapi.Target{Dir: writeDockerfile(t, t.TempDir(), "FROM scratch\n")})
 
 	draft, err := Answers{Port: 8081}.applyTo(defaults, detected)
 	require.NoError(t, err)

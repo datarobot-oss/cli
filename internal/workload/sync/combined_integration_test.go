@@ -109,7 +109,7 @@ func sha256HexOf(s string) string {
 func manifestHashes(t *testing.T, dir string) map[string]string {
 	t.Helper()
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	out := make(map[string]string, len(m.Files))
@@ -187,14 +187,14 @@ func TestCombined_SymlinkAndMidStreamRewrite(t *testing.T) {
 
 	// Add realfile.py to the manifest so BASE == REMOTE for it (it was added
 	// after syncedProject, so the manifest doesn't have it yet).
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	rh, _, err := hashLocal(t, dir, "realfile.py")
 	require.NoError(t, err)
 
 	m.Files["realfile.py"] = wapi.FileMeta{Hash: rh, Size: int64(len("target content\n"))}
-	require.NoError(t, wapi.SaveManifest(dir, m))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(m))
 
 	var logged string
 
@@ -233,7 +233,7 @@ func TestCombined_SymlinkAndMidStreamRewrite(t *testing.T) {
 
 	// The raced file's manifest entry holds the streamed hash, not the
 	// Phase-2 planned hash.
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	streamedHash := sha256HexOf(streamContent)

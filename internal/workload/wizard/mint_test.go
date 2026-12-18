@@ -26,6 +26,7 @@ import (
 	"github.com/datarobot/cli/internal/drapi"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -380,7 +381,7 @@ func TestFlow_ConfirmStoresTheSecrets(t *testing.T) {
 		[]byte("OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz01\n"), 0o600))
 
 	// Name, kind, source, readiness, env: the confirm screen is next.
-	model := press(t, pastName(t, newFlow(Detect(dir), nil, Answers{})), "enter", "enter", "enter", "enter")
+	model := press(t, pastName(t, newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})), "enter", "enter", "enter", "enter")
 	require.Equal(t, screenConfirm, model.at)
 	assert.Contains(t, string(model.content), "PLACEHOLDER", "nothing has been stored while it can still be cancelled")
 
@@ -402,7 +403,7 @@ func TestFlow_CancelStoresNothing(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName),
 		[]byte("OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz01\n"), 0o600))
 
-	model := press(t, pastName(t, newFlow(Detect(dir), nil, Answers{})), "enter", "enter", "enter", "enter")
+	model := press(t, pastName(t, newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})), "enter", "enter", "enter", "enter")
 	require.Equal(t, screenConfirm, model.at)
 
 	_, _, err := press(t, model, "esc").result()
@@ -420,7 +421,7 @@ func TestFlow_DryRunStoresNothing(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName),
 		[]byte("OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz01\n"), 0o600))
 
-	start := newFlow(Detect(dir), nil, Answers{})
+	start := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})
 	start.dryRun = true
 
 	model := press(t, pastName(t, start), "enter", "enter", "enter", "enter")
@@ -444,7 +445,7 @@ func TestFlow_ConfirmKeepsAHandEditWhenSecretsAreStored(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName),
 		[]byte("OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz01\n"), 0o600))
 
-	model := press(t, pastName(t, newFlow(Detect(dir), nil, Answers{})), "enter", "enter", "enter", "enter")
+	model := press(t, pastName(t, newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})), "enter", "enter", "enter", "enter")
 	require.Equal(t, screenConfirm, model.at)
 
 	// What the editor left: the rendered file with one line the wizard would

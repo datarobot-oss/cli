@@ -46,6 +46,7 @@ import (
 	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/sync"
 	"github.com/datarobot/cli/internal/workload/up"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/datarobot/cli/tui"
 	"github.com/spf13/cobra"
 )
@@ -473,8 +474,7 @@ func run(cmd *cobra.Command, f flags, poll pollflags.Set, format outputformat.Ou
 	// the context it put in its place, so Ctrl-C on a piped or CI run did
 	// nothing at all.
 	result, runErr := runFn(cmd.Context(), up.Options{
-		Dir:            dir,
-		Env:            env,
+		Target:         wapi.Target{Dir: dir, Env: env},
 		NonInteractive: nonInteractive,
 		DryRun:         f.dryRun,
 		Diff:           f.diff,
@@ -952,7 +952,7 @@ func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, resul
 	}
 
 	draftWarning(cmd.ErrOrStderr(), draft, result, f)
-	nextSteps(cmd.ErrOrStderr(), result, f.dir, f.env, draft, failed)
+	nextSteps(cmd.ErrOrStderr(), result, wapi.Target{Dir: f.dir, Env: f.env}, draft, failed)
 
 	return nil
 }
@@ -1055,8 +1055,8 @@ func draftWording(result up.Result, f flags) (headline, remedy string) {
 // nextSteps lists what to run against the workload this deploy just touched,
 // on stderr so the endpoint on stdout stays pipeable. Nothing is printed when
 // there is nothing worth running: see followUps.
-func nextSteps(w io.Writer, result up.Result, dir, env string, draft, failed bool) {
-	tui.PrintNextSteps(w, followUps(result, dir, env, draft, failed)...)
+func nextSteps(w io.Writer, result up.Result, t wapi.Target, draft, failed bool) {
+	tui.PrintNextSteps(w, followUps(result, t, draft, failed)...)
 }
 
 // projectAt is the --dir that reaches the project this run deployed, from
@@ -1119,12 +1119,12 @@ func projectAt(dir, projectDir string) string {
 // to switch a workload off goes looking for the command; someone whose workload
 // switches itself off does not know there is anything to look for, and this
 // list is the one place they will read either way.
-func followUps(result up.Result, dir, env string, draft, failed bool) []tui.NextStep {
+func followUps(result up.Result, t wapi.Target, draft, failed bool) []tui.NextStep {
 	if result.WorkloadID == "" {
 		return nil
 	}
 
-	at := projectAt(dir, result.ProjectDir) + manifest.EnvFlag(env)
+	at := projectAt(t.Dir, result.ProjectDir) + manifest.EnvFlag(t.Env)
 	if failed {
 		at = " " + result.WorkloadID
 	}

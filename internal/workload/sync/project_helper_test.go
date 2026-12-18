@@ -40,12 +40,12 @@ func syncedProject(t *testing.T, files map[string]string, catalogID, versionID s
 	dir := initProject(t, files)
 
 	// Update config with catalog and version to simulate a prior sync.
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	cfg.CatalogID = &catalogID
 	cfg.LastSyncedVersionID = &versionID
-	require.NoError(t, wapi.SaveConfig(dir, cfg))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(cfg))
 
 	// Build manifest with hashes of ALL files on disk: user files plus the
 	// .drignore template that Initialize writes. Every manifest entry must
@@ -76,7 +76,7 @@ func syncedProject(t *testing.T, files map[string]string, catalogID, versionID s
 		Files:           manifestFiles,
 	}
 
-	require.NoError(t, wapi.SaveManifest(dir, manifest))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(manifest))
 
 	return dir
 }

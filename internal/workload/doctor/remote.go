@@ -68,19 +68,14 @@ func ProductionArtifactGetter() ArtifactGetter {
 // Each check re-reads local state at Run time (same pattern as the local
 // checks), so the SKIP cascades (unlinked project, unreadable config) are
 // honest per-run observations rather than construction-time snapshots.
-func RemoteChecks(projectDir string, store ArtifactGetter) []core.Check {
-	return RemoteChecksEnv(projectDir, "", store)
-}
-
-// RemoteChecksEnv is RemoteChecks for one environment's state.
-func RemoteChecksEnv(projectDir, env string, store ArtifactGetter) []core.Check {
+func RemoteChecks(t wapi.Target, store ArtifactGetter) []core.Check {
 	snapshot := &remoteSnapshot{store: store}
 
 	return []core.Check{
-		&artifactExistsCheck{remoteBase{projectDir: projectDir, env: env, snapshot: snapshot}},
-		&artifactLockedCheck{remoteBase{projectDir: projectDir, env: env, snapshot: snapshot}},
-		&catalogMismatchCheck{remoteBase{projectDir: projectDir, env: env, snapshot: snapshot}},
-		&driftCheck{remoteBase{projectDir: projectDir, env: env, snapshot: snapshot}},
+		&artifactExistsCheck{remoteBase{target: t, snapshot: snapshot}},
+		&artifactLockedCheck{remoteBase{target: t, snapshot: snapshot}},
+		&catalogMismatchCheck{remoteBase{target: t, snapshot: snapshot}},
+		&driftCheck{remoteBase{target: t, snapshot: snapshot}},
 	}
 }
 
@@ -112,8 +107,7 @@ func (s *remoteSnapshot) get(artifactID string) (*workload.Artifact, error) {
 // remoteBase is the shared plumbing of the four remote checks: the project
 // directory plus the shared snapshot.
 type remoteBase struct {
-	projectDir string
-	env        string
+	target wapi.Target
 
 	snapshot *remoteSnapshot
 }
@@ -122,11 +116,11 @@ type remoteBase struct {
 // on: a linked state dir and a readable config carrying a usable artifact id.
 // On failure it returns a SKIP result (honest cascade reporting) and ok=false.
 func (b remoteBase) linkedConfig() (wapi.Config, core.Result, bool) {
-	if res, skip := skipIfUnlinked(b.projectDir, b.env); skip {
+	if res, skip := skipIfUnlinked(b.target); skip {
 		return wapi.Config{}, res, false
 	}
 
-	cfg, err := wapi.LoadConfigEnv(b.projectDir, b.env)
+	cfg, err := b.target.LoadConfig()
 	if err != nil {
 		return wapi.Config{}, core.Result{
 			Status:  core.StatusSKIP,

@@ -170,7 +170,9 @@ func pageDoctor(cmd *cobra.Command, outputFormat outputformat.OutputFormat) erro
 		log.Debug("doctor found no remote credentials; remote checks will report SKIP")
 	}
 
-	actions, relinkErr := runRepairPhase(cmd, projectDir, env, fix, relinkID)
+	target := wapi.Target{Dir: projectDir, Env: env}
+
+	actions, relinkErr := runRepairPhase(cmd, target, fix, relinkID)
 
 	// The complete check suite in the pinned fixed order: six local checks
 	// then the four remote checks. The remote checks share one artifact
@@ -178,12 +180,12 @@ func pageDoctor(cmd *cobra.Command, outputFormat outputformat.OutputFormat) erro
 	// post-repair state, so both the report and the exit code describe what
 	// remains.
 	results := core.NewRunner(
-		wldoctor.ChecksEnv(projectDir, env, wldoctor.ArtifactGetterFunc(getArtifactFn))...,
+		wldoctor.Checks(target, wldoctor.ArtifactGetterFunc(getArtifactFn))...,
 	).Run(cmd.Context())
 	results = wldoctor.ResultsForEnv(results, env)
 
-	report := core.NewReport(projectDir, linkedArtifactID(projectDir, env), results)
-	report.NoArtifactLabel = unreadableLinkLabel(projectDir, env)
+	report := core.NewReport(projectDir, linkedArtifactID(target), results)
+	report.NoArtifactLabel = unreadableLinkLabel(target)
 
 	report.Actions = wldoctor.ActionsForEnv(actions, env)
 
@@ -232,15 +234,15 @@ func validateRepairFlags(cmd *cobra.Command, _ bool, relinkID string) error {
 // read-only runs). The empty-value check for --relink is handled in pageDoctor
 // before any work begins, so by the time we get here a changed --relink flag
 // always carries a non-empty id.
-func runRepairPhase(cmd *cobra.Command, projectDir, env string, fix bool, relinkID string) (*[]core.Action, error) {
+func runRepairPhase(cmd *cobra.Command, t wapi.Target, fix bool, relinkID string) (*[]core.Action, error) {
 	if fix {
-		performed := wldoctor.RunFixEnv(cmd.Context(), projectDir, env)
+		performed := wldoctor.RunFix(cmd.Context(), t)
 
 		return &performed, nil
 	}
 
 	if cmd.Flags().Changed("relink") {
-		performed, rErr := runRelinkPhase(cmd, projectDir, env, relinkID)
+		performed, rErr := runRelinkPhase(cmd, t, relinkID)
 
 		if performed != nil {
 			return &performed, rErr
@@ -302,12 +304,12 @@ func resolveProjectDir(dir string) (string, error) {
 // unreadableLinkLabel is the header's artifact for a project that is linked
 // but whose config.json cannot be read, so it does not read as "not linked"
 // above a table saying the project is linked; "" otherwise.
-func unreadableLinkLabel(projectDir, env string) string {
-	if !wapi.ExistsEnv(projectDir, env) {
+func unreadableLinkLabel(t wapi.Target) string {
+	if !t.Exists() {
 		return ""
 	}
 
-	if _, err := wapi.LoadConfigEnv(projectDir, env); err != nil && !errors.Is(err, wapi.ErrNotInitialized) {
+	if _, err := t.LoadConfig(); err != nil && !errors.Is(err, wapi.ErrNotInitialized) {
 		return "unknown (config unreadable)"
 	}
 
@@ -317,8 +319,8 @@ func unreadableLinkLabel(projectDir, env string) string {
 // linkedArtifactID reads the linked artifact id from the project's state
 // config for the report header. Any read failure or an empty id (empty ≈ nil
 // normalization) leaves it nil.
-func linkedArtifactID(projectDir, env string) *string {
-	cfg, err := wapi.LoadConfigEnv(projectDir, env)
+func linkedArtifactID(t wapi.Target) *string {
+	cfg, err := t.LoadConfig()
 	if err != nil || cfg.ArtifactID == "" {
 		return nil
 	}
@@ -370,14 +372,13 @@ var errRelinkNeedsYes = errors.New("--relink replaces config.json and needs a co
 
 // runRelinkPhase executes the relink operation and returns the actions and
 // error. Extracted from pageDoctor to keep cyclomatic complexity manageable.
-func runRelinkPhase(cmd *cobra.Command, projectDir, env, relinkID string) ([]core.Action, error) {
+func runRelinkPhase(cmd *cobra.Command, t wapi.Target, relinkID string) ([]core.Action, error) {
 	if !cli.IsNonInteractive(cmd) && !reader.IsStdinTerminal() {
 		return nil, errRelinkNeedsYes
 	}
 
 	return wldoctor.RunRelink(cmd.Context(), wldoctor.RelinkOptions{
-		ProjectDir:    projectDir,
-		Env:           env,
+		Target:        t,
 		NewArtifactID: relinkID,
 		Store:         wldoctor.ArtifactGetterFunc(getArtifactFn),
 		Confirm:       makeRelinkConfirm(cmd),

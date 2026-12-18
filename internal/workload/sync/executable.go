@@ -138,10 +138,10 @@ func persistExecutableBackfill(e *Engine) error {
 		cfg := e.config
 		cfg.ExecutableUnreported = true
 
-		return wapi.SaveConfigEnv(e.projectDir, e.env(), cfg)
+		return e.target.SaveConfig(cfg)
 	}
 
-	m, err := wapi.LoadManifestEnv(e.projectDir, e.env())
+	m, err := e.target.LoadManifest()
 	if err != nil {
 		return err
 	}
@@ -150,7 +150,7 @@ func persistExecutableBackfill(e *Engine) error {
 		return nil
 	}
 
-	return wapi.SaveManifestEnv(e.projectDir, e.env(), m)
+	return e.target.SaveManifest(m)
 }
 
 // learnExecutableBits fills unknown bits in files from the listing where the

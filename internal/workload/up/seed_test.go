@@ -27,6 +27,7 @@ import (
 	"github.com/datarobot/cli/internal/drapi/filesapi"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -101,7 +102,7 @@ func loadedForSeed(t *testing.T, dir, manifestYAML string) Loaded {
 	m, err := manifest.Parse([]byte(manifestYAML), dir)
 	require.NoError(t, err)
 
-	return Loaded{Path: filepath.Join(dir, manifest.FileName), ProjectDir: dir, Manifest: m}
+	return Loaded{Path: filepath.Join(dir, manifest.FileName), Target: wapi.Target{Dir: dir}, Manifest: m}
 }
 
 // artifactWithCode is an artifact whose primary container is built from a code
@@ -144,7 +145,7 @@ func TestSeed_PullsCodeIntoAnEmptyBoundProject(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".drignore"), []byte("__pycache__\n"), 0o644))
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -186,7 +187,7 @@ func TestSeed_PullKeepsTheExecutableBit(t *testing.T) {
 	dir := t.TempDir()
 	yes, no := true, false
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -219,7 +220,7 @@ func TestSeed_PullKeepsTheExecutableBit(t *testing.T) {
 func TestSeed_RemovesAPartialFileWhenADownloadFails(t *testing.T) {
 	dir := t.TempDir()
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -244,7 +245,7 @@ func TestSeed_RevertsAPartialPullOnFailure(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".drignore"), []byte("__pycache__\n"), 0o644))
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -277,7 +278,7 @@ func TestSeed_RevertsAPartialPullOnFailure(t *testing.T) {
 func TestSeed_RejectsASizeMismatch(t *testing.T) {
 	dir := t.TempDir()
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -299,7 +300,7 @@ func TestSeed_RejectsASizeMismatch(t *testing.T) {
 func TestSeed_RefusesCaseCollidingCode(t *testing.T) {
 	dir := t.TempDir()
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -320,7 +321,7 @@ func TestSeed_DoesNotReadTheArtifactForARecognisedProject(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("[project]\n"), 0o644))
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		t.Fatal("a recognised project needs no pull, so its code is never read")
 
@@ -368,7 +369,7 @@ func TestSeed_PullsWhenOnlyLegacyIgnoreIsPresent(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".wapiignore"), []byte("__pycache__\n"), 0o644))
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -389,7 +390,7 @@ func TestSeed_PullsWhenOnlyLegacyIgnoreIsPresent(t *testing.T) {
 func TestSeed_DoesNotPullDatarobotToolStateFromCatalog(t *testing.T) {
 	dir := t.TempDir()
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -417,7 +418,7 @@ func TestSeed_DoesNotPullDatarobotToolStateFromCatalog(t *testing.T) {
 func TestSeed_SkipsWhenCatalogIsOnlyCLIResidue(t *testing.T) {
 	dir := t.TempDir()
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -443,7 +444,7 @@ func TestSeed_RefusesWhenDatarobotHoldsNonWorkloadState(t *testing.T) {
 	require.NoError(t, os.WriteFile(
 		filepath.Join(dir, ".datarobot", "cli", "state.yaml"), []byte("k: v\n"), 0o644))
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -462,7 +463,7 @@ func TestSeed_RefusesANonEmptyUnlinkedDir(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("scratch"), 0o644))
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -483,7 +484,7 @@ func TestSeed_SkipsWhenTheDirIsAlreadyAProject(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("[project]\n"), 0o644))
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -502,7 +503,7 @@ func TestSeed_SkipsWhenTheDirIsAlreadyAProject(t *testing.T) {
 func TestSeed_SkipsAPublishedImageWorkload(t *testing.T) {
 	dir := t.TempDir()
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		t.Fatal("a published-image workload has no code to read")
 
@@ -519,7 +520,7 @@ func TestSeed_SkipsAPublishedImageWorkload(t *testing.T) {
 func TestSeed_SkipsWhenTheArtifactHasNoRealCode(t *testing.T) {
 	dir := t.TempDir()
 
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		return artifactWithCode("cat-1", "ver-1"), nil
 	})
@@ -538,7 +539,7 @@ func TestSeed_SkipsWhenTheArtifactHasNoRealCode(t *testing.T) {
 func TestSeed_SkipsAnAlreadyLinkedProject(t *testing.T) {
 	dir := t.TempDir()
 
-	force(t, &projectLinkedFn, func(string, string) bool { return true })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return true })
 	force(t, &getArtifactFn, func(string) (*workload.Artifact, error) {
 		t.Fatal("a linked project is not re-seeded")
 

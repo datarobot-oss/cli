@@ -178,14 +178,14 @@ func TestPhase5Execute_RefusesOversizedPlanBeforeRollback(t *testing.T) {
 	dir := t.TempDir()
 
 	e := &Engine{
-		projectDir: dir,
-		plan:       &SyncPlan{Downloads: actions(RollbackMaxFiles+1, ActDownloadModify, "down")},
+		target: wapi.Target{Dir: dir},
+		plan:   &SyncPlan{Downloads: actions(RollbackMaxFiles+1, ActDownloadModify, "down")},
 	}
 
 	err := phase5Execute(e)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "exceeding RollbackMaxFiles")
 
-	_, statErr := os.Stat(wapi.RollbackDir(dir))
+	_, statErr := os.Stat(wapi.Target{Dir: dir}.RollbackDir())
 	assert.True(t, os.IsNotExist(statErr), "no rollback dir for a refused plan")
 }

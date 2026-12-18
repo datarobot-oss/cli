@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/datarobot/cli/internal/workload/sync"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -72,7 +73,7 @@ func TestCmd_VerifyComposesWithOtherFlags(t *testing.T) {
 // actually reached the engine rather than stopping at the command layer.
 func capturingEngineDeps(fe *fakeEngine, captured *sync.Options) Deps {
 	return Deps{
-		NewEngine: func(_ string, opts sync.Options) (engineRunner, error) {
+		NewEngine: func(_ wapi.Target, opts sync.Options) (engineRunner, error) {
 			*captured = opts
 
 			return fe, nil

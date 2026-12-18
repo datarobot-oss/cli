@@ -22,6 +22,7 @@ import (
 
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/datarobot/cli/internal/workload/wizard"
 	"github.com/spf13/cobra"
 )
@@ -150,8 +151,8 @@ func findWorkload(stderr io.Writer, art *workload.Artifact) (string, error) {
 }
 
 // write puts the manifest in dir. An existing manifest is left alone.
-func (m *portableManifest) write(stderr io.Writer, dir, env string, result *initResult) error {
-	path := manifest.PathFor(dir, env)
+func (m *portableManifest) write(stderr io.Writer, t wapi.Target, result *initResult) error {
+	path := manifest.PathFor(t.Dir, t.Env)
 
 	err := manifest.Write(path, m.content)
 	if errors.Is(err, manifest.ErrExists) {

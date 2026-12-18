@@ -95,7 +95,7 @@ func newDownloadScenario(t *testing.T, mutate func(*fakeFilesClient) *fakeFilesC
 func (s downloadScenario) engine(t *testing.T) *Engine {
 	t.Helper()
 
-	e, err := newWithDeps(s.dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: s.dir}, Options{Yes: true}, Deps{
 		Files: s.fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -153,7 +153,7 @@ func TestExecute_RemoteModifiedDownloadLandsOnDisk(t *testing.T) {
 
 	// The new BASE must describe what the server holds for the downloaded
 	// path, which is only truthful if the write above really happened.
-	manifest, err := wapi.LoadManifest(s.dir)
+	manifest, err := wapi.Target{Dir: s.dir}.LoadManifest()
 	require.NoError(t, err)
 	assert.Equal(t, s.remoteHash, manifest.Files["app.py"].Hash, "manifest must record the downloaded file's remote hash")
 

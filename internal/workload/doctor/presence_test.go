@@ -31,7 +31,7 @@ func TestPresenceCheck_OK_CurrentLocation(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	res := (&presenceCheck{projectDir: dir}).Run(context.Background())
+	res := (&presenceCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusOK, res.Status)
 
@@ -46,7 +46,7 @@ func TestPresenceCheck_OK_LegacyLocation(t *testing.T) {
 	// Legacy-only project: no .datarobot/workload, just .wapi.
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, wapi.LegacyDirName), 0o755))
 
-	res := (&presenceCheck{projectDir: dir}).Run(context.Background())
+	res := (&presenceCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusOK, res.Status)
 
@@ -54,7 +54,7 @@ func TestPresenceCheck_OK_LegacyLocation(t *testing.T) {
 }
 
 func TestPresenceCheck_FAIL_NotLinked(t *testing.T) {
-	res := (&presenceCheck{projectDir: t.TempDir()}).Run(context.Background())
+	res := (&presenceCheck{target: wapi.Target{Dir: t.TempDir()}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 
@@ -74,7 +74,7 @@ func TestPresenceCheck_FAIL_StateDirPathIsFile(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(statePath, []byte("not a directory"), 0o600))
 
-	res := (&presenceCheck{projectDir: dir}).Run(context.Background())
+	res := (&presenceCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 }

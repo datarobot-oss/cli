@@ -26,19 +26,19 @@ import (
 func TestEnvStateDoesNotLinkDefault(t *testing.T) {
 	dir := t.TempDir()
 
-	assert.Equal(t, Dir(dir), EnvDir(dir, ""))
-	assert.Equal(t, filepath.Join(dir, ".datarobot", "workload-envs", "staging"), EnvDir(dir, "staging"))
+	assert.Equal(t, Target{Dir: dir}.StateDir(), Target{Dir: dir, Env: ""}.StateDir())
+	assert.Equal(t, filepath.Join(dir, ".datarobot", "workload-envs", "staging"), Target{Dir: dir, Env: "staging"}.StateDir())
 
-	require.NoError(t, os.MkdirAll(EnvDir(dir, "staging"), 0o750))
+	require.NoError(t, os.MkdirAll(Target{Dir: dir, Env: "staging"}.StateDir(), 0o750))
 
-	assert.True(t, ExistsEnv(dir, "staging"))
-	assert.False(t, ExistsEnv(dir, "prod"))
-	assert.False(t, Exists(dir), "an environment's state must not make the default look linked")
+	assert.True(t, Target{Dir: dir, Env: "staging"}.Exists())
+	assert.False(t, Target{Dir: dir, Env: "prod"}.Exists())
+	assert.False(t, Target{Dir: dir}.Exists(), "an environment's state must not make the default look linked")
 
-	require.NoError(t, os.MkdirAll(Dir(dir), 0o750))
-	require.NoError(t, os.WriteFile(filepath.Join(Dir(dir), "config.json"), []byte("{}"), 0o600))
+	require.NoError(t, os.MkdirAll(Target{Dir: dir}.StateDir(), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(Target{Dir: dir}.StateDir(), "config.json"), []byte("{}"), 0o600))
 
-	assert.True(t, Exists(dir))
+	assert.True(t, Target{Dir: dir}.Exists())
 }
 
 // Two environments in one checkout keep separate links: linking one must not
@@ -48,13 +48,13 @@ func TestEnvironmentsKeepSeparateState(t *testing.T) {
 	dir := t.TempDir()
 	art := func(c string) string { return "6aee1d34963fff3140df5b" + c + "0" }
 
-	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: art("a")}))
-	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: art("b"), Env: "staging"}))
-	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: art("c"), Env: "prod"}))
-	require.ErrorIs(t, Initialize(dir, InitOptions{ArtifactID: art("c"), Env: "prod"}), ErrAlreadyLinked)
+	require.NoError(t, Initialize(Target{Dir: dir}, InitOptions{ArtifactID: art("a")}))
+	require.NoError(t, Initialize(Target{Dir: dir, Env: "staging"}, InitOptions{ArtifactID: art("b")}))
+	require.NoError(t, Initialize(Target{Dir: dir, Env: "prod"}, InitOptions{ArtifactID: art("c")}))
+	require.ErrorIs(t, Initialize(Target{Dir: dir, Env: "prod"}, InitOptions{ArtifactID: art("c")}), ErrAlreadyLinked)
 
 	for env, want := range map[string]string{"": art("a"), "staging": art("b"), "prod": art("c")} {
-		cfg, err := LoadConfigEnv(dir, env)
+		cfg, err := Target{Dir: dir, Env: env}.LoadConfig()
 		require.NoError(t, err)
 		assert.Equal(t, want, cfg.ArtifactID, "environment %q", env)
 	}
@@ -63,11 +63,11 @@ func TestEnvironmentsKeepSeparateState(t *testing.T) {
 func TestDefaultLinksAfterANamedEnvironment(t *testing.T) {
 	dir := t.TempDir()
 
-	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0", Env: "staging"}))
-	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}))
-	require.ErrorIs(t, Initialize(dir, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}), ErrAlreadyLinked)
+	require.NoError(t, Initialize(Target{Dir: dir, Env: "staging"}, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0"}))
+	require.NoError(t, Initialize(Target{Dir: dir}, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}))
+	require.ErrorIs(t, Initialize(Target{Dir: dir}, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}), ErrAlreadyLinked)
 
-	cfg, err := LoadConfigEnv(dir, "staging")
+	cfg, err := Target{Dir: dir, Env: "staging"}.LoadConfig()
 	require.NoError(t, err)
 	assert.Equal(t, "6aee1d34963fff3140df5bb0", cfg.ArtifactID)
 }
@@ -75,22 +75,22 @@ func TestDefaultLinksAfterANamedEnvironment(t *testing.T) {
 func TestLinkingAnEnvironmentCreatesNothingInTheDefaultStateDir(t *testing.T) {
 	dir := t.TempDir()
 
-	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0", Env: "staging"}))
+	require.NoError(t, Initialize(Target{Dir: dir, Env: "staging"}, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0"}))
 
-	assert.NoDirExists(t, Dir(dir))
+	assert.NoDirExists(t, Target{Dir: dir}.StateDir())
 }
 
 func TestLinkingAnEnvironmentLeavesAnUnmigratedDefaultLinked(t *testing.T) {
 	dir := t.TempDir()
 
-	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0"}))
-	require.NoError(t, os.Rename(Dir(dir), filepath.Join(dir, LegacyDirName)))
+	require.NoError(t, Initialize(Target{Dir: dir}, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0"}))
+	require.NoError(t, os.Rename(Target{Dir: dir}.StateDir(), filepath.Join(dir, LegacyDirName)))
 	require.NoError(t, os.Remove(filepath.Join(dir, RootDirName)))
 
-	require.NoError(t, Initialize(dir, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1", Env: "staging"}))
+	require.NoError(t, Initialize(Target{Dir: dir, Env: "staging"}, InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}))
 	EnsureMigrated(dir)
 
-	cfg, err := LoadConfig(dir)
+	cfg, err := Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 	assert.Equal(t, "6aee1d34963fff3140df5bb0", cfg.ArtifactID)
 }

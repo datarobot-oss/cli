@@ -83,7 +83,7 @@ func TestExecuteRecordsStreamedHash(t *testing.T) {
 				versionID: "ver-new",
 			}
 
-			e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+			e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 				Files: fake,
 				Artifacts: &fakeArtifactStore{
 					GetFn: func(id string) (*workload.Artifact, error) {
@@ -124,7 +124,7 @@ func TestExecuteRecordsStreamedHash(t *testing.T) {
 			require.NotNil(t, result)
 
 			// Read the manifest and verify it records the streamed bytes.
-			manifest, err := wapi.LoadManifest(dir)
+			manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 			require.NoError(t, err)
 
 			fm, ok := manifest.Files["app.py"]
@@ -251,7 +251,7 @@ func TestManifestSchemaUnchanged(t *testing.T) {
 		versionID: "ver-new",
 	}
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -270,7 +270,7 @@ func TestManifestSchemaUnchanged(t *testing.T) {
 	require.NotNil(t, result)
 
 	// Verify manifest.json schema.
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, manifest.Version, "manifest version must stay 1")
@@ -301,7 +301,7 @@ func TestManifestSchemaUnchanged(t *testing.T) {
 		"syncedVersionId must equal the version in the sync summary")
 
 	// config.json's LastSyncedVersionID must equal manifest's syncedVersionId.
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, cfg.LastSyncedVersionID)

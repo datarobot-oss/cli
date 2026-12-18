@@ -484,7 +484,7 @@ func Build(loaded Loaded, live Live, code CodeChange, opts Options) (Plan, error
 		Reason:          live.Reason,
 		Creates:         creates(live.State),
 		PriorWorkloadID: priorBinding(live),
-		ManifestFile:    manifest.FileNameFor(loaded.Environment),
+		ManifestFile:    manifest.FileNameFor(loaded.Target.Env),
 		Code:            code,
 		Locked:          live.Locked,
 		ForceBuild:      opts.ForceBuild,

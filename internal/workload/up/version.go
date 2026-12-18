@@ -86,22 +86,22 @@ func buildVersion(
 		return made, err
 	}
 
-	if err := linkProject(loaded.ProjectDir, loaded.Environment, made, report); err != nil {
+	if err := linkProject(loaded.Target, made, report); err != nil {
 		return made, err
 	}
 
-	synced, err := syncCode(loaded.ProjectDir, loaded.Environment, report)
+	synced, err := syncCode(loaded.Target, report)
 	made.Sync = sync.SizeOf(synced, err)
 
 	if err != nil {
 		return made, err
 	}
 
-	if err := inheritCode(loaded.ProjectDir, loaded.Environment, made, synced, report); err != nil {
+	if err := inheritCode(loaded.Target, made, synced, report); err != nil {
 		return made, err
 	}
 
-	buildID, err := maybeBuild(ctx, loaded.ProjectDir, loaded.Environment, made, plan.Code, synced, opts, report)
+	buildID, err := maybeBuild(ctx, loaded.Target, made, plan.Code, synced, opts, report)
 	made.BuildID = buildID
 
 	return made, err
@@ -554,11 +554,11 @@ func withoutRepository(payload json.RawMessage) (json.RawMessage, error) {
 // Minting a fresh version costs the stray draft that reuse exists to avoid;
 // reusing costs the lineage, permanently.
 func abandoned(loaded Loaded, live Live, plan Plan, repositoryID string) (version, bool) {
-	if !projectLinkedFn(loaded.ProjectDir, loaded.Environment) {
+	if !projectLinkedFn(loaded.Target) {
 		return version{}, false
 	}
 
-	cfg, err := loadProjectFn(loaded.ProjectDir, loaded.Environment)
+	cfg, err := loadProjectFn(loaded.Target)
 	if err != nil || cfg.ArtifactID == "" || cfg.ArtifactID == live.ArtifactID {
 		return version{}, false
 	}
@@ -784,18 +784,18 @@ func sameArtifactTypeAs(wanted, running string) bool {
 // The same write marks the version pending, and a run that sees it serving
 // clears the mark (clearServedRollout). A run that dies in between leaves it,
 // which is how the next one knows the deploy is its own to finish.
-func linkProject(projectDir, env string, made version, report *reporter) error {
+func linkProject(t wapi.Target, made version, report *reporter) error {
 	// An artifact picked up from an earlier attempt is the one the project is
 	// already pointed at, which is how it was found. It still needs the mark:
 	// the attempt may have been a deploy this checkout saw serve before
 	// someone else's replaced it, and this run is about to roll onto it again.
 	if !made.Fresh {
-		return markPending(projectDir, env, made.ID)
+		return markPending(t, made.ID)
 	}
 
-	if !projectLinkedFn(projectDir, env) {
-		if err := initProjectFn(projectDir, wapi.InitOptions{ArtifactID: made.ID, RolloutPending: true, Env: env}); err != nil {
-			return linkFailure(made.ID, projectDir, env, err)
+	if !projectLinkedFn(t) {
+		if err := initProjectFn(t, wapi.InitOptions{ArtifactID: made.ID, RolloutPending: true}); err != nil {
+			return linkFailure(made.ID, t, err)
 		}
 
 		return nil
@@ -805,16 +805,16 @@ func linkProject(projectDir, env string, made version, report *reporter) error {
 	// below: 'dr artifact code init' refuses a directory that has state, so
 	// naming it would send the reader to a command that cannot run.
 
-	cfg, err := loadProjectFn(projectDir, env)
+	cfg, err := loadProjectFn(t)
 	if err != nil {
-		return fmt.Errorf("cannot read which artifact %s is linked to: %w", projectDir, err)
+		return fmt.Errorf("cannot read which artifact %s is linked to: %w", t.Dir, err)
 	}
 
 	cfg.ArtifactID = made.ID
 	cfg.PendingRolloutArtifactID = &made.ID
 
-	if err := saveProjectFn(projectDir, env, cfg); err != nil {
-		return relinkFailure(made.ID, projectDir, env, err)
+	if err := saveProjectFn(t, cfg); err != nil {
+		return relinkFailure(made.ID, t, err)
 	}
 
 	report.say("  Project now pushes to artifact %s.\n", made.ID)
@@ -825,10 +825,10 @@ func linkProject(projectDir, env string, made version, report *reporter) error {
 // markPending records the version the project is already linked to as the one
 // a roll is about to move the workload onto. A mark already there is left as
 // it is, so resuming the attempt that set it writes nothing.
-func markPending(projectDir, env, artifactID string) error {
-	cfg, err := loadProjectFn(projectDir, env)
+func markPending(t wapi.Target, artifactID string) error {
+	cfg, err := loadProjectFn(t)
 	if err != nil {
-		return fmt.Errorf("cannot read which artifact %s is linked to: %w", projectDir, err)
+		return fmt.Errorf("cannot read which artifact %s is linked to: %w", t.Dir, err)
 	}
 
 	if deref(cfg.PendingRolloutArtifactID) == artifactID {
@@ -837,9 +837,9 @@ func markPending(projectDir, env, artifactID string) error {
 
 	cfg.PendingRolloutArtifactID = &artifactID
 
-	if err := saveProjectFn(projectDir, env, cfg); err != nil {
+	if err := saveProjectFn(t, cfg); err != nil {
 		return fmt.Errorf("cannot record artifact %s as the one being rolled out in %s: %w",
-			artifactID, wapi.ConfigPathEnv(projectDir, env), err)
+			artifactID, t.ConfigPath(), err)
 	}
 
 	return nil
@@ -849,11 +849,11 @@ func markPending(projectDir, env, artifactID string) error {
 // link to begin with. The artifact exists and nothing records that fact, so the
 // next run would make another; naming the id is the difference between a re-run
 // and a support ticket.
-func linkFailure(artifactID, projectDir, env string, err error) error {
+func linkFailure(artifactID string, t wapi.Target, err error) error {
 	return fmt.Errorf(
 		"artifact %s was created but %s could not be pointed at it, so the next deploy would create another. "+
 			"Run 'dr artifact code init %s%s' here, then deploy again: %w",
-		artifactID, projectDir, artifactID, manifest.EnvFlag(env), err)
+		artifactID, t.Dir, artifactID, manifest.EnvFlag(t.Env), err)
 }
 
 // relinkFailure is the same accident on a directory that is already linked,
@@ -863,11 +863,11 @@ func linkFailure(artifactID, projectDir, env string, err error) error {
 // it would throw away the catalog and the last-synced version, which is the
 // cost the relink exists to avoid. What is left is the file itself, so the
 // error names it and the one field to change.
-func relinkFailure(artifactID, projectDir, env string, err error) error {
+func relinkFailure(artifactID string, t wapi.Target, err error) error {
 	return fmt.Errorf(
 		"artifact %s was created but %s could not be pointed at it, so the next deploy would create another. "+
 			"Fix whatever stopped the write, then set \"artifactId\" to %s in %s by hand and deploy again: %w",
-		artifactID, projectDir, artifactID, wapi.ConfigPathEnv(projectDir, env), err)
+		artifactID, t.Dir, artifactID, t.ConfigPath(), err)
 }
 
 // inheritCode gives the new version the code the old one was running, when
@@ -885,7 +885,7 @@ func relinkFailure(artifactID, projectDir, env string, err error) error {
 // claim code the image was never built from. Anything else is re-anchored,
 // including a leftover with a reference of its own, since `dr artifact create`
 // and an abandoned attempt both point at code older than the last sync.
-func inheritCode(projectDir, env string, made version, synced *sync.Result, report *reporter) error {
+func inheritCode(t wapi.Target, made version, synced *sync.Result, report *reporter) error {
 	if made.HasCode {
 		return nil
 	}
@@ -900,7 +900,7 @@ func inheritCode(projectDir, env string, made version, synced *sync.Result, repo
 		return nil
 	}
 
-	cfg, err := loadProjectFn(projectDir, env)
+	cfg, err := loadProjectFn(t)
 	if err != nil {
 		return fmt.Errorf("cannot read the code this project last pushed: %w", err)
 	}
@@ -910,7 +910,7 @@ func inheritCode(projectDir, env string, made version, synced *sync.Result, repo
 		return fmt.Errorf(
 			"artifact %s has no code and the working tree had nothing to upload, so there would be "+
 				"nothing to build. Check that %s holds the project's source",
-			made.ID, projectDir)
+			made.ID, t.Dir)
 	}
 
 	err = report.run("Carrying the code over", func() error {

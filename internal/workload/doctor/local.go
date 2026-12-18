@@ -38,41 +38,28 @@ const (
 // local checks then the four remote checks (ten total; future extras append
 // after). The remote checks share one artifact snapshot fetched through store.
 //
-// Each check resolves projectDir independently at Run time, so the returned
-// checks stay correct even if the directory's state changes between
+// Each check resolves the target's state independently at Run time, so the
+// returned checks stay correct even if the directory's state changes between
 // construction and execution.
-func Checks(projectDir string, store ArtifactGetter) []core.Check {
-	return ChecksEnv(projectDir, "", store)
-}
-
-// ChecksEnv is Checks for one environment's state ("" is the default).
-func ChecksEnv(projectDir, env string, store ArtifactGetter) []core.Check {
-	return append(LocalChecksEnv(projectDir, env), RemoteChecksEnv(projectDir, env, store)...)
+func Checks(t wapi.Target, store ArtifactGetter) []core.Check {
+	return append(LocalChecks(t), RemoteChecks(t, store)...)
 }
 
 // LocalChecks returns the six local sync-state checks in fixed report order:
 // presence, config, manifest, divergence, rollback, lock. The remote checks
 // append after these.
 //
-// Each check resolves projectDir independently at Run time, so the returned
-// checks stay correct even if the directory's state changes between
+// Each check resolves the target's state independently at Run time, so the
+// returned checks stay correct even if the directory's state changes between
 // construction and execution.
-func LocalChecks(projectDir string) []core.Check {
-	return LocalChecksEnv(projectDir, "")
-}
-
-// LocalChecksEnv is LocalChecks for one environment's state.
-func LocalChecksEnv(projectDir, env string) []core.Check {
-	lock := newLockCheck(projectDir)
-	lock.env = env
-
+func LocalChecks(t wapi.Target) []core.Check {
 	return []core.Check{
-		&presenceCheck{projectDir: projectDir, env: env},
-		&configCheck{projectDir: projectDir, env: env},
-		&manifestCheck{projectDir: projectDir, env: env},
-		&divergenceCheck{projectDir: projectDir, env: env},
-		&rollbackCheck{projectDir: projectDir, env: env},
-		lock,
+		&presenceCheck{target: t},
+		&configCheck{target: t},
+		&manifestCheck{target: t},
+		&divergenceCheck{target: t},
+		&rollbackCheck{target: t},
+		newLockCheck(t),
 	}
 }
 
@@ -80,8 +67,8 @@ func LocalChecksEnv(projectDir, env string) []core.Check {
 // linked state SKIPs with an honest "no linked state" summary rather than a
 // misleading FAIL of its own. The second return value reports whether the
 // caller should skip.
-func skipIfUnlinked(projectDir, env string) (core.Result, bool) {
-	if wapi.ExistsEnv(projectDir, env) {
+func skipIfUnlinked(t wapi.Target) (core.Result, bool) {
+	if t.Exists() {
 		return core.Result{}, false
 	}
 
