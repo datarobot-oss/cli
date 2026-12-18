@@ -67,3 +67,13 @@ func TestGet_RefusesAnInvalidVariableValue(t *testing.T) {
 
 	assert.ErrorContains(t, err, `invalid environment name "Bad Name"`)
 }
+
+func TestGet_RefusesDefaultAndNamesTheFlagAndTheVariable(t *testing.T) {
+	t.Setenv("DATAROBOT_CLI_WORKLOAD_ENV", "default")
+
+	_, err := Get(newCmd(t))
+
+	require.ErrorContains(t, err, `environment name "default" is reserved for .datarobot.yaml`)
+	require.ErrorContains(t, err, "omit --env")
+	require.ErrorContains(t, err, "unset DATAROBOT_CLI_WORKLOAD_ENV")
+}

@@ -37,7 +37,8 @@ var envNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 // anything on disk is touched.
 func ValidateEnv(env string) error {
 	if env == "default" {
-		return errors.New(`environment name "default" is reserved for ` + FileName + `: leave --env out to select it`)
+		return errors.New(`environment name "default" is reserved for ` + FileName +
+			`: omit --env and unset DATAROBOT_CLI_WORKLOAD_ENV to select it`)
 	}
 
 	if env == "" || envNamePattern.MatchString(env) {
