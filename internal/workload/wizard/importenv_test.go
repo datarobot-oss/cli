@@ -1950,3 +1950,17 @@ func TestCreate_InAnEnvironmentWithoutItsOwnEnvFileImportsTheSharedOne(t *testin
 
 	assert.Contains(t, string(data), "SHARED_ONLY")
 }
+
+func TestImportEnv_InAnEnvironmentWithoutItsManifestNamesThatFile(t *testing.T) {
+	dir := writeDockerfile(t, t.TempDir(), "FROM scratch\n")
+	writeEnvFile(t, dir, "REGION=eu-west-1\n")
+
+	opts := syncing(dir, Answers{})
+	opts.Env = "staging"
+
+	_, err := Run(opts)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no .datarobot.staging.yaml in "+dir)
+	assert.Contains(t, err.Error(), "Run 'dr workload config --env staging'")
+}

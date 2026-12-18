@@ -363,20 +363,20 @@ func (o Options) checkNothingToImport(dir string) error {
 	// laid out with the file at the repository root has one governing this
 	// directory that this command, which only ever looks in the directory it
 	// was given, would otherwise deny the existence of.
-	if above, err := manifest.Locate(filepath.Dir(dir)); err == nil {
+	if above, err := manifest.LocateEnv(filepath.Dir(dir), o.Env); err == nil {
 		// Through DirFlag, which quotes what a shell would act on, because this
 		// is a command the reader is meant to copy and a project path is not a
 		// word: a space ends the argument and an ampersand ends the command.
 		return fmt.Errorf(
 			"no %s in %s, so there is nothing to reconcile. The one at %s is what a deploy from here reads: "+
 				"run this with%s",
-			manifest.FileName, dir, above, manifest.DirFlag(filepath.Dir(above)))
+			manifest.FileNameFor(o.Env), dir, above, manifest.DirFlag(filepath.Dir(above))+manifest.EnvFlag(o.Env))
 	}
 
 	return fmt.Errorf(
 		"no %s in %s, so there is nothing to %s. "+
-			"Run 'dr workload config' to create one, or point --dir at the project that has one",
-		manifest.FileName, dir, "reconcile")
+			"Run 'dr workload config%s' to create one, or point --dir at the project that has one",
+		manifest.FileNameFor(o.Env), dir, "reconcile", manifest.EnvFlag(o.Env))
 }
 
 // configured handles a project that has been set up already: the one edit that
