@@ -250,7 +250,12 @@ func SaveURLToConfig(newURL string) error {
 	// Or as an empty string, if that's needed
 	if newURL == "" {
 		setEndpoint("")
-		viper.Set(DataRobotAPIKey, "")
+
+		// setEndpoint drops credentials only for an OAuth session whose
+		// endpoint changed. An API key, or a session already at an empty
+		// endpoint, would survive it, so clear explicitly: the token and any
+		// OAuth session belong to the endpoint that was just reset.
+		ClearCredentials()
 
 		return UpdateConfigFile(append([]string{DataRobotURL, DataRobotAPIKey}, OAuthKeys...)...)
 	}

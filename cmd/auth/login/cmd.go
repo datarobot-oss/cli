@@ -81,17 +81,24 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 
 	log.Info("💡 To change your DataRobot URL, run 'dr auth set-url'.")
 
-	// Clear existing token and get new one
-	viperx.Set(config.DataRobotAPIKey, "")
-
 	noBrowser, _ := cmd.Flags().GetBool("no-browser")
 
+	// The client is resolved BEFORE the clear: with --oauth and no
+	// --oauth-client-id it reuses the profile's stored client, and
+	// ClearCredentials drops that session. Cleared first, the sign-in would
+	// fall back to the default dr-cli client.
 	clientID, err := oauthClientID(cmd)
 	if err != nil {
 		log.Error(err)
 
 		return cli.ErrSilent
 	}
+
+	// Clear the existing token and any OAuth session, and get new ones. The
+	// clear is in memory only: nothing is written to drconfig.yaml unless the
+	// sign-in succeeds (WriteConfigFileAndAnnounce below), so a failed or
+	// cancelled login leaves the stored credentials intact.
+	config.ClearCredentials()
 
 	opts := auth.LoginOptions{
 		NoBrowser:  noBrowser,

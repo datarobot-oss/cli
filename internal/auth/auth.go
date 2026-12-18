@@ -460,10 +460,15 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 
 	log.Warn("No valid credentials found. Starting authentication flow...")
 
-	// Auto-retrieve new credentials without prompting
-	viperx.Set(config.DataRobotAPIKey, "")
-
+	// Auto-retrieve new credentials without prompting.
+	//
+	// The client is read BEFORE the clear: RequestedOAuthClientID returns the
+	// stored client only while the profile still holds an OAuth session, and
+	// ClearCredentials drops that session. Cleared first, an OAuth profile
+	// would silently fall back to the API-key flow.
 	clientID := config.RequestedOAuthClientID(viperx.GetBool(config.OAuthModeKey))
+
+	config.ClearCredentials()
 
 	err := SignIn(ctx, datarobotHost, clientID, LoginOptions{})
 	if err != nil {
