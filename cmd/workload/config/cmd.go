@@ -446,6 +446,10 @@ func checkSourceFlags(cmd *cobra.Command, f flags) error {
 		return errors.New("--dockerfile cannot be combined with --spec-file: the file says how the image is built")
 	}
 
+	if f.specFile != "" && f.copyFrom != "" {
+		return errors.New("--copy-from cannot be combined with --spec-file: the copy is already a complete manifest")
+	}
+
 	return nil
 }
 

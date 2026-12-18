@@ -85,6 +85,17 @@ spec:
 	assert.Contains(t, err.Error(), "--dockerfile cannot be combined with --spec-file")
 }
 
+func TestCmd_CopyFromWithSpecFileIsRefusedBeforeAnythingIsWritten(t *testing.T) {
+	dir := project(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".datarobot.yaml"), []byte("name: app\n"), 0o600))
+
+	_, _, err := runCmd(t, "--dir", dir, "--yes", "--env", "qa", "--copy-from", "default", "--spec-file", "spec.yaml")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--copy-from cannot be combined with --spec-file")
+	assert.NoFileExists(t, filepath.Join(dir, ".datarobot.qa.yaml"))
+}
+
 func TestCmd_WritesTheManifest(t *testing.T) {
 	dir := project(t)
 

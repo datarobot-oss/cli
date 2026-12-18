@@ -28,7 +28,7 @@ func TestValidateEnv(t *testing.T) {
 		require.NoError(t, ValidateEnv(ok), ok)
 	}
 
-	for _, bad := range []string{"../x", "A b", "Prod", ".hidden", "-x", "a/b", `a\b`, "a.b", "x y", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} {
+	for _, bad := range []string{"default", "../x", "A b", "Prod", ".hidden", "-x", "a/b", `a\b`, "a.b", "x y", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} {
 		require.Error(t, ValidateEnv(bad), bad)
 	}
 }
@@ -92,6 +92,41 @@ artifact:
 
 	_, err = CopyEnvironment(src, dst)
 	require.ErrorIs(t, err, ErrExists, "an existing environment is never overwritten")
+}
+
+func TestCopyEnvironment_PutsCredentialReferencesBackToTheirPlaceholder(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, ".datarobot.yaml")
+	dst := filepath.Join(dir, ".datarobot.qa.yaml")
+
+	require.NoError(t, os.WriteFile(src, []byte(`workloadId: 6aee1d34963fff3140df5bb0
+name: app
+importance: LOW
+artifact:
+  spec:
+    containerGroups:
+      - name: default
+        containers:
+          - name: primary
+            primary: true
+            environmentVars:
+              - name: API_KEY
+                value: dr-credential:66f0aaaa0000000000000001/apiToken
+`), 0o600))
+
+	reset, err := CopyEnvironment(src, dst)
+	require.NoError(t, err)
+	assert.Equal(t, 1, reset)
+
+	copied, err := os.ReadFile(dst)
+	require.NoError(t, err)
+	assert.Contains(t, string(copied), "dr-credential:PLACEHOLDER/apiToken")
+	assert.NotContains(t, string(copied), "66f0aaaa0000000000000001")
+	assert.NotContains(t, string(copied), "6aee1d34963fff3140df5bb0")
+
+	original, err := os.ReadFile(src)
+	require.NoError(t, err)
+	assert.Contains(t, string(original), "dr-credential:66f0aaaa0000000000000001/apiToken")
 }
 
 func TestCopyEnvironment_RefusedEditLeavesNoCopy(t *testing.T) {

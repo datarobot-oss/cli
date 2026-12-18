@@ -15,6 +15,7 @@
 package manifest
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,9 +32,14 @@ import (
 var envNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 
 // ValidateEnv rejects an environment name that is not safe to use as a path
-// segment. "" is valid and means the default environment. Call it before
+// segment. "" is valid and means the default environment; "default" is
+// refused, because it is how --copy-from names that environment. Call it before
 // anything on disk is touched.
 func ValidateEnv(env string) error {
+	if env == "default" {
+		return errors.New(`environment name "default" is reserved for ` + FileName + `: leave --env out to select it`)
+	}
+
 	if env == "" || envNamePattern.MatchString(env) {
 		return nil
 	}
