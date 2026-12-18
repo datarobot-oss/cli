@@ -199,6 +199,7 @@ dr dotenv update
 - Preserves all other environment variables.
 - Automatically authenticates if needed.
 - Uses current authentication session.
+- Replaces an expired token even when Task or direnv loaded `.env` into the environment: when the environment holds the endpoint and token from `.env` and the server rejects the token, the token is dropped and the stored login is used.
 
 **Prerequisites:**
 
