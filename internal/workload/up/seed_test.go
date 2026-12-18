@@ -549,3 +549,34 @@ func TestSeed_SkipsAnAlreadyLinkedProject(t *testing.T) {
 		Options{Stderr: io.Discard})
 	require.NoError(t, err)
 }
+
+func TestLooksEmpty_CountsTheCLIsOwnEnvironmentFilesAsResidue(t *testing.T) {
+	cases := []struct {
+		name  string
+		files []string
+		want  bool
+	}{
+		{"an environment manifest alone", []string{".datarobot.prod.yaml"}, true},
+		{"the default manifest beside another environment's manifest", []string{".datarobot.yaml", ".datarobot.staging.yaml"}, true},
+		{"environment state beside the default state", []string{".datarobot.yaml", ".datarobot/workload/config.json", ".datarobot/workload-envs/prod/config.json"}, true},
+		{"other tool state under .datarobot", []string{".datarobot.prod.yaml", ".datarobot/cli/state.json"}, false},
+		{"a file that is not an environment manifest", []string{".datarobot.prod.yaml", "notes.yaml"}, false},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+
+			for _, name := range c.files {
+				path := filepath.Join(dir, name)
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
+				require.NoError(t, os.WriteFile(path, []byte("x"), 0o600))
+			}
+
+			got, err := looksEmpty(dir)
+
+			require.NoError(t, err)
+			assert.Equal(t, c.want, got)
+		})
+	}
+}
