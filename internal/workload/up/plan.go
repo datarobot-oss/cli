@@ -220,6 +220,16 @@ func ReplacesNothing(action string) bool {
 	return action == ActionUnchanged || action == ActionLinked
 }
 
+// manifestFile is the file this plan was read from. A plan built without a
+// file names the default one.
+func (p Plan) manifestFile() string {
+	if p.ManifestFile == "" {
+		return manifest.FileName
+	}
+
+	return p.ManifestFile
+}
+
 // relinks reports that the run has a link to add to a workload that already
 // exists. A create carries its link in the payload instead. Links to other
 // Use Cases are left alone: see planUseCase.

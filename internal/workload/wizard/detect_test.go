@@ -125,6 +125,29 @@ func TestDetect_ReadsEnvKeyNamesInOrder(t *testing.T) {
 	assert.True(t, detected.HasEnvFile())
 }
 
+func TestDetect_ReadsTheEnvironmentsEnvFileAndFallsBackToTheDefault(t *testing.T) {
+	dir := t.TempDir()
+	staging := wapi.Target{Dir: dir, Env: "staging"}
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, EnvFileName), []byte("FROM_DEFAULT=1\n"), 0o600))
+
+	names := func(d Detected) []string {
+		out := make([]string, 0, len(d.EnvVars))
+		for _, v := range d.EnvVars {
+			out = append(out, v.Name)
+		}
+
+		return out
+	}
+
+	assert.Equal(t, []string{"FROM_DEFAULT"}, names(Detect(staging)), "no .env.staging, so .env answers")
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".env.staging"), []byte("FROM_STAGING=1\n"), 0o600))
+
+	assert.Equal(t, []string{"FROM_STAGING"}, names(Detect(staging)))
+	assert.Equal(t, []string{"FROM_DEFAULT"}, names(Detect(wapi.Target{Dir: dir})), "the default environment ignores .env.staging")
+}
+
 // The pod runs against the platform's internal endpoint, so the one in .env is
 // held back as local, with a reason the table can show.
 func TestDetect_HoldsBackDataRobotEndpoint(t *testing.T) {

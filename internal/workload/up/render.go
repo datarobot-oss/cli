@@ -22,7 +22,6 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/datarobot/cli/internal/workload"
-	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/sync"
 	"github.com/datarobot/cli/internal/workload/sync/display"
 	"github.com/datarobot/cli/tui"
@@ -567,13 +566,8 @@ func createDetail(s Summary, plan Plan) string {
 	// The id is printed whole: this is the line that separates a deleted
 	// workload from a run pointed at the wrong instance, and comparing it
 	// against what is in the file is the only way to know which happened.
-	file := plan.ManifestFile
-	if file == "" {
-		file = manifest.FileName
-	}
-
 	line := fmt.Sprintf("%s will be created: %s is bound to %s, which no longer exists",
-		s.Name, file, plan.PriorWorkloadID)
+		s.Name, plan.manifestFile(), plan.PriorWorkloadID)
 
 	if plan.BoundArtifactID != "" {
 		return line + "; it comes up on artifact " + plan.BoundArtifactID

@@ -199,7 +199,7 @@ func copiedVersion(loaded Loaded, live Live, report *reporter) (version, error) 
 		if !matches {
 			// Accepted and still not what the file says: promoting it would
 			// report a deploy that changed nothing.
-			return errors.New("the copy does not say what " + manifest.FileName + " asks for")
+			return errors.New("the copy does not say what " + loaded.manifestFile() + " asks for")
 		}
 
 		made.HasCode, made.ImageURI = hasCode, imageURI
@@ -207,7 +207,7 @@ func copiedVersion(loaded Loaded, live Live, report *reporter) (version, error) 
 		return nil
 	})
 	if err != nil && made.ID != "" {
-		return discardCopy(made, live.ArtifactID, err)
+		return discardCopy(made, live.ArtifactID, loaded.manifestFile(), err)
 	}
 
 	return made, err
@@ -255,7 +255,7 @@ func patchedVersion(loaded Loaded, live Live, plan Plan, report *reporter) (vers
 
 		hasCode, imageURI, matches := carried(loaded, live.ArtifactID)
 		if !matches {
-			return errors.New("it does not say what " + manifest.FileName + " asks for")
+			return errors.New("it does not say what " + loaded.manifestFile() + " asks for")
 		}
 
 		made.HasCode, made.ImageURI = hasCode, imageURI
@@ -295,19 +295,19 @@ func sameLineage(copied *workload.Artifact, live Live) error {
 // discardCopy takes back a copy this run cannot use: nothing points at it, so
 // leaving it costs one artifact per failed attempt. The version it returns
 // says whether anything is still standing.
-func discardCopy(made version, sourceID string, cause error) (version, error) {
+func discardCopy(made version, sourceID, file string, cause error) (version, error) {
 	if err := deleteArtifactFn(made.ID); err != nil {
 		log.Debug("cannot remove the unusable copy", "artifact_id", made.ID, "err", err)
 
 		return made, fmt.Errorf(
 			"artifact %s was copied from %s, could not be made to match %s, and could not be removed, "+
 				"so it is left behind: %w",
-			made.ID, sourceID, manifest.FileName, cause)
+			made.ID, sourceID, file, cause)
 	}
 
 	return version{}, fmt.Errorf(
 		"the copy of artifact %s could not be made to match %s: %w",
-		sourceID, manifest.FileName, cause)
+		sourceID, file, cause)
 }
 
 // carried reports what the artifact has once the write is done: code, image,

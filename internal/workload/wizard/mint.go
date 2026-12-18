@@ -106,7 +106,7 @@ func importSecrets(
 
 		cred, err := createCredentialFn(name, value)
 		if isNameTaken(err) {
-			reused, reason := reuseTaken(v.Name, name, value, reuse, rerun)
+			reused, reason := reuseTaken(v.Name, name, value, reuse, rerun, detected.manifestFile())
 			if reused == nil {
 				report.Failed = append(report.Failed, ImportFailure{Name: v.Name, Reason: reason})
 
@@ -188,10 +188,10 @@ func isNameTaken(err error) bool {
 // Only an API-token credential is ever overwritten: that is the one shape this
 // CLI writes, and the store is tenant-wide, so a same-named credential of
 // another type belongs to somebody else's use.
-func reuseTaken(envName, name, value string, reuse ReuseFunc, rerun string) (*workload.Credential, string) {
+func reuseTaken(envName, name, value string, reuse ReuseFunc, rerun, file string) (*workload.Credential, string) {
 	existing, err := findCredentialFn(name, credentialSearchLimit)
 	if err != nil || existing == nil {
-		return nil, takenReason(name, nil, false, rerun)
+		return nil, takenReason(name, nil, false, rerun, file)
 	}
 
 	if existing.CredentialType != workload.CredentialTypeAPIToken {
@@ -202,11 +202,11 @@ func reuseTaken(envName, name, value string, reuse ReuseFunc, rerun string) (*wo
 	}
 
 	if reuse == nil {
-		return nil, takenReason(name, existing, false, rerun)
+		return nil, takenReason(name, existing, false, rerun, file)
 	}
 
 	if !reuse(envName, name, existing.CredentialID) {
-		return nil, takenReason(name, existing, true, rerun)
+		return nil, takenReason(name, existing, true, rerun, file)
 	}
 
 	if _, err := updateCredentialFn(existing.CredentialID, value); err != nil {
@@ -221,19 +221,19 @@ func reuseTaken(envName, name, value string, reuse ReuseFunc, rerun string) (*wo
 // command that offers the replacement, the one the reader ran. With the holder
 // found it names the id and the exact line to write, because a message that
 // says "paste its id" without the id sends the reader looking for it.
-func takenReason(name string, existing *workload.Credential, declined bool, rerun string) string {
+func takenReason(name string, existing *workload.Credential, declined bool, rerun, file string) string {
 	if existing == nil {
 		return fmt.Sprintf(
 			"a credential called %q already exists in your organisation, and its value may not be this one. "+
 				"Find its id, check it holds this value, and put it in %s, or deploy under a different workload name.",
-			name, manifest.FileName)
+			name, file)
 	}
 
 	useAsIs := fmt.Sprintf(
 		"a credential called %q already exists in your organisation (id %s), and its value may not be this one.\n"+
 			"    To use it as it is, set the entry's value to %s%s/%s in %s.",
 		name, existing.CredentialID,
-		manifest.CredentialShorthandPrefix, existing.CredentialID, manifest.CredentialKeyWritten, manifest.FileName)
+		manifest.CredentialShorthandPrefix, existing.CredentialID, manifest.CredentialKeyWritten, file)
 	if declined {
 		return useAsIs
 	}
@@ -264,7 +264,7 @@ func importReason(err error, name string) string {
 // wrong answer either way: a secret that was stored is a thing that now exists
 // outside this repository, and one that was not is an entry the next deploy
 // will refuse.
-func reportImport(stderr io.Writer, report Import, keepsPlaceholder func(name string) bool) {
+func reportImport(stderr io.Writer, report Import, file string, keepsPlaceholder func(name string) bool) {
 	if stderr == nil || !report.Any() {
 		return
 	}
@@ -273,7 +273,7 @@ func reportImport(stderr io.Writer, report Import, keepsPlaceholder func(name st
 		fmt.Fprintf(stderr, "  %s Stored %d %s %s\n",
 			tui.SuccessStyle.Render("✓"),
 			len(report.Stored), Plural(len(report.Stored), "secret", "secrets"),
-			tui.HintStyle.Render("("+JoinNames(report.Stored)+", all in "+manifest.FileName+")"))
+			tui.HintStyle.Render("("+JoinNames(report.Stored)+", all in "+file+")"))
 	}
 
 	if len(report.Reused) > 0 {
@@ -288,7 +288,7 @@ func reportImport(stderr io.Writer, report Import, keepsPlaceholder func(name st
 			tui.WarnStyle.Render("!"),
 			tui.WarnStyle.Render(failure.Name+" was not stored"),
 			failure.Reason,
-			tui.HintStyle.Render(unstoredOutcome(keepsPlaceholder == nil || keepsPlaceholder(failure.Name))))
+			tui.HintStyle.Render(unstoredOutcome(keepsPlaceholder == nil || keepsPlaceholder(failure.Name), file)))
 	}
 }
 
@@ -301,13 +301,13 @@ func reportImport(stderr io.Writer, report Import, keepsPlaceholder func(name st
 // declares as something else keeps exactly what it had: replacing a working
 // literal with a placeholder would throw the value away and break a deploy
 // that was working, on the strength of a store that could not be reached.
-func unstoredOutcome(keepsPlaceholder bool) string {
+func unstoredOutcome(keepsPlaceholder bool, file string) string {
 	if keepsPlaceholder {
 		return fmt.Sprintf("%s keeps %s for it, and a deploy will refuse that.",
-			manifest.FileName, manifest.CredentialPlaceholder)
+			file, manifest.CredentialPlaceholder)
 	}
 
-	return manifest.FileName + " keeps the entry it already had, so nothing is lost and nothing is reconciled for it."
+	return file + " keeps the entry it already had, so nothing is lost and nothing is reconciled for it."
 }
 
 // pendingSecrets counts the entries still carrying a placeholder, which is

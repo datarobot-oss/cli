@@ -262,12 +262,24 @@ func addFlags(cmd *cobra.Command, f *flags) {
 			" (default "+manifest.DefaultImportance+", or the bound workload's own level). Applied on create.")
 }
 
-func run(cmd *cobra.Command, f flags, format outputformat.OutputFormat) error {
-	if err := checkSourceFlags(cmd, f); err != nil {
-		return err
+// checkFlags refuses a flag set the command cannot honour and returns the
+// environment it names, which the later checks and messages read.
+func checkFlags(cmd *cobra.Command, f flags) (string, error) {
+	env, err := idargs.EnvFlag(cmd)
+	if err != nil {
+		return "", err
 	}
 
-	if err := checkSyncEnvFlags(cmd, f); err != nil {
+	if err := checkSourceFlags(cmd, f); err != nil {
+		return "", err
+	}
+
+	return env, checkSyncEnvFlags(cmd, f, env)
+}
+
+func run(cmd *cobra.Command, f flags, format outputformat.OutputFormat) error {
+	env, err := checkFlags(cmd, f)
+	if err != nil {
 		return err
 	}
 
@@ -280,7 +292,7 @@ func run(cmd *cobra.Command, f flags, format outputformat.OutputFormat) error {
 		return err
 	}
 
-	env, copied, err := prepareEnvironment(cmd, f, dir)
+	copied, err := prepareEnvironment(f, dir, env)
 	if err != nil {
 		return err
 	}
@@ -369,21 +381,20 @@ func markCopied(result wizard.Result, f flags, copied bool) wizard.Result {
 	return result
 }
 
-// prepareEnvironment resolves --env and runs --copy-from, reporting the
-// environment and whether the run wrote its file.
-func prepareEnvironment(cmd *cobra.Command, f flags, dir string) (string, bool, error) {
-	env, err := idargs.EnvFlag(cmd)
-	if err != nil || f.copyFrom == "" {
-		return env, false, err
+// prepareEnvironment runs --copy-from, reporting whether the run wrote the
+// environment's file.
+func prepareEnvironment(f flags, dir, env string) (bool, error) {
+	if f.copyFrom == "" {
+		return false, nil
 	}
 
 	if f.dryRun {
-		return "", false, errors.New("--dry-run cannot preview --copy-from; run it without --dry-run, nothing is deployed")
+		return false, errors.New("--dry-run cannot preview --copy-from; run it without --dry-run, nothing is deployed")
 	}
 
-	_, err = createEnvironment(dir, env, f.copyFrom)
+	_, err := createEnvironment(dir, env, f.copyFrom)
 
-	return env, err == nil, err
+	return err == nil, err
 }
 
 // editsEnv reports that this run acts on the .env of a manifest that already
@@ -407,7 +418,7 @@ var setupOnlyFlags = []string{
 // Silently dropping them is the trap worth closing: a CI line that gains
 // --sync-env alongside its existing --workload-id would stop binding the
 // workload and still exit 0.
-func checkSyncEnvFlags(cmd *cobra.Command, f flags) error {
+func checkSyncEnvFlags(cmd *cobra.Command, f flags, env string) error {
 	if !f.editsEnv() {
 		return nil
 	}
@@ -428,7 +439,7 @@ func checkSyncEnvFlags(cmd *cobra.Command, f flags) error {
 	if len(ignored) > 0 {
 		return fmt.Errorf("--sync-env acts on the .env variables of a manifest that already "+
 			"exists, so they cannot also apply %s. Edit %s directly for those, and run the env flags on their own",
-			strings.Join(ignored, ", "), manifest.FileName)
+			strings.Join(ignored, ", "), manifest.FileNameFor(env))
 	}
 
 	return nil

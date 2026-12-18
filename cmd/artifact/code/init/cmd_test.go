@@ -1349,6 +1349,20 @@ func TestRunE_BareWithManifest_UsesTheWorkloadThatRunsTheArtifact(t *testing.T) 
 	assert.True(t, wapi.Target{Dir: tmp}.Exists())
 }
 
+func TestRunE_BareWithManifest_NoWorkloadNamesTheEnvironmentsFile(t *testing.T) {
+	tmp := t.TempDir()
+
+	withFakeArtifact(t, func(id string) (*workload.Artifact, error) { return fakeLineageArtifact(id), nil })
+	withFakeFind(t)
+
+	cmd := newTestCmd(t, tmp, true, []string{"art-abc-123", "--with-manifest", "--env", "staging"})
+
+	_, stderr, err := runCapture(t, cmd)
+	require.NoError(t, err)
+
+	assert.Contains(t, stderr, "so no .datarobot.staging.yaml was written")
+}
+
 func TestRunE_BareWithManifest_NoWorkloadStillLinks(t *testing.T) {
 	tmp := t.TempDir()
 

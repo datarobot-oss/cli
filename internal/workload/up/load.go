@@ -61,6 +61,13 @@ type Loaded struct {
 	Compiled *manifest.Compiled
 }
 
+// manifestFile is the name of the file this run reads, which is the
+// environment's own when --env picked one, so a message sends the reader to
+// the file that holds the value rather than to the default.
+func (l Loaded) manifestFile() string {
+	return manifest.FileNameFor(l.Target.Env)
+}
+
 // WorkloadID is the binding the file carries, "" when the workload has not
 // been created yet.
 func (l Loaded) WorkloadID() string {

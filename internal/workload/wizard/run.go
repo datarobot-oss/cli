@@ -195,6 +195,12 @@ func (o Options) remedy(flag string) string {
 	return "'" + command + " " + flag + "'"
 }
 
+// manifestFile is the file this run reads and writes: the environment's own
+// when --env picked one.
+func (o Options) manifestFile() string {
+	return manifest.FileNameFor(o.Target.Env)
+}
+
 // Result is what a run settled.
 type Result struct {
 	// Path is the manifest, written or already present.
@@ -635,7 +641,7 @@ func (o Options) warnValueDrift(parsed *manifest.Manifest, detected Detected) {
 	if gone := droppedNames(parsed, detected); len(gone) > 0 && !o.Answers.SkipEnv {
 		fmt.Fprintf(o.Stderr,
 			"%s declares %d %s %s no longer names, and a reconciliation removes %s: %s.\n%s",
-			manifest.FileName, len(gone), Plural(len(gone), "variable", "variables"), EnvFileName,
+			o.manifestFile(), len(gone), Plural(len(gone), "variable", "variables"), EnvFileName,
 			Plural(len(gone), "it", "them"), JoinNames(gone),
 			applyLine(parsed.CanDeclareEnvVars(), fmt.Sprintf("Apply that with %s.", o.remedy("--sync-env"))))
 	}
@@ -771,7 +777,7 @@ func (o Options) warnEnvHeldBack(parsed *manifest.Manifest, detected Detected, b
 		fmt.Fprintf(o.Stderr,
 			"%s still names %s for %s, so a deploy will refuse %s: %s.\n"+
 				"  Store the %s as a credential and put its id in the file.\n",
-			manifest.FileName, manifest.CredentialPlaceholder,
+			o.manifestFile(), manifest.CredentialPlaceholder,
 			Plural(len(pending), "a variable", "variables"),
 			Plural(len(pending), "it", "them"), JoinNames(pending),
 			Plural(len(pending), "value", "values"))
@@ -1494,7 +1500,7 @@ func (o Options) storeSecrets(
 
 	stored, report := importSecrets(vars, detected, workloadName, o.ConfirmReuse, o.remedy("--sync-env"))
 
-	reportImport(o.Stderr, report, keepsPlaceholder)
+	reportImport(o.Stderr, report, o.manifestFile(), keepsPlaceholder)
 
 	return stored
 }
@@ -1548,7 +1554,7 @@ func (o Options) resolveHeadlessBound(detected Detected) ([]byte, manifest.Draft
 	// Read off the workload as it arrived, not off applied: the point is what
 	// the platform was already serving in the clear, and a run that failed
 	// above has no file to warn about.
-	WarnSecretLiterals(o.Stderr, live, live.Name, "binding")
+	WarnSecretLiterals(o.Stderr, live, o.manifestFile(), live.Name, "binding")
 
 	return content, draft, nil
 }
@@ -1850,7 +1856,7 @@ func (o Options) warnEnvFile(detected Detected) {
 
 		fmt.Fprintf(o.Stderr,
 			"Warning: %v. %s is what deploys and is unaffected, but the two cannot be compared "+
-				"until the file parses.\n", detected.EnvErr, manifest.FileName)
+				"until the file parses.\n", detected.EnvErr, o.manifestFile())
 
 		return
 	}
@@ -1902,7 +1908,7 @@ func warnUnreadEnvFile(stderr io.Writer, detected Detected) {
 
 	fmt.Fprintf(stderr,
 		"Warning: %v. Nothing from it was imported; add the variables to %s by hand.\n",
-		detected.EnvErr, manifest.FileName)
+		detected.EnvErr, detected.manifestFile())
 }
 
 // WarnSecretLiterals names the variables a bound workload or a spec file
@@ -1925,9 +1931,9 @@ func warnUnreadEnvFile(stderr io.Writer, detected Detected) {
 // readable; this lists only values carrying an issuer's own signature, of
 // which any number is worth reading to the end.
 //
-// subject is what declared the values, the workload or the spec file, and
-// actor is what copies them across.
-func WarnSecretLiterals(stderr io.Writer, live manifest.Live, subject, actor string) {
+// file is the manifest the values are copied into, subject is what declared
+// them, the workload or the spec file, and actor is what copies them across.
+func WarnSecretLiterals(stderr io.Writer, live manifest.Live, file, subject, actor string) {
 	if stderr == nil {
 		return
 	}
@@ -1948,7 +1954,7 @@ func WarnSecretLiterals(stderr io.Writer, live manifest.Live, subject, actor str
 		"Warning: %s declares %d %s whose value looks like a secret, and %s copies it as it stands: %s.\n"+
 			"  Replace the value in %s with a %s<credential-id>/<key> reference before committing the file.\n",
 		subject, len(named), Plural(len(named), "variable", "variables"), actor, strings.Join(named, ", "),
-		manifest.FileName, manifest.CredentialShorthandPrefix)
+		file, manifest.CredentialShorthandPrefix)
 }
 
 // ShortPath names a path relative to the working directory when it is under

@@ -486,7 +486,7 @@ func ownedCredential(t *testing.T, name string) {
 // The re-run hint names the command the reader ran, so a piped `up` is not
 // sent to `config`.
 func TestTakenReason_NamesTheCommandTheReaderRan(t *testing.T) {
-	reason := takenReason("my-app/API_TOKEN", apiTokenCredential(), false, "'dr workload up --sync-env'")
+	reason := takenReason("my-app/API_TOKEN", apiTokenCredential(), false, "'dr workload up --sync-env'", manifest.FileName)
 
 	assert.Contains(t, reason, "run 'dr workload up --sync-env' again in a terminal")
 	assert.NotContains(t, reason, "dr workload config")

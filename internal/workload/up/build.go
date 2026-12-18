@@ -240,7 +240,7 @@ func ensureArtifact(loaded Loaded, report *reporter) (version, error) {
 		return version{ID: cfg.ArtifactID}, nil
 	}
 
-	report.say("  Artifact %s no longer matches %s; making a new one.\n", cfg.ArtifactID, manifest.FileName)
+	report.say("  Artifact %s no longer matches %s; making a new one.\n", cfg.ArtifactID, loaded.manifestFile())
 
 	return freshArtifact(loaded, redraftRepository(loaded, linked), labelNewVersion, report)
 }

@@ -505,7 +505,7 @@ func incompatibleBound(live Live, plan *Plan) error {
 	artifact, err := getArtifactFn(bound)
 	if err != nil {
 		return fmt.Errorf("cannot read artifact %s, which %s names, so nothing was deployed: %w",
-			bound, manifest.FileName, err)
+			bound, plan.manifestFile(), err)
 	}
 
 	plan.BoundRead, plan.BoundLocked = true, artifact.IsLocked()
@@ -514,7 +514,7 @@ func incompatibleBound(live Live, plan *Plan) error {
 		artifact.ArtifactRepositoryID != live.RepositoryID {
 		plan.Incompatible = fmt.Sprintf("artifact %s belongs to repository %s, and workload %s runs %s from repository %s; "+
 			"a workload only takes a version of its own repository. Point artifactId in %s at one",
-			bound, artifact.ArtifactRepositoryID, live.WorkloadID, live.ArtifactID, live.RepositoryID, manifest.FileName)
+			bound, artifact.ArtifactRepositoryID, live.WorkloadID, live.ArtifactID, live.RepositoryID, plan.manifestFile())
 
 		return nil
 	}
@@ -526,7 +526,7 @@ func incompatibleBound(live Live, plan *Plan) error {
 		plan.Incompatible = fmt.Sprintf("artifact %s is locked and workload %s runs a draft, %s; a draft workload cannot take "+
 			"a locked version. Run 'dr workload promote %s' to make the version it runs permanent, "+
 			"or point artifactId in %s at a draft",
-			bound, live.WorkloadID, live.ArtifactID, live.WorkloadID, manifest.FileName)
+			bound, live.WorkloadID, live.ArtifactID, live.WorkloadID, plan.manifestFile())
 	}
 
 	return nil
@@ -1080,7 +1080,7 @@ func load(opts Options) (Loaded, error) {
 	if err == nil {
 		if opts.SpecFile != "" {
 			return loaded, fmt.Errorf("--spec-file is for a first deploy, and this project already has %s; "+
-				"edit that file, or delete it to start over", manifest.FileName)
+				"edit that file, or delete it to start over", manifest.FileNameFor(t.Env))
 		}
 
 		// A --use-case-id that disagrees with the file is refused before
@@ -1338,10 +1338,10 @@ func (o Options) reportEnvEdit(edit wizard.Result) {
 
 	if o.DryRun {
 		fmt.Fprintf(o.Stderr, "  %s would have %s. The plan below is for %s as it stands.\n",
-			tui.HintStyle.Render("~"), strings.Join(parts, ", "), manifest.FileName)
+			tui.HintStyle.Render("~"), strings.Join(parts, ", "), manifest.FileNameFor(o.Target.Env))
 	} else {
 		fmt.Fprintf(o.Stderr, "  %s %s: %s.\n",
-			tui.SuccessStyle.Render("✓"), manifest.FileName, strings.Join(parts, ", "))
+			tui.SuccessStyle.Render("✓"), manifest.FileNameFor(o.Target.Env), strings.Join(parts, ", "))
 	}
 
 	// The same disclosure `dr workload config` owes for the same act. These
@@ -1764,7 +1764,7 @@ func deployable(live Live, plan Plan, workloadName, dirFlag string) error {
 		return fmt.Errorf(
 			"workload %s is terminated, which cannot be undone, and it still holds its name and artifact — "+
 				"%s, then deploy again. %s",
-			workloadName, deleteRemedy(live.WorkloadID, dirFlag, true), recreateNote)
+			workloadName, deleteRemedy(live.WorkloadID, dirFlag, plan.manifestFile()), recreateNote)
 
 	case StateErrored:
 		if plan.Replaces() || plan.Action() == ActionLinked {
@@ -1805,7 +1805,7 @@ func erroredRefusal(live Live, plan Plan, workloadName, dirFlag string) error {
 		"workload %s is errored%s, and nothing here would change what it runs. "+
 			"%s%s. If it stays errored, %s, then deploy again. %s",
 		workloadName, reasonClause(plan.Reason), erroredCaveat(live.WorkloadID),
-		erroredRemedy(plan, dirFlag), deleteRemedy(live.WorkloadID, dirFlag, true), recreateNote)
+		erroredRemedy(plan, dirFlag), deleteRemedy(live.WorkloadID, dirFlag, plan.manifestFile()), recreateNote)
 }
 
 // erroredRemedy is what would give the errored workload something new to run.
@@ -1815,12 +1815,12 @@ func erroredRemedy(plan Plan, dirFlag string) string {
 			"Run 'dr workload up --force-build%s' to build the image again and roll a new version onto it, "+
 				"which is the fix when the registry no longer has the image it was built into; "+
 				"for anything else, change the code or %s and deploy again",
-			dirFlag, manifest.FileName)
+			dirFlag, plan.manifestFile())
 	}
 
 	return fmt.Sprintf(
 		"This manifest does not build its image, so change the image or the artifact %s names and deploy again",
-		manifest.FileName)
+		plan.manifestFile())
 }
 
 // reasonClause is the platform's reason in parentheses, ready to follow the
@@ -1869,7 +1869,7 @@ func create(
 	err := report.run("Creating workload", func() error {
 		wl, createErr := createWorkloadFn(payload)
 		if createErr != nil {
-			return enclaveRefusal(nameTaken(createErr, result.Name, loaded.Path, dirFlagFor(loaded)))
+			return enclaveRefusal(nameTaken(createErr, result.Name, loaded.Path, dirFlagFor(loaded)), loaded.manifestFile())
 		}
 
 		created = wl
@@ -2065,7 +2065,7 @@ func nameTaken(createErr error, workloadName, path, dirFlag string) error {
 					"If it is this project's dead workload, %s, then deploy again to take the name "+
 					"back. %s. If it is not, rename this one in %s: %w",
 				workloadName, existing[i].ID, strings.ToLower(existing[i].Status),
-				deleteRemedy(existing[i].ID, dirFlag, false), recreateNote, path, createErr)
+				deleteRemedy(existing[i].ID, dirFlag, ""), recreateNote, path, createErr)
 		}
 
 		return fmt.Errorf(
@@ -2080,14 +2080,14 @@ func nameTaken(createErr error, workloadName, path, dirFlag string) error {
 }
 
 // deleteRemedy is the recovery every dead-workload refusal spells out, one
-// implementation so the wording cannot drift between them. clearsBinding adds
-// what the delete does to the manifest, which is only true when this project
-// is bound to the workload being deleted — a create conflict has no binding
-// to clear.
-func deleteRemedy(workloadID, dirFlag string, clearsBinding bool) string {
+// implementation so the wording cannot drift between them. clearedIn names the
+// manifest whose binding the delete clears, which is only true when this
+// project is bound to the workload being deleted. It is empty for a create
+// conflict, which has no binding to clear.
+func deleteRemedy(workloadID, dirFlag, clearedIn string) string {
 	remedy := fmt.Sprintf("remove it with 'dr workload delete %s%s'", workloadID, dirFlag)
-	if clearsBinding {
-		remedy += ", which also clears the binding in " + manifest.FileName
+	if clearedIn != "" {
+		remedy += ", which also clears the binding in " + clearedIn
 	}
 
 	return remedy

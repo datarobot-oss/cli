@@ -155,6 +155,12 @@ type generatedBuild struct {
 	note     string
 }
 
+// manifestFile is the file this detection was made for: the environment's own
+// when --env picked one.
+func (d Detected) manifestFile() string {
+	return manifest.FileNameFor(d.Target.Env)
+}
+
 func (d Detected) generatedBuild() generatedBuild {
 	build := d.matchPair()
 

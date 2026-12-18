@@ -142,7 +142,7 @@ func runInit(cmd *cobra.Command, args []string, outputFormat outputformat.Output
 	}
 
 	// Before the link, so a failure here leaves nothing behind.
-	portable, err := getManifest(cmd, art)
+	portable, err := getManifest(cmd, art, t.Env)
 	if err != nil {
 		return err
 	}

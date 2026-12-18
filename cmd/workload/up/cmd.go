@@ -664,9 +664,15 @@ func resolveDir(dir string) (string, error) {
 func checkFlags(cmd *cobra.Command, f flags) error {
 	for _, flag := range []string{"workload-id", "name"} {
 		if cmd.Flags().Changed(flag) {
+			env, err := idargs.EnvFlag(cmd)
+			if err != nil {
+				return err
+			}
+
 			return fmt.Errorf(
 				"--%s is not a flag of this command: which workload a project deploys to is recorded in "+
-					".datarobot.yaml. Use 'dr workload config --%s ...' to set it", flag, flag)
+					"%s. Use 'dr workload config%s --%s ...' to set it",
+				flag, manifest.FileNameFor(env), manifest.EnvFlag(env), flag)
 		}
 	}
 

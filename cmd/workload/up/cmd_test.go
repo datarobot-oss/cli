@@ -213,6 +213,15 @@ func TestCmd_RefusesBindingFlags(t *testing.T) {
 	}
 }
 
+func TestCmd_RefusesBindingFlagsNamingTheEnvironmentsFile(t *testing.T) {
+	stubRun(t, deployed(), nil)
+
+	_, _, err := runCmd(t, "--env", "staging", "--name", "whatever")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is recorded in .datarobot.staging.yaml. Use 'dr workload config --env staging --name ...'")
+}
+
 // A --dir the OS would not call a directory is refused by name, the same as
 // `dr workload delete` refuses it. Left to the manifest search it came back as
 // a bare "not a directory: <abs path>" with nothing saying which flag put that

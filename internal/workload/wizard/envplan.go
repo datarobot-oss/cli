@@ -112,7 +112,7 @@ func (o Options) addActions(wanted []manifest.EnvVar, declared map[string]bool) 
 	actions := make([]envAction, 0, len(wanted))
 
 	for _, v := range undeclared(wanted, declared) {
-		detail := "written into " + manifest.FileName + " as a literal"
+		detail := "written into " + o.manifestFile() + " as a literal"
 
 		switch {
 		case v.APIKey:
@@ -133,18 +133,19 @@ func (o Options) valueActions(parsed *manifest.Manifest, detected Detected) []en
 	changed, unverifiable := o.compareValues(parsed, detected)
 
 	actions := make([]envAction, 0, len(changed)+len(unverifiable))
+	file := o.manifestFile()
 
 	for _, name := range changed {
-		detail := "its entry in " + manifest.FileName + " is rewritten to match " + EnvFileName
+		detail := "its entry in " + file + " is rewritten to match " + EnvFileName
 		if name == manifest.APIKeyEnvName {
-			detail = "its entry in " + manifest.FileName + " is rewritten as the workload's own key (source: api-key)"
+			detail = "its entry in " + file + " is rewritten as the workload's own key (source: api-key)"
 		}
 
 		actions = append(actions, envAction{name, actUpdate, detail})
 	}
 
 	for _, name := range unverifiable {
-		actions = append(actions, resendRow(name))
+		actions = append(actions, resendRow(name, o.manifestFile()))
 	}
 
 	return actions
@@ -153,10 +154,10 @@ func (o Options) valueActions(parsed *manifest.Manifest, detected Detected) []en
 // resendRow is a secret on its way to the credential store, which is the one
 // act a plan lists whatever shape the file takes: it writes to the store and
 // never to the file, so the file's own refusals say nothing about it.
-func resendRow(name string) envAction {
+func resendRow(name, file string) envAction {
 	return envAction{
 		name, actResend,
-		"its value goes to the credential store; " + manifest.FileName + " is not changed",
+		"its value goes to the credential store; " + file + " is not changed",
 	}
 }
 
@@ -177,7 +178,7 @@ func (o Options) sharedPlan(parsed *manifest.Manifest, detected Detected, wanted
 	for _, name := range unverifiable {
 		resent[name] = true
 
-		actions = append(actions, resendRow(name))
+		actions = append(actions, resendRow(name, o.manifestFile()))
 	}
 
 	for _, v := range wanted {
