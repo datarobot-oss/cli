@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -160,13 +161,15 @@ func TestWarnSecretLiterals_NamesTheFileToEdit(t *testing.T) {
 }
 
 func TestConfirmScreen_NamesTheFileItWrites(t *testing.T) {
-	f := flow{at: screenConfirm, detected: Detected{Target: wapi.Target{Dir: "/work/app", Env: "staging"}}}
+	dir := t.TempDir()
+
+	f := flow{at: screenConfirm, detected: Detected{Target: wapi.Target{Dir: dir, Env: "staging"}}}
 
 	assert.Equal(t, "Ready to write "+stagingFile, f.question())
-	assert.Contains(t, f.confirmNote(), "Writing to /work/app/"+stagingFile)
+	assert.Contains(t, f.confirmNote(), "Writing to "+filepath.Join(dir, stagingFile))
 
-	def := flow{at: screenConfirm, detected: Detected{Target: wapi.Target{Dir: "/work/app"}}}
+	def := flow{at: screenConfirm, detected: Detected{Target: wapi.Target{Dir: dir}}}
 
 	assert.Equal(t, "Ready to write .datarobot.yaml", def.question())
-	assert.Contains(t, def.confirmNote(), "Writing to /work/app/.datarobot.yaml")
+	assert.Contains(t, def.confirmNote(), "Writing to "+filepath.Join(dir, ".datarobot.yaml"))
 }
