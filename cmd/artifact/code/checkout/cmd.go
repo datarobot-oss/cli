@@ -144,7 +144,7 @@ func runCheckout(cmd *cobra.Command, args []string, outputFormat outputformat.Ou
 	}
 
 	if !wapi.ExistsEnv(dir, env) {
-		return fmt.Errorf("not linked to an artifact. Run 'dr artifact code init <id>%s' first", manifest.DirFlag(dir))
+		return fmt.Errorf("not linked to an artifact. Run 'dr artifact code init <id>%s' first", manifest.DirFlag(dir)+manifest.EnvFlag(env))
 	}
 
 	if clean {

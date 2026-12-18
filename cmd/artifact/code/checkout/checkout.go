@@ -226,7 +226,7 @@ func syncedCatalog(dir, env string) (wapi.Config, error) {
 	}
 
 	if cfg.CatalogID == nil || *cfg.CatalogID == "" {
-		return cfg, fmt.Errorf("no code has been synced yet. Run 'dr artifact code sync%s' first", manifest.DirFlag(dir))
+		return cfg, fmt.Errorf("no code has been synced yet. Run 'dr artifact code sync%s' first", manifest.DirFlag(dir)+manifest.EnvFlag(env))
 	}
 
 	return cfg, nil

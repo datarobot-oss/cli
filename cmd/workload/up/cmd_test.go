@@ -1526,3 +1526,14 @@ func TestDraftWordingNamesTheEnvironmentOnPromote(t *testing.T) {
 
 	assert.Contains(t, remedy, "'dr workload promote --env staging'")
 }
+
+func TestWarnSecretStillServingNamesTheEnvironmentOnStopAndStart(t *testing.T) {
+	var buf bytes.Buffer
+
+	result := up.Result{Action: up.ActionUnchanged, Env: up.EnvEdit{SecretsRotated: 1}}
+
+	warnSecretStillServing(&buf, result, flags{env: "prod"})
+
+	assert.Contains(t, buf.String(), "dr workload stop --yes --env prod\n")
+	assert.Contains(t, buf.String(), "dr workload start --yes --env prod\n")
+}

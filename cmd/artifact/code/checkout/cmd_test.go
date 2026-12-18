@@ -653,3 +653,24 @@ func assertNoTmpStagingDirs(t *testing.T, dir string) {
 		assert.NotContains(t, e.Name(), ".tmp-", "checkout staging directory must not survive the command")
 	}
 }
+
+func TestCheckout_NoCatalogInAnEnvironmentNamesItInTheHint(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-stg-1", Env: "staging"}))
+
+	cmd, _ := newTestCmd(t, dir, Deps{}, []string{"abcdef12", "--env", "staging"})
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Run 'dr artifact code sync"+manifest.DirFlag(dir)+" --env staging' first")
+}
+
+func TestCheckout_NotLinkedInAnEnvironmentNamesItInTheHint(t *testing.T) {
+	dir := initLinkedDir(t, "")
+
+	cmd, _ := newTestCmd(t, dir, Deps{}, []string{"abcdef12", "--env", "staging"})
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Run 'dr artifact code init <id>"+manifest.DirFlag(dir)+" --env staging' first")
+}

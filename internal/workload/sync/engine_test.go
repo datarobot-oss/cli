@@ -567,3 +567,20 @@ func TestEngine_Run_InAnEnvironmentLeavesTheDefaultStateAlone(t *testing.T) {
 		assert.Equal(t, string(before[name]), string(after), name)
 	}
 }
+
+func TestEngine_Run_NotLinkedInAnEnvironmentNamesItInTheHint(t *testing.T) {
+	dir := initProject(t, map[string]string{"agent.py": "print('hi')\n"})
+
+	e, err := newWithDeps(dir, Options{Yes: true, Env: "staging"}, Deps{
+		Files:     &fakeFilesClient{},
+		Artifacts: &fakeArtifactStore{},
+		Now:       time.Now,
+	})
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = e.Close() })
+
+	_, err = e.Run()
+
+	assert.ErrorContains(t, err, "not linked: run 'dr artifact code init <artifact-id> --env staging' first")
+}

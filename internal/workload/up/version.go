@@ -795,7 +795,7 @@ func linkProject(projectDir, env string, made version, report *reporter) error {
 
 	if !projectLinkedFn(projectDir, env) {
 		if err := initProjectFn(projectDir, wapi.InitOptions{ArtifactID: made.ID, RolloutPending: true, Env: env}); err != nil {
-			return linkFailure(made.ID, projectDir, err)
+			return linkFailure(made.ID, projectDir, env, err)
 		}
 
 		return nil
@@ -849,11 +849,11 @@ func markPending(projectDir, env, artifactID string) error {
 // link to begin with. The artifact exists and nothing records that fact, so the
 // next run would make another; naming the id is the difference between a re-run
 // and a support ticket.
-func linkFailure(artifactID, projectDir string, err error) error {
+func linkFailure(artifactID, projectDir, env string, err error) error {
 	return fmt.Errorf(
 		"artifact %s was created but %s could not be pointed at it, so the next deploy would create another. "+
-			"Run 'dr artifact code init %s' here, then deploy again: %w",
-		artifactID, projectDir, artifactID, err)
+			"Run 'dr artifact code init %s%s' here, then deploy again: %w",
+		artifactID, projectDir, artifactID, manifest.EnvFlag(env), err)
 }
 
 // relinkFailure is the same accident on a directory that is already linked,

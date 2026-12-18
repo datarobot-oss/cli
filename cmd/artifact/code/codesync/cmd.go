@@ -568,7 +568,7 @@ func pushOnlyConflictError(plan *sync.SyncPlan) error {
 
 	return fmt.Errorf(
 		"--push-only cannot settle %d file(s) changed both locally and on the remote:\n%s\n"+
-			"Run a plain 'dr artifact code sync' to resolve them (--dry-run to inspect the plan first)",
+			"Re-run without --push-only to resolve them (--dry-run to inspect the plan first)",
 		len(paths), formatPathList(paths))
 }
 

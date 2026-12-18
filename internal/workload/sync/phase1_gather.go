@@ -19,6 +19,7 @@ import (
 	"fmt"
 
 	"github.com/datarobot/cli/internal/workload"
+	drmanifest "github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/wapi"
 )
 
@@ -65,7 +66,7 @@ func phase1Gather(e *Engine) error {
 			return fmt.Errorf(
 				"artifact %s is locked (immutable); cannot sync.\n"+
 					"  Syncing needs an unlocked artifact: make one with 'dr artifact create' (or in the "+
-					"DataRobot UI), then delete %s and re-link with 'dr artifact code init <new-id>'",
+					"DataRobot UI), then delete %s and re-link with 'dr artifact code init <new-id>"+drmanifest.EnvFlag(e.env())+"'",
 				art.ID, wapi.EnvDir(e.projectDir, e.env()))
 		}
 

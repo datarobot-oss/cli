@@ -135,7 +135,7 @@ func warnSecretStillServing(stderr io.Writer, result up.Result, f flags) {
 		return
 	}
 
-	dir := manifest.DirFlag(f.dir)
+	dir := manifest.DirFlag(f.dir) + manifest.EnvFlag(f.env)
 
 	fmt.Fprintf(stderr,
 		"\n  %s %d re-sent %s reached the credential store, and this deploy replaced no container, "+

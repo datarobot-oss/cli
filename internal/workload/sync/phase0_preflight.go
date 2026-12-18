@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/wapi"
 )
 
@@ -43,7 +44,7 @@ func phase0Preflight(e *Engine) error {
 	e.staleNote = restored
 
 	if !wapi.ExistsEnv(e.projectDir, e.env()) {
-		return errors.New("not linked: run 'dr artifact code init <artifact-id>' first")
+		return errors.New("not linked: run 'dr artifact code init <artifact-id>" + manifest.EnvFlag(e.env()) + "' first")
 	}
 
 	lock, err := AcquireSyncLockEnv(e.projectDir, e.env())

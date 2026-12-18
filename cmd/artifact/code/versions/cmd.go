@@ -30,6 +30,7 @@ import (
 	"github.com/datarobot/cli/internal/telemetry"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/envflag"
+	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/spf13/cobra"
 )
@@ -154,7 +155,7 @@ func resolveProjectDir(dirFlag string) (string, error) {
 
 func loadProjectConfig(absDir, env string) (wapi.Config, error) {
 	if !wapi.ExistsEnv(absDir, env) {
-		return wapi.Config{}, errors.New("not linked to an artifact. Run 'dr artifact code init <id>' first")
+		return wapi.Config{}, errors.New("not linked to an artifact. Run 'dr artifact code init <id>" + manifest.EnvFlag(env) + "' first")
 	}
 
 	cfg, err := wapi.LoadConfigEnv(absDir, env)
@@ -163,7 +164,7 @@ func loadProjectConfig(absDir, env string) (wapi.Config, error) {
 	}
 
 	if cfg.CatalogID == nil || *cfg.CatalogID == "" {
-		return wapi.Config{}, errors.New("no code has been synced yet. Run 'dr artifact code sync' first")
+		return wapi.Config{}, errors.New("no code has been synced yet. Run 'dr artifact code sync" + manifest.EnvFlag(env) + "' first")
 	}
 
 	return cfg, nil

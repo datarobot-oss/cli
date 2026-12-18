@@ -4120,3 +4120,9 @@ func TestRun_PromoteReportsTheArtifactTheRouteLocked(t *testing.T) {
 	assert.Equal(t, "68a0000000000000000000c3", result.ArtifactID)
 	assert.True(t, result.Locked)
 }
+
+func TestLinkFailureNamesTheEnvironmentInTheInitCommand(t *testing.T) {
+	err := linkFailure("art-1", "/p", "staging", errors.New("disk full"))
+
+	assert.ErrorContains(t, err, "Run 'dr artifact code init art-1 --env staging' here")
+}
