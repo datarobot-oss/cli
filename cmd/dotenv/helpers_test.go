@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/datarobot/cli/internal/cli"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,13 +36,14 @@ func TestDropRejectedDotenvToken(t *testing.T) {
 		output       bool   // .env in setup's --output folder, not the repository root
 		status       int
 		dropped      bool
+		failed       bool // reported here, so the stored login is not tried
 	}{
-		{"rejected token from .env is dropped", "expired", "expired", "", false, http.StatusUnauthorized, true},
-		{"rejected token from --output .env is dropped", "expired", "expired", "", true, http.StatusUnauthorized, true},
-		{"rejected token not from .env is kept", "exported", "expired", "", false, http.StatusUnauthorized, false},
-		{"token for another endpoint is kept", "expired", "expired", "https://other.example/api/v2", false, http.StatusUnauthorized, false},
-		{"valid token from .env is kept", "valid", "valid", "", false, http.StatusOK, false},
-		{"server error keeps the token", "expired", "expired", "", false, http.StatusInternalServerError, false},
+		{"rejected token from .env is dropped", "expired", "expired", "", false, http.StatusUnauthorized, true, false},
+		{"rejected token from --output .env is dropped", "expired", "expired", "", true, http.StatusUnauthorized, true, false},
+		{"rejected token not from .env is kept", "exported", "expired", "", false, http.StatusUnauthorized, false, false},
+		{"token for another endpoint is kept", "expired", "expired", "https://other.example/api/v2", false, http.StatusUnauthorized, false, false},
+		{"valid token from .env is kept", "valid", "valid", "", false, http.StatusOK, false, false},
+		{"server error keeps the token", "expired", "expired", "", false, http.StatusInternalServerError, false, true},
 	}
 
 	for _, tt := range tests {
@@ -76,7 +78,12 @@ func TestDropRejectedDotenvToken(t *testing.T) {
 			t.Setenv("DATAROBOT_ENDPOINT", server.URL)
 			t.Setenv("DATAROBOT_API_TOKEN", tt.envToken)
 
-			dropRejectedDotenvToken(cmd)
+			err := dropRejectedDotenvToken(cmd)
+			if tt.failed {
+				require.ErrorIs(t, err, cli.ErrSilent)
+			} else {
+				require.NoError(t, err)
+			}
 
 			token, set := os.LookupEnv("DATAROBOT_API_TOKEN")
 

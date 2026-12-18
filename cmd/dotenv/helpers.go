@@ -23,6 +23,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/datarobot/cli/internal/auth"
+	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/envbuilder"
 	"github.com/datarobot/cli/internal/repo"
@@ -38,18 +39,21 @@ import (
 // refuses an environment token the server rejects and never tries the stored login, so an
 // expired token in .env would block the very commands that replace it. When the
 // environment's endpoint and token are the ones in that .env and the server answers 401,
-// the token is dropped and the stored login is used. Any other environment token keeps
-// its precedence.
+// the token is dropped and the stored login is used. Any other failure of that pair is
+// reported here, so EnsureAuthenticated does not wait on the same endpoint again. Any other
+// environment token keeps its precedence.
 func ensureAuthenticatedForDotenv(cmd *cobra.Command, args []string) error {
-	dropRejectedDotenvToken(cmd)
+	if err := dropRejectedDotenvToken(cmd); err != nil {
+		return err
+	}
 
 	return auth.EnsureAuthenticatedE(cmd, args)
 }
 
-func dropRejectedDotenvToken(cmd *cobra.Command) {
+func dropRejectedDotenvToken(cmd *cobra.Command) error {
 	creds := auth.GetEnvCredentials()
 	if creds.Token == "" {
-		return
+		return nil
 	}
 
 	// The folder RunE writes .env to: setup's --output, otherwise the repository root.
@@ -59,27 +63,44 @@ func dropRejectedDotenvToken(cmd *cobra.Command) {
 
 		dir, err = repo.FindRepoRoot()
 		if err != nil {
-			return
+			return nil
 		}
 	}
 
 	values, err := godotenv.Read(filepath.Join(dir, ".env"))
 	if err != nil || values["DATAROBOT_API_TOKEN"] != creds.Token || values[creds.EndpointVar] != creds.Endpoint {
-		return
+		return nil
 	}
 
-	_, err = auth.VerifyEnvCredentials(cmd.Context())
+	verified, err := auth.VerifyEnvCredentials(cmd.Context())
+	if err == nil {
+		return nil
+	}
 
 	var statusErr *config.HTTPStatusError
 
 	if !errors.As(err, &statusErr) || statusErr.StatusCode != http.StatusUnauthorized {
-		return
+		auth.ReportEnvCredentialsError(os.Stderr, verified, err)
+
+		return cli.ErrSilent
 	}
 
 	fmt.Fprintln(os.Stderr, "DATAROBOT_API_TOKEN in the environment is the token in .env, and the server rejected it. "+
-		"Using the stored login to replace it.")
+		"Replacing it with "+storedLogin()+".")
 
 	_ = os.Unsetenv("DATAROBOT_API_TOKEN")
+
+	return nil
+}
+
+// storedLogin names the login that replaces a rejected .env token. It may be for another
+// host than .env, so the host is named.
+func storedLogin() string {
+	if host := config.GetBaseURL(); host != "" {
+		return "the stored login for " + host
+	}
+
+	return "a new login"
 }
 
 // ensureInRepo checks if we're in a git repository, and returns the repo root path.
