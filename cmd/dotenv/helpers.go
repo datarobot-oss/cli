@@ -15,16 +15,66 @@
 package dotenv
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/datarobot/cli/internal/auth"
+	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/envbuilder"
 	"github.com/datarobot/cli/internal/repo"
 	"github.com/datarobot/cli/tui"
+	"github.com/joho/godotenv"
+	"github.com/spf13/cobra"
 )
+
+// ensureAuthenticatedForDotenv is the PreRunE of the commands that write .env.
+//
+// Task, direnv and docker compose load .env into the environment, so the token in .env
+// reaches dr as DATAROBOT_API_TOKEN. auth.EnsureAuthenticated refuses an environment
+// token the server rejects and never tries the stored login, so an expired token in .env
+// would block the very commands that replace it. A rejected environment token equal to
+// the one in .env is dropped, and the stored login is used. Any other environment token
+// keeps its precedence.
+func ensureAuthenticatedForDotenv(cmd *cobra.Command, args []string) error {
+	dropRejectedDotenvToken(cmd.Context())
+
+	return auth.EnsureAuthenticatedE(cmd, args)
+}
+
+func dropRejectedDotenvToken(ctx context.Context) {
+	token := os.Getenv("DATAROBOT_API_TOKEN")
+	if token == "" {
+		return
+	}
+
+	repoRoot, err := repo.FindRepoRoot()
+	if err != nil {
+		return
+	}
+
+	values, err := godotenv.Read(filepath.Join(repoRoot, ".env"))
+	if err != nil || values["DATAROBOT_API_TOKEN"] != token {
+		return
+	}
+
+	_, err = auth.VerifyEnvCredentials(ctx)
+
+	var statusErr *config.HTTPStatusError
+
+	if !errors.As(err, &statusErr) || statusErr.StatusCode != http.StatusUnauthorized {
+		return
+	}
+
+	fmt.Fprintln(os.Stderr, "DATAROBOT_API_TOKEN in the environment is the token in .env, and the server rejected it. "+
+		"Using the stored login to replace it.")
+
+	_ = os.Unsetenv("DATAROBOT_API_TOKEN")
+}
 
 // ensureInRepo checks if we're in a git repository, and returns the repo root path.
 func ensureInRepo() (string, error) {
