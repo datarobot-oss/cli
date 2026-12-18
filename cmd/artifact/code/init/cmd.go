@@ -29,6 +29,7 @@ import (
 	"github.com/datarobot/cli/internal/telemetry"
 	"github.com/datarobot/cli/internal/workload"
 	wldoctor "github.com/datarobot/cli/internal/workload/doctor"
+	"github.com/datarobot/cli/internal/workload/envflag"
 	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/spf13/cobra"
 )
@@ -81,6 +82,7 @@ Example:
 	outputformat.AddFlag(c, &outputFormat)
 
 	c.Flags().String("dir", "", "Project directory (default: current directory).")
+	envflag.Add(c)
 	c.Flags().BoolP(cli.YesFlagName, "y", false, "Skip interactive prompts; use defaults.")
 	c.Flags().Bool(withManifestFlag, false,
 		"Also write .datarobot.yaml from the workload that runs the artifact, to deploy the code to another install.")
@@ -114,10 +116,17 @@ func runInit(cmd *cobra.Command, args []string, outputFormat outputformat.Output
 		return err
 	}
 
-	format.StateNotice(cmd.ErrOrStderr(), wapi.EnsureMigrated(dir))
+	env, err := envflag.Get(cmd)
+	if err != nil {
+		return err
+	}
 
-	if wapi.Exists(dir) {
-		return reportAlreadyLinked(cmd, dir, givenArtifactID(args), outputFormat)
+	if env == "" {
+		format.StateNotice(cmd.ErrOrStderr(), wapi.EnsureMigrated(dir))
+	}
+
+	if wapi.ExistsEnv(dir, env) {
+		return alreadyLinked(cmd, dir, env, givenArtifactID(args), outputFormat)
 	}
 
 	artifactID, err := dirprompt.ResolveArtifactID(args, yes, dirprompt.Ask)
@@ -138,30 +147,32 @@ func runInit(cmd *cobra.Command, args []string, outputFormat outputformat.Output
 
 	codeRef := workload.ExtractCodeRef(*art)
 	opts := buildInitOptions(artifactID, codeRef)
+	opts.Env = env
 
 	if err := wapi.Initialize(dir, opts); err != nil {
 		if errors.Is(err, wapi.ErrAlreadyLinked) {
-			return reportAlreadyLinked(cmd, dir, artifactID, outputFormat)
+			return alreadyLinked(cmd, dir, env, artifactID, outputFormat)
 		}
 
 		return err
 	}
 
-	return finishInit(cmd, dir, *art, portable, outputFormat)
+	return finishInit(cmd, dir, env, *art, portable, outputFormat)
 }
 
 func finishInit(
-	cmd *cobra.Command, dir string, art workload.Artifact, portable *portableManifest,
+	cmd *cobra.Command, dir, env string, art workload.Artifact, portable *portableManifest,
 	outputFormat outputformat.OutputFormat,
 ) error {
 	result := newInitResult(art, dir)
+	result.env = env
 
 	if withManifest, _ := cmd.Flags().GetBool(withManifestFlag); withManifest && portable == nil {
 		result.ManifestStatus = manifestNone
 	}
 
 	if portable != nil {
-		if err := portable.write(cmd.ErrOrStderr(), dir, &result); err != nil {
+		if err := portable.write(cmd.ErrOrStderr(), dir, env, &result); err != nil {
 			result.ManifestStatus = manifestFailed
 
 			// The link exists; keep stdout informative for JSON consumers.
@@ -174,7 +185,7 @@ func finishInit(
 
 		fmt.Fprintf(cmd.ErrOrStderr(),
 			"To deploy this to another install, delete %s first: it names this install's artifact.\n",
-			wapi.Dir(dir))
+			wapi.EnvDir(dir, env))
 	}
 
 	return renderInitResult(cmd.ErrOrStderr(), outputFormat, result)
@@ -291,4 +302,15 @@ func reportAlreadyLinked(cmd *cobra.Command, dir, givenID string, outputFormat o
 	printAlreadyLinkedHealthy(cmd.OutOrStdout(), cfg.ArtifactID, dir)
 
 	return errors.New("init aborted: project already linked")
+}
+
+// alreadyLinked reports a project that is already linked. The relink offer and
+// the doctor remedies it carries work on the default environment only, so a
+// named environment gets the plain fact and where its state is.
+func alreadyLinked(cmd *cobra.Command, dir, env, givenID string, outputFormat outputformat.OutputFormat) error {
+	if env == "" {
+		return reportAlreadyLinked(cmd, dir, givenID, outputFormat)
+	}
+
+	return fmt.Errorf("environment %q is already linked; its state is in %s", env, wapi.EnvDir(dir, env))
 }

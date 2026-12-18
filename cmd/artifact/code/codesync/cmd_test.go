@@ -163,6 +163,17 @@ func TestCmd_NotLinked(t *testing.T) {
 	assert.Contains(t, err.Error(), "not linked")
 }
 
+func TestCmd_NotLinked_InAnEnvironmentPutsTheFlagInsideTheCommand(t *testing.T) {
+	dir := t.TempDir()
+
+	flags := map[string]string{"dir": dir, "yes": "true", "dry-run": "true", "env": "staging"}
+
+	_, _, _, err := runWithDeps(t, fakeEngineDeps(&fakeEngine{}), flags)
+
+	require.Error(t, err)
+	assert.EqualError(t, err, "not linked: run 'dr artifact code init <artifact-id> --env staging' first")
+}
+
 // TestRunE_DryRun_DoesNotPromptForDirectory: --dry-run writes nothing, so it
 // resolves the directory without the prompt that used to block it forever
 // before the plan. No --dir and no --yes: the old code prompted.

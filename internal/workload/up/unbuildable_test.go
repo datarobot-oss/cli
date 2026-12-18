@@ -151,7 +151,7 @@ func TestRun_RefusesAGeneratedBuildThePlatformCannotMake(t *testing.T) {
 // files pulls its code first, so the directory is not judged before the pull.
 func TestUnbuildableGenerated_PullIntoAnEmptyDirectoryIsNotJudged(t *testing.T) {
 	install(t, fakes{execEnv: servesPython(t)})
-	force(t, &projectLinkedFn, func(string) bool { return false })
+	force(t, &projectLinkedFn, func(string, string) bool { return false })
 
 	dir := t.TempDir()
 	writeManifest(t, dir, unboundGeneratedManifest)
@@ -187,7 +187,7 @@ func TestUnbuildableGenerated_PullIntoAnEmptyDirectoryIsNotJudged(t *testing.T) 
 // refuse nothing, even on a project the platform could not build from.
 func TestUnbuildableGenerated_OnlyAPlanThatBuildsIsJudged(t *testing.T) {
 	install(t, fakes{execEnv: neverReads(t)})
-	force(t, &projectLinkedFn, func(string) bool { return true })
+	force(t, &projectLinkedFn, func(string, string) bool { return true })
 
 	dir := t.TempDir()
 	writeManifest(t, dir, unboundGeneratedManifest)

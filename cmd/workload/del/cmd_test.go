@@ -412,3 +412,14 @@ func TestDeleteQuestion_AsksInTheSharedShapeWithItsOwnConsequence(t *testing.T) 
 		deleteQuestion(typed, false),
 		"a typed id has no manifest to attribute it to")
 }
+
+func TestNoteLinkedArtifactNamesTheEnvironmentInTheRelinkCommand(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-stg-1", Env: "staging"}))
+
+	var buf bytes.Buffer
+
+	noteLinkedArtifact(&buf, dir, "staging")
+
+	assert.Contains(t, buf.String(), "doctor --relink <artifact-id>"+manifest.DirFlag(dir)+" --env staging'")
+}

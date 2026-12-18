@@ -37,6 +37,7 @@ import (
 	"github.com/datarobot/cli/internal/telemetry"
 	"github.com/datarobot/cli/internal/workload"
 	wldoctor "github.com/datarobot/cli/internal/workload/doctor"
+	"github.com/datarobot/cli/internal/workload/envflag"
 	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/spf13/cobra"
 )
@@ -111,6 +112,7 @@ Example:
 	outputformat.AddFlag(c, &outputFormat)
 
 	c.Flags().String("dir", ".", "Project directory to diagnose (default: current directory).")
+	envflag.Add(c)
 
 	c.Flags().BoolP(cli.YesFlagName, "y", false,
 		"Skip the --relink confirmation; required for --relink without a terminal. A read-only run never prompts.")
@@ -154,9 +156,7 @@ func pageDoctor(cmd *cobra.Command, outputFormat outputformat.OutputFormat) erro
 		return err
 	}
 
-	dirFlag, _ := cmd.Flags().GetString("dir")
-
-	projectDir, err := resolveProjectDir(dirFlag)
+	projectDir, env, err := resolveTarget(cmd)
 	if err != nil {
 		return err
 	}
@@ -170,7 +170,7 @@ func pageDoctor(cmd *cobra.Command, outputFormat outputformat.OutputFormat) erro
 		log.Debug("doctor found no remote credentials; remote checks will report SKIP")
 	}
 
-	actions, relinkErr := runRepairPhase(cmd, projectDir, fix, relinkID)
+	actions, relinkErr := runRepairPhase(cmd, projectDir, env, fix, relinkID)
 
 	// The complete check suite in the pinned fixed order: six local checks
 	// then the four remote checks. The remote checks share one artifact
@@ -178,13 +178,14 @@ func pageDoctor(cmd *cobra.Command, outputFormat outputformat.OutputFormat) erro
 	// post-repair state, so both the report and the exit code describe what
 	// remains.
 	results := core.NewRunner(
-		wldoctor.Checks(projectDir, wldoctor.ArtifactGetterFunc(getArtifactFn))...,
+		wldoctor.ChecksEnv(projectDir, env, wldoctor.ArtifactGetterFunc(getArtifactFn))...,
 	).Run(cmd.Context())
+	results = wldoctor.ResultsForEnv(results, env)
 
-	report := core.NewReport(projectDir, linkedArtifactID(projectDir), results)
-	report.NoArtifactLabel = unreadableLinkLabel(projectDir)
+	report := core.NewReport(projectDir, linkedArtifactID(projectDir, env), results)
+	report.NoArtifactLabel = unreadableLinkLabel(projectDir, env)
 
-	report.Actions = actions
+	report.Actions = wldoctor.ActionsForEnv(actions, env)
 
 	if err := renderReport(cmd, outputFormat, report); err != nil {
 		return err
@@ -200,7 +201,7 @@ func pageDoctor(cmd *cobra.Command, outputFormat outputformat.OutputFormat) erro
 	}
 
 	if relinkErr != nil && !errors.Is(relinkErr, wldoctor.ErrRelinkAbort) {
-		fmt.Fprintln(cmd.ErrOrStderr(), relinkErr)
+		fmt.Fprintln(cmd.ErrOrStderr(), wldoctor.WithEnv(relinkErr.Error(), env))
 	}
 
 	if relinkErr != nil || report.ExitCode() == 1 {
@@ -231,15 +232,15 @@ func validateRepairFlags(cmd *cobra.Command, _ bool, relinkID string) error {
 // read-only runs). The empty-value check for --relink is handled in pageDoctor
 // before any work begins, so by the time we get here a changed --relink flag
 // always carries a non-empty id.
-func runRepairPhase(cmd *cobra.Command, projectDir string, fix bool, relinkID string) (*[]core.Action, error) {
+func runRepairPhase(cmd *cobra.Command, projectDir, env string, fix bool, relinkID string) (*[]core.Action, error) {
 	if fix {
-		performed := wldoctor.RunFix(cmd.Context(), projectDir)
+		performed := wldoctor.RunFixEnv(cmd.Context(), projectDir, env)
 
 		return &performed, nil
 	}
 
 	if cmd.Flags().Changed("relink") {
-		performed, rErr := runRelinkPhase(cmd, projectDir, relinkID)
+		performed, rErr := runRelinkPhase(cmd, projectDir, env, relinkID)
 
 		if performed != nil {
 			return &performed, rErr
@@ -301,12 +302,12 @@ func resolveProjectDir(dir string) (string, error) {
 // unreadableLinkLabel is the header's artifact for a project that is linked
 // but whose config.json cannot be read, so it does not read as "not linked"
 // above a table saying the project is linked; "" otherwise.
-func unreadableLinkLabel(projectDir string) string {
-	if !wapi.Exists(projectDir) {
+func unreadableLinkLabel(projectDir, env string) string {
+	if !wapi.ExistsEnv(projectDir, env) {
 		return ""
 	}
 
-	if _, err := wapi.LoadConfig(projectDir); err != nil && !errors.Is(err, wapi.ErrNotInitialized) {
+	if _, err := wapi.LoadConfigEnv(projectDir, env); err != nil && !errors.Is(err, wapi.ErrNotInitialized) {
 		return "unknown (config unreadable)"
 	}
 
@@ -316,8 +317,8 @@ func unreadableLinkLabel(projectDir string) string {
 // linkedArtifactID reads the linked artifact id from the project's state
 // config for the report header. Any read failure or an empty id (empty ≈ nil
 // normalization) leaves it nil.
-func linkedArtifactID(projectDir string) *string {
-	cfg, err := wapi.LoadConfig(projectDir)
+func linkedArtifactID(projectDir, env string) *string {
+	cfg, err := wapi.LoadConfigEnv(projectDir, env)
 	if err != nil || cfg.ArtifactID == "" {
 		return nil
 	}
@@ -369,13 +370,14 @@ var errRelinkNeedsYes = errors.New("--relink replaces config.json and needs a co
 
 // runRelinkPhase executes the relink operation and returns the actions and
 // error. Extracted from pageDoctor to keep cyclomatic complexity manageable.
-func runRelinkPhase(cmd *cobra.Command, projectDir, relinkID string) ([]core.Action, error) {
+func runRelinkPhase(cmd *cobra.Command, projectDir, env, relinkID string) ([]core.Action, error) {
 	if !cli.IsNonInteractive(cmd) && !reader.IsStdinTerminal() {
 		return nil, errRelinkNeedsYes
 	}
 
 	return wldoctor.RunRelink(cmd.Context(), wldoctor.RelinkOptions{
 		ProjectDir:    projectDir,
+		Env:           env,
 		NewArtifactID: relinkID,
 		Store:         wldoctor.ArtifactGetterFunc(getArtifactFn),
 		Confirm:       makeRelinkConfirm(cmd),
@@ -430,4 +432,18 @@ func fixFlagChanged(cmd *cobra.Command) bool {
 // relinkFlagChanged reports whether --relink was explicitly set, for telemetry.
 func relinkFlagChanged(cmd *cobra.Command) bool {
 	return cmd.Flags().Changed("relink")
+}
+
+// resolveTarget is the project directory and environment this run diagnoses.
+func resolveTarget(cmd *cobra.Command) (string, string, error) {
+	dirFlag, _ := cmd.Flags().GetString("dir")
+
+	projectDir, err := resolveProjectDir(dirFlag)
+	if err != nil {
+		return "", "", err
+	}
+
+	env, err := envflag.Get(cmd)
+
+	return projectDir, env, err
 }

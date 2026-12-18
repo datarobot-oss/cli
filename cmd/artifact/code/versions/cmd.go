@@ -29,6 +29,8 @@ import (
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/datarobot/cli/internal/telemetry"
 	"github.com/datarobot/cli/internal/workload"
+	"github.com/datarobot/cli/internal/workload/envflag"
+	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/spf13/cobra"
 )
@@ -91,6 +93,7 @@ Example:
 	outputformat.AddFlag(c, &outputFormat)
 
 	c.Flags().String("dir", "", "Project directory (default: current directory).")
+	envflag.Add(c)
 	c.Flags().Var(countflags.PositiveInt(&limit, 100), "limit", "Maximum number of versions to return.")
 
 	telemetry.TrackWith(c, func(cmd *cobra.Command, _ []string) map[string]any {
@@ -114,9 +117,16 @@ func runVersions(cmd *cobra.Command, outputFormat outputformat.OutputFormat, dep
 		return err
 	}
 
-	format.StateNotice(cmd.ErrOrStderr(), wapi.EnsureMigrated(absDir))
+	env, err := envflag.Get(cmd)
+	if err != nil {
+		return err
+	}
 
-	cfg, err := loadProjectConfig(absDir)
+	if env == "" {
+		format.StateNotice(cmd.ErrOrStderr(), wapi.EnsureMigrated(absDir))
+	}
+
+	cfg, err := loadProjectConfig(absDir, env)
 	if err != nil {
 		return err
 	}
@@ -143,18 +153,18 @@ func resolveProjectDir(dirFlag string) (string, error) {
 	return absDir, nil
 }
 
-func loadProjectConfig(absDir string) (wapi.Config, error) {
-	if !wapi.Exists(absDir) {
-		return wapi.Config{}, errors.New("not linked to an artifact. Run 'dr artifact code init <id>' first")
+func loadProjectConfig(absDir, env string) (wapi.Config, error) {
+	if !wapi.ExistsEnv(absDir, env) {
+		return wapi.Config{}, errors.New("not linked to an artifact. Run 'dr artifact code init <id>" + manifest.EnvFlag(env) + "' first")
 	}
 
-	cfg, err := wapi.LoadConfig(absDir)
+	cfg, err := wapi.LoadConfigEnv(absDir, env)
 	if err != nil {
-		return wapi.Config{}, fmt.Errorf("read %s: %w", wapi.ConfigPath(absDir), err)
+		return wapi.Config{}, fmt.Errorf("read %s: %w", wapi.ConfigPathEnv(absDir, env), err)
 	}
 
 	if cfg.CatalogID == nil || *cfg.CatalogID == "" {
-		return wapi.Config{}, errors.New("no code has been synced yet. Run 'dr artifact code sync' first")
+		return wapi.Config{}, errors.New("no code has been synced yet. Run 'dr artifact code sync" + manifest.EnvFlag(env) + "' first")
 	}
 
 	return cfg, nil

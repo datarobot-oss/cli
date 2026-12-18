@@ -140,7 +140,7 @@ func seedApplies(loaded Loaded, live Live) bool {
 		return false
 	}
 
-	return live.ArtifactID != "" && !projectLinkedFn(loaded.ProjectDir)
+	return live.ArtifactID != "" && !projectLinkedFn(loaded.ProjectDir, loaded.Environment)
 }
 
 // artifactCodeRef reads the code catalog behind the artifact the workload is
@@ -199,10 +199,10 @@ func looksEmpty(dir string) (bool, error) {
 	}
 
 	for _, entry := range entries {
-		switch entry.Name() {
-		case manifest.FileName, ignore.FileName, ignore.LegacyFileName, ".git":
+		switch {
+		case isCLIResidueFile(entry.Name()):
 			continue
-		case wapi.RootDirName:
+		case entry.Name() == wapi.RootDirName:
 			// A .datarobot directory is residue only when it holds nothing but
 			// the workload state; sibling state like .datarobot/cli/ is real
 			// content the sync uploads, so a directory carrying it is not empty.
@@ -222,8 +222,22 @@ func looksEmpty(dir string) (bool, error) {
 	return true, nil
 }
 
+// isCLIResidueFile reports whether name is a file the CLI writes itself: the
+// default manifest, an environment's manifest, or the ignore file.
+func isCLIResidueFile(name string) bool {
+	switch name {
+	case manifest.FileName, ignore.FileName, ignore.LegacyFileName, ".git":
+		return true
+	}
+
+	env := manifest.EnvOf(name)
+
+	return env != "" && manifest.ValidateEnv(env) == nil
+}
+
 // datarobotHoldsOnlyWorkloadState reports whether a .datarobot directory
-// contains nothing but the workload sync state (wapi.StateDirName). Anything
+// contains nothing but the workload sync state (wapi.StateDirName and
+// wapi.EnvsDirName). Anything
 // else under .datarobot — .datarobot/cli/ tool state, for one — is content the
 // sync would upload, so its presence means the directory is not empty to pull
 // into.
@@ -240,7 +254,7 @@ func datarobotHoldsOnlyWorkloadState(datarobotDir string) (bool, error) {
 	}
 
 	for _, entry := range entries {
-		if entry.Name() != wapi.StateDirName {
+		if entry.Name() != wapi.StateDirName && entry.Name() != wapi.EnvsDirName {
 			return false, nil
 		}
 	}

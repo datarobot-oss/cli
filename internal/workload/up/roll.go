@@ -120,7 +120,7 @@ func candidateArtifact(
 		// without one is not promoted on trust.
 		report.say("  The write left artifact %s without an image, so one is built.\n", made.ID)
 
-		made.BuildID, err = buildAndRecord(ctx, loaded.ProjectDir, made.ID, "", opts, report)
+		made.BuildID, err = buildAndRecord(ctx, loaded.ProjectDir, loaded.Environment, made.ID, "", opts, report)
 
 		return made, err
 	}

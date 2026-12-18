@@ -36,6 +36,7 @@ import (
 // file behind and violate the read-only guarantee.
 type lockCheck struct {
 	projectDir string
+	env        string
 
 	// goos is the injected platform seam: production constructs the check
 	// with runtime.GOOS; tests inject "windows" to exercise the SKIP path
@@ -80,11 +81,11 @@ func (c *lockCheck) Run(_ context.Context) core.Result {
 		}
 	}
 
-	if res, skip := skipIfUnlinked(c.projectDir); skip {
+	if res, skip := skipIfUnlinked(c.projectDir, c.env); skip {
 		return res
 	}
 
-	path := filepath.Join(wapi.Dir(c.projectDir), sync.LockFileName)
+	path := filepath.Join(wapi.EnvDir(c.projectDir, c.env), sync.LockFileName)
 
 	// No O_CREATE: a read-only diagnosis must never leave a lock file behind.
 	f, err := os.OpenFile(path, os.O_RDWR, 0o600)

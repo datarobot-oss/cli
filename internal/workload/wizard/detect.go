@@ -48,6 +48,19 @@ const DefaultDockerfilePath = "./" + DockerfileName
 // why the values are classified rather than merely counted.
 const EnvFileName = ".env"
 
+// envFileFor is the env file an environment reads: .env.<env> when it exists,
+// else .env. The fallback keeps one shared file working for every environment,
+// while a per-environment file is where values that differ per install live.
+func envFileFor(dir, env string) string {
+	if env != "" {
+		if named := filepath.Join(dir, EnvFileName+"."+env); fsutil.FileExists(named) {
+			return named
+		}
+	}
+
+	return filepath.Join(dir, EnvFileName)
+}
+
 // maxDockerfileSize bounds the read. A Dockerfile is a few kilobytes; a
 // hundred is either not a Dockerfile or not one worth scanning for EXPOSE.
 const maxDockerfileSize = 1 << 20
@@ -62,6 +75,8 @@ const maxEnvFileSize = 1 << 20
 type Detected struct {
 	// Dir is the absolute project directory the manifest will be written to.
 	Dir string
+	// Env is the environment whose env file was read, "" for the default.
+	Env string
 	// Name is the suggested workload name, taken from the directory.
 	Name string
 	// HasDockerfile decides which image source leads on the Q4 screen.
@@ -348,6 +363,22 @@ func Plural(count int, one, many string) string {
 	}
 
 	return many
+}
+
+// detectFor is Detect for one environment: the variables come from the file
+// envFileFor names, so a new .datarobot.<env>.yaml imports .env.<env> and
+// falls back to .env.
+func detectFor(dir, env string) Detected {
+	detected := Detect(dir)
+
+	if env == "" {
+		return detected
+	}
+
+	detected.Env = env
+	detected.EnvVars, detected.EnvErr = envVars(envFileFor(dir, env))
+
+	return detected
 }
 
 // Detect reads the project directory. It never fails: anything it cannot

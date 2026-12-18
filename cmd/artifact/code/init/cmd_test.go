@@ -1475,7 +1475,7 @@ func TestFinishInit_WriteFailureStillPrintsJSON(t *testing.T) {
 	var err error
 
 	out := captureStdout(t, func() {
-		err = finishInit(cmd, tmp, *fakeLineageArtifact("art-abc-123"), portable, outputformat.OutputFormatJSON)
+		err = finishInit(cmd, tmp, "", *fakeLineageArtifact("art-abc-123"), portable, outputformat.OutputFormatJSON)
 	})
 
 	require.ErrorContains(t, err, "could not write the manifest")
@@ -1527,4 +1527,35 @@ func TestWarnPerInstallBuild(t *testing.T) {
 	assert.Contains(t, generated.String(), "execution environment ee-1")
 	assert.Contains(t, image.String(), "registry/x:1")
 	assert.Empty(t, dockerfile.String())
+}
+
+func TestRunE_WithManifest_EnvWritesTheEnvironmentsManifest(t *testing.T) {
+	tmp := t.TempDir()
+
+	withFakeArtifact(t, func(id string) (*workload.Artifact, error) { return fakeLineageArtifact(id), nil })
+	withFakeLive(t, manifestWorkloadDoc, manifestArtifactDoc)
+
+	cmd := newTestCmd(t, tmp, true, []string{
+		"art-abc-123", "--env", "staging", "--with-manifest", "--workload-id", "68b0c1d2e3f4a5b6c7d8e9f0",
+	})
+
+	_, stderr, err := runCapture(t, cmd)
+	require.NoError(t, err)
+
+	assert.FileExists(t, filepath.Join(tmp, ".datarobot.staging.yaml"))
+	assert.NoFileExists(t, filepath.Join(tmp, manifest.FileName))
+	assert.Contains(t, stderr, "delete "+wapi.EnvDir(tmp, "staging")+" first")
+}
+
+func TestRunE_Env_NextStepNamesTheEnvironment(t *testing.T) {
+	tmp := t.TempDir()
+
+	withFakeArtifact(t, func(id string) (*workload.Artifact, error) { return fakeLineageArtifact(id), nil })
+
+	cmd := newTestCmd(t, tmp, true, []string{"art-abc-123", "--env", "staging"})
+
+	_, stderr, err := runCapture(t, cmd)
+	require.NoError(t, err)
+
+	assert.Contains(t, stderr, "dr artifact code sync"+manifest.DirFlag(tmp)+" --env staging")
 }

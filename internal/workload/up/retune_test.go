@@ -312,7 +312,7 @@ func TestRun_RollCarriesTheRuntimeWithTheSwap(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
 	f.settings = func(string, json.RawMessage) (*workload.Replacement, error) {
 		t.Fatal("the swap carries the sizing; a second call would apply it twice")
@@ -342,7 +342,7 @@ func TestRun_RollWithoutARuntimeChangeSendsNoRuntime(t *testing.T) {
 	var tr track
 
 	f := builtRoll(&tr)
-	f.linked = func(string) bool { return true }
+	f.linked = func(string, string) bool { return true }
 	f.project = syncedProject("68a0000000000000000000a1")
 
 	install(t, f)

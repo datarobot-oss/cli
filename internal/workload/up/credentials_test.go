@@ -53,7 +53,7 @@ func stubCredentials(t *testing.T, present map[string]bool, failWith error) *[]s
 func TestVerifyCredentials_NoRefsAsksNothing(t *testing.T) {
 	asked := stubCredentials(t, nil, nil)
 
-	require.NoError(t, verifyCredentials(nil, "my-app"))
+	require.NoError(t, verifyCredentials(nil, "my-app", manifest.FileName))
 	assert.Empty(t, *asked, "a manifest with no references must not touch the network")
 }
 
@@ -166,7 +166,7 @@ func TestVerifyCredentials_NonHTTPErrorPropagates(t *testing.T) {
 // otherwise have to repeat. The name only shapes the lookup behind a
 // placeholder, which is its own test.
 func verifyRefs(refs []manifest.CredentialRef) error {
-	return verifyCredentials(refs, "my-app")
+	return verifyCredentials(refs, "my-app", manifest.FileName)
 }
 
 // The commonest reason setup leaves a placeholder is that the name it wanted
@@ -187,7 +187,7 @@ func TestVerifyCredentials_PlaceholderNamesTheCredentialThatExists(t *testing.T)
 
 	err := verifyCredentials([]manifest.CredentialRef{
 		{CredentialID: manifest.CredentialPlaceholder, Key: "apiToken", EnvName: "OPENAI_API_KEY", Line: 22},
-	}, "my-app")
+	}, "my-app", manifest.FileName)
 
 	require.Error(t, err)
 	assert.Equal(t, "my-app/OPENAI_API_KEY", asked, "the lookup uses the name setup would have created")
@@ -201,9 +201,19 @@ func TestVerifyCredentials_PlaceholderNamesTheCredentialThatExists(t *testing.T)
 func TestVerifyCredentials_PlaceholderWithNoMatchStillSaysWhatToDo(t *testing.T) {
 	err := verifyCredentials([]manifest.CredentialRef{
 		{CredentialID: manifest.CredentialPlaceholder, Key: "apiToken", EnvName: "OPENAI_API_KEY", Line: 22},
-	}, "my-app")
+	}, "my-app", manifest.FileName)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Store the value as a credential")
 	assert.Contains(t, err.Error(), "replace "+manifest.CredentialPlaceholder)
+}
+
+func TestVerifyCredentials_NamesTheEnvironmentsManifest(t *testing.T) {
+	err := verifyCredentials([]manifest.CredentialRef{
+		{CredentialID: manifest.CredentialPlaceholder, Key: "apiToken", EnvName: "OPENAI_API_KEY", Line: 12},
+	}, "my-app", ".datarobot.staging.yaml")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), ".datarobot.staging.yaml:12")
+	assert.NotContains(t, err.Error(), ".datarobot.yaml")
 }

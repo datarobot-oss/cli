@@ -864,7 +864,7 @@ func (f *flow) acceptKind() (tea.Cmd, error) {
 // original question.
 func (f *flow) acceptDirectory() (tea.Cmd, error) {
 	if chosen := f.choice.value(); chosen != f.detected.Dir {
-		f.detected = Detect(chosen)
+		f.detected = detectFor(chosen, f.detected.Env)
 		f.envTable = envTable{}
 
 		// A spec file's answers are the file's, not the old directory's, so

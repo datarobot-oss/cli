@@ -40,28 +40,30 @@ var refusedSize = sync.Size{
 // failed one is the run the limits exist to be sized against.
 func TestRun_FirstDeployReportsTheSyncSize(t *testing.T) {
 	for name, tc := range map[string]struct {
-		sync    func(string) (*sync.Result, error)
+		sync    func(string, string) (*sync.Result, error)
 		want    sync.Size
 		wantErr bool
 	}{
 		"applied": {
-			sync: func(string) (*sync.Result, error) { return &sync.Result{UploadedCount: 2, NewVersion: "ver-2"}, nil },
+			sync: func(string, string) (*sync.Result, error) {
+				return &sync.Result{UploadedCount: 2, NewVersion: "ver-2"}, nil
+			},
 			want: sync.Size{Ran: true, Uploads: 2},
 		},
 		"refused": {
-			sync:    func(string) (*sync.Result, error) { return nil, refusedPlan() },
+			sync:    func(string, string) (*sync.Result, error) { return nil, refusedPlan() },
 			want:    refusedSize,
 			wantErr: true,
 		},
 		"failed partway through executing": {
-			sync: func(string) (*sync.Result, error) {
+			sync: func(string, string) (*sync.Result, error) {
 				return nil, &sync.ExecuteError{Size: sync.Size{Uploads: 20000}, Err: errors.New("timeout waiting for archive extract")}
 			},
 			want:    sync.Size{Ran: true, Failed: true, Uploads: 20000},
 			wantErr: true,
 		},
 		"failed before there was a plan": {
-			sync:    func(string) (*sync.Result, error) { return nil, errors.New("another sync holds the lock") },
+			sync:    func(string, string) (*sync.Result, error) { return nil, errors.New("another sync holds the lock") },
 			want:    sync.Size{},
 			wantErr: true,
 		},
@@ -70,10 +72,10 @@ func TestRun_FirstDeployReportsTheSyncSize(t *testing.T) {
 			var tr track
 
 			f := wiredBuild(&tr)
-			f.sync = func(dir string) (*sync.Result, error) {
+			f.sync = func(dir, _ string) (*sync.Result, error) {
 				tr.steps = append(tr.steps, "sync")
 
-				return tc.sync(dir)
+				return tc.sync(dir, "")
 			}
 
 			install(t, f)
@@ -93,15 +95,17 @@ func TestRun_FirstDeployReportsTheSyncSize(t *testing.T) {
 // back through that version, on a refusal as much as on a success.
 func TestRun_RollReportsTheSyncSize(t *testing.T) {
 	for name, tc := range map[string]struct {
-		sync func(string) (*sync.Result, error)
+		sync func(string, string) (*sync.Result, error)
 		want sync.Size
 	}{
 		"applied": {
-			sync: func(string) (*sync.Result, error) { return &sync.Result{UploadedCount: 2, NewVersion: "ver-2"}, nil },
+			sync: func(string, string) (*sync.Result, error) {
+				return &sync.Result{UploadedCount: 2, NewVersion: "ver-2"}, nil
+			},
 			want: sync.Size{Ran: true, Uploads: 2},
 		},
 		"refused": {
-			sync: func(string) (*sync.Result, error) { return nil, refusedPlan() },
+			sync: func(string, string) (*sync.Result, error) { return nil, refusedPlan() },
 			want: refusedSize,
 		},
 	} {
@@ -109,7 +113,7 @@ func TestRun_RollReportsTheSyncSize(t *testing.T) {
 			var tr track
 
 			f := builtRoll(&tr)
-			f.linked = func(string) bool { return true }
+			f.linked = func(string, string) bool { return true }
 			f.project = syncedProject("68a0000000000000000000a1")
 			f.sync = tc.sync
 

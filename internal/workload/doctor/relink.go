@@ -79,6 +79,9 @@ type RelinkOptions struct {
 	// ProjectDir is the resolved absolute project directory.
 	ProjectDir string
 
+	// Env is the environment whose link is repointed, "" for the default.
+	Env string
+
 	// NewArtifactID is the bare-hex id of the artifact to relink to.
 	NewArtifactID string
 
@@ -139,7 +142,7 @@ func RunRelink(ctx context.Context, opts RelinkOptions) ([]core.Action, error) {
 	}
 
 	// Gate 2: not-linked project → error pointing to init, before any network fetch.
-	oldCfg, loadActions, err := relinkLoadOldConfig(opts.ProjectDir)
+	oldCfg, loadActions, err := relinkLoadOldConfig(opts.ProjectDir, opts.Env)
 	if err != nil {
 		return loadActions, err
 	}
@@ -164,7 +167,7 @@ func RunRelink(ctx context.Context, opts RelinkOptions) ([]core.Action, error) {
 
 	// Held from here until the writes are done, so nothing can sync between
 	// the question and the answer.
-	lock, err := acquireRepairLock(opts.ProjectDir, opts.Goos)
+	lock, err := acquireRepairLock(opts.ProjectDir, opts.Env, opts.Goos)
 	if err != nil {
 		return relinkSkipped(ReasonSyncInProgress), ErrRelinkAbort
 	}
@@ -181,19 +184,22 @@ func RunRelink(ctx context.Context, opts RelinkOptions) ([]core.Action, error) {
 
 // acquireRepairLock takes the sync lock for a repair. On Windows the lock is
 // not enforced, so a nil lock stands in and Release is a no-op.
-func acquireRepairLock(projectDir, goos string) (*sync.SyncLock, error) {
+func acquireRepairLock(projectDir, env, goos string) (*sync.SyncLock, error) {
 	if goos == "windows" {
 		return nil, nil
 	}
 
-	return sync.AcquireSyncLock(projectDir)
+	return sync.AcquireSyncLockEnv(projectDir, env)
 }
 
 // relinkLockGate probes the sync lock (non-creating). Returns (nil, nil) when
 // the gate is open; (skippedActions, ErrRelinkAbort) when a live process holds
 // the lock or it cannot be inspected.
 func relinkLockGate(ctx context.Context, opts RelinkOptions) ([]core.Action, error) {
-	switch gate := newLockCheckWithGoos(opts.ProjectDir, opts.Goos).Run(ctx); gate.Status {
+	gateCheck := newLockCheckWithGoos(opts.ProjectDir, opts.Goos)
+	gateCheck.env = opts.Env
+
+	switch gate := gateCheck.Run(ctx); gate.Status {
 	case core.StatusFAIL:
 		return relinkSkipped(ReasonSyncInProgress), ErrRelinkAbort
 	case core.StatusWARN:
@@ -213,12 +219,12 @@ func relinkLockGate(ctx context.Context, opts RelinkOptions) ([]core.Action, err
 // missing or corrupt config.json inside one is relinked over: the relink is
 // the only repair for it, since nothing else can name the artifact. A file
 // that cannot be read at all may be intact, so that aborts instead.
-func relinkLoadOldConfig(projectDir string) (wapi.Config, []core.Action, error) {
-	if !wapi.Exists(projectDir) {
+func relinkLoadOldConfig(projectDir, env string) (wapi.Config, []core.Action, error) {
+	if !wapi.ExistsEnv(projectDir, env) {
 		return wapi.Config{}, nil, ErrRelinkNotLinked
 	}
 
-	cfg, err := wapi.LoadConfig(projectDir)
+	cfg, err := wapi.LoadConfigEnv(projectDir, env)
 
 	var readErr *fs.PathError
 
@@ -327,7 +333,7 @@ func relinkWrite(opts RelinkOptions, oldCfg wapi.Config, art *workload.Artifact)
 		newCfg.CLIVersion = version.Version
 	}
 
-	if err := wapi.SaveConfig(opts.ProjectDir, newCfg); err != nil {
+	if err := wapi.SaveConfigEnv(opts.ProjectDir, opts.Env, newCfg); err != nil {
 		return relinkSkipped(fmt.Sprintf("write config: %v", err)), ErrRelinkAbort
 	}
 
@@ -341,7 +347,7 @@ func relinkWrite(opts RelinkOptions, oldCfg wapi.Config, art *workload.Artifact)
 		repointed = "replaced the unreadable config.json and linked " + opts.NewArtifactID
 	}
 
-	if err := wapi.SaveManifest(opts.ProjectDir, newManifest); err != nil {
+	if err := wapi.SaveManifestEnv(opts.ProjectDir, opts.Env, newManifest); err != nil {
 		return relinkPartial(repointed + "; write manifest: " + err.Error()), ErrRelinkPartial
 	}
 
@@ -352,7 +358,7 @@ func relinkWrite(opts RelinkOptions, oldCfg wapi.Config, art *workload.Artifact)
 		"ts":   opts.Now().UTC().Format(time.RFC3339),
 	}
 
-	if err := wapi.AppendHistory(opts.ProjectDir, historyEntry); err != nil {
+	if err := wapi.AppendHistoryEnv(opts.ProjectDir, opts.Env, historyEntry); err != nil {
 		return relinkPartial(repointed + "; sync baseline reset; append history: " + err.Error()), ErrRelinkPartial
 	}
 

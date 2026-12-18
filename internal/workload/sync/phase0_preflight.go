@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/wapi"
 )
 
@@ -30,22 +31,23 @@ import (
 // anything on disk, and they read fine either way because the path helpers
 // fall back to the legacy location on their own.
 func phase0Preflight(e *Engine) error {
-	if !e.previewOnly() {
+	// Only the default environment has a legacy location to migrate from.
+	if !e.previewOnly() && e.env() == "" {
 		e.migrationNote = wapi.EnsureMigrated(e.projectDir)
 	}
 
-	restored, err := RestoreStaleIfPresent(e.projectDir)
+	restored, err := RestoreStaleIfPresentEnv(e.projectDir, e.env())
 	if err != nil {
 		return fmt.Errorf("recover stale rollback: %w", err)
 	}
 
 	e.staleNote = restored
 
-	if !wapi.Exists(e.projectDir) {
-		return errors.New("not linked: run 'dr artifact code init <artifact-id>' first")
+	if !wapi.ExistsEnv(e.projectDir, e.env()) {
+		return errors.New("not linked: run 'dr artifact code init <artifact-id>" + manifest.EnvFlag(e.env()) + "' first")
 	}
 
-	lock, err := AcquireSyncLock(e.projectDir)
+	lock, err := AcquireSyncLockEnv(e.projectDir, e.env())
 	if err != nil {
 		return err
 	}

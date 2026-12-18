@@ -85,6 +85,17 @@ spec:
 	assert.Contains(t, err.Error(), "--dockerfile cannot be combined with --spec-file")
 }
 
+func TestCmd_CopyFromWithSpecFileIsRefusedBeforeAnythingIsWritten(t *testing.T) {
+	dir := project(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".datarobot.yaml"), []byte("name: app\n"), 0o600))
+
+	_, _, err := runCmd(t, "--dir", dir, "--yes", "--env", "qa", "--copy-from", "default", "--spec-file", "spec.yaml")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--copy-from cannot be combined with --spec-file")
+	assert.NoFileExists(t, filepath.Join(dir, ".datarobot.qa.yaml"))
+}
+
 func TestCmd_WritesTheManifest(t *testing.T) {
 	dir := project(t)
 
@@ -557,4 +568,14 @@ func TestCmd_SyncEnvWithoutYesIsRefusedWhereNobodyCanAnswer(t *testing.T) {
 	after, err := os.ReadFile(manifest.Path(dir))
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after), "nothing was written")
+}
+
+func TestCmd_NextStepNamesTheEnvironment(t *testing.T) {
+	dir := project(t)
+
+	_, stderr, err := runCmd(t, "--dir", dir, "--env", "staging", "--yes", "--name", "my-app")
+	require.NoError(t, err)
+
+	assert.Contains(t, ansi.Strip(stderr.String()),
+		"Next:\n  dr workload up"+manifest.DirFlag(dir)+" --env staging  Deploy the workload\n")
 }

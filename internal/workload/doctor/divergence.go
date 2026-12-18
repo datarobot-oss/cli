@@ -26,6 +26,7 @@ import (
 // healthy "never synced" state).
 type divergenceCheck struct {
 	projectDir string
+	env        string
 }
 
 func (c *divergenceCheck) ID() string {
@@ -40,11 +41,11 @@ func (c *divergenceCheck) Name() string {
 // SKIPs when the project is unlinked or when either side cannot be loaded —
 // a corrupt file is that file's check's FAIL, not a divergence.
 func (c *divergenceCheck) Run(_ context.Context) core.Result {
-	if res, skip := skipIfUnlinked(c.projectDir); skip {
+	if res, skip := skipIfUnlinked(c.projectDir, c.env); skip {
 		return res
 	}
 
-	cfg, err := wapi.LoadConfig(c.projectDir)
+	cfg, err := wapi.LoadConfigEnv(c.projectDir, c.env)
 	if err != nil {
 		return core.Result{
 			Status:  core.StatusSKIP,
@@ -52,7 +53,7 @@ func (c *divergenceCheck) Run(_ context.Context) core.Result {
 		}
 	}
 
-	manifest, err := wapi.LoadManifest(c.projectDir)
+	manifest, err := wapi.LoadManifestEnv(c.projectDir, c.env)
 	if err != nil {
 		return core.Result{
 			Status:  core.StatusSKIP,

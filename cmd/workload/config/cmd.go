@@ -41,9 +41,11 @@ import (
 
 // configResult is the stable JSON shape emitted by --output-format json.
 type configResult struct {
-	Path       string `json:"path"`
-	Name       string `json:"name"`
-	WorkloadID string `json:"workloadId"`
+	// Environment is the named environment the file belongs to, null for the default.
+	Environment *string `json:"environment"`
+	Path        string  `json:"path"`
+	Name        string  `json:"name"`
+	WorkloadID  string  `json:"workloadId"`
 	// CreateOnUp is true when no existing workload was bound, so the workload
 	// is created by the first `dr workload up`.
 	CreateOnUp bool   `json:"createOnUp"`
@@ -93,6 +95,7 @@ type flags struct {
 	dryRun     bool
 	yes        bool
 	syncEnv    bool
+	copyFrom   string
 	answers    wizard.Answers
 }
 
@@ -183,6 +186,11 @@ Examples:
 
 func addFlags(cmd *cobra.Command, f *flags) {
 	cmd.Flags().StringVar(&f.dir, "dir", "", "Project directory (default: current directory).")
+	idargs.AddEnvFlag(cmd)
+	cmd.Flags().StringVar(&f.copyFrom, "copy-from", "",
+		"With --env, create .datarobot.<env>.yaml from another environment (its name, or default) or from a "+
+			"manifest file. The copy has no workloadId and unfinished credential references; run --sync-env "+
+			"against the install it targets to finish them.")
 	// Not the --yes of `dr dotenv setup`, which invents an answer for
 	// everything it was not given. Here the flags are the answers, and the
 	// only guessing is what the project directory can be read for, so the
@@ -271,6 +279,11 @@ func run(cmd *cobra.Command, f flags, format outputformat.OutputFormat) error {
 		return err
 	}
 
+	env, copied, err := prepareEnvironment(cmd, f, dir)
+	if err != nil {
+		return err
+	}
+
 	// JSON output implies non-interactive: a wizard on stderr alongside a
 	// machine-readable stdout is a trap for whoever is parsing it.
 	yes := cli.IsNonInteractive(cmd)
@@ -295,6 +308,7 @@ func run(cmd *cobra.Command, f flags, format outputformat.OutputFormat) error {
 
 	result, err := wizard.Run(wizard.Options{
 		Dir:            dir,
+		Env:            env,
 		NonInteractive: yes || asJSON,
 		DryRun:         f.dryRun,
 		SyncEnv:        f.syncEnv,
@@ -328,7 +342,7 @@ func run(cmd *cobra.Command, f flags, format outputformat.OutputFormat) error {
 		// With the --dir this run was given: this command looks only where it
 		// is pointed, so a remedy without it is one the reader cannot run from
 		// where they are standing.
-		Remedy: "dr workload config" + manifest.DirFlag(dir),
+		Remedy: "dr workload config" + manifest.DirFlag(dir) + manifest.EnvFlag(env),
 		Stderr: stderr,
 	})
 	if err != nil {
@@ -341,7 +355,35 @@ func run(cmd *cobra.Command, f flags, format outputformat.OutputFormat) error {
 		return err
 	}
 
-	return render(cmd, f, format, result)
+	return render(cmd, f, format, markCopied(result, f, copied))
+}
+
+// markCopied reports a file this run created from another environment as
+// created: the wizard saw a complete file and called it unchanged, which is
+// true of what it read and not of what the run did.
+func markCopied(result wizard.Result, f flags, copied bool) wizard.Result {
+	if copied && !f.editsEnv() {
+		result.Action = wizard.ActionCreated
+	}
+
+	return result
+}
+
+// prepareEnvironment resolves --env and runs --copy-from, reporting the
+// environment and whether the run wrote its file.
+func prepareEnvironment(cmd *cobra.Command, f flags, dir string) (string, bool, error) {
+	env, err := idargs.EnvFlag(cmd)
+	if err != nil || f.copyFrom == "" {
+		return env, false, err
+	}
+
+	if f.dryRun {
+		return "", false, errors.New("--dry-run cannot preview --copy-from; run it without --dry-run, nothing is deployed")
+	}
+
+	_, err = createEnvironment(dir, env, f.copyFrom)
+
+	return env, err == nil, err
 }
 
 // editsEnv reports that this run acts on the .env of a manifest that already
@@ -404,6 +446,10 @@ func checkSourceFlags(cmd *cobra.Command, f flags) error {
 		return errors.New("--dockerfile cannot be combined with --spec-file: the file says how the image is built")
 	}
 
+	if f.specFile != "" && f.copyFrom != "" {
+		return errors.New("--copy-from cannot be combined with --spec-file: the copy is already a complete manifest")
+	}
+
 	return nil
 }
 
@@ -427,6 +473,7 @@ func checkDockerfileFlag(cmd *cobra.Command, path string) error {
 func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, result wizard.Result) error {
 	if format == outputformat.OutputFormatJSON {
 		return outputformat.PrintJSONEnvelope(cmd.OutOrStdout(), "config", configResult{
+			Environment:          idargs.EnvName(manifest.EnvOf(result.Path)),
 			Path:                 result.Path,
 			Name:                 result.Draft.Name,
 			WorkloadID:           result.Draft.WorkloadID,
@@ -459,10 +506,10 @@ func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, resul
 		// will not do it: the manifest it compares against is the one it
 		// already deployed, and a rotation does not touch that, so it reports
 		// the workload as up to date and changes nothing.
-		dir := manifest.DirFlag(filepath.Dir(result.Path))
+		at := manifest.DirFlag(filepath.Dir(result.Path)) + manifest.EnvFlag(manifest.EnvOf(result.Path))
 		fmt.Fprintf(stderr,
 			"\nA running container keeps the value it started with. To serve the new one:\n"+
-				"  dr workload stop --yes%s\n  dr workload start --yes%s\n", dir, dir)
+				"  dr workload stop --yes%s\n  dr workload start --yes%s\n", at, at)
 	case result.Action == wizard.ActionUnchanged:
 		// An import that found nothing already said why on its way through:
 		// the file was complete, or absent, or complete only because what is
@@ -487,7 +534,7 @@ func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, resul
 		// is not standing in; a bare `up` there would configure and deploy
 		// the wrong tree.
 		tui.PrintNextSteps(stderr, tui.NextStep{
-			Command:     "dr workload up" + manifest.DirFlag(filepath.Dir(result.Path)),
+			Command:     "dr workload up" + manifest.DirFlag(filepath.Dir(result.Path)) + manifest.EnvFlag(manifest.EnvOf(result.Path)),
 			Description: deployStep(result.EnvSecretsPending),
 		})
 	}

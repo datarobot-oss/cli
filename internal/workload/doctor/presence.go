@@ -26,6 +26,7 @@ import (
 // legacy one.
 type presenceCheck struct {
 	projectDir string
+	env        string
 }
 
 func (c *presenceCheck) ID() string {
@@ -40,7 +41,7 @@ func (c *presenceCheck) Name() string {
 // current location first and falls back to legacy .wapi/. A regular file at
 // the state path counts as not linked.
 func (c *presenceCheck) Run(_ context.Context) core.Result {
-	if wapi.Exists(c.projectDir) {
+	if wapi.ExistsEnv(c.projectDir, c.env) {
 		return core.Result{
 			Status:  core.StatusOK,
 			Summary: "project is linked (state directory found)",

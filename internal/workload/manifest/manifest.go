@@ -226,6 +226,19 @@ func needsQuoting(r rune) bool {
 // filesystem root, whichever comes first. Returns ErrNotFound when no
 // manifest exists on the walk.
 func Locate(startDir string) (string, error) {
+	return LocateEnv(startDir, "")
+}
+
+// LocateEnv is Locate for one environment: it walks up for FileNameFor(env).
+// env "" is the default environment. An invalid name is rejected before the
+// filesystem is touched.
+func LocateEnv(startDir, env string) (string, error) {
+	if err := ValidateEnv(env); err != nil {
+		return "", err
+	}
+
+	fileName := FileNameFor(env)
+
 	dir, err := filepath.Abs(startDir)
 	if err != nil {
 		return "", fmt.Errorf("cannot resolve %s: %w", startDir, err)
@@ -244,14 +257,14 @@ func Locate(startDir string) (string, error) {
 	home, _ := os.UserHomeDir()
 
 	for {
-		candidate := filepath.Join(dir, FileName)
+		candidate := filepath.Join(dir, fileName)
 		if fsutil.FileExists(candidate) {
 			return candidate, nil
 		}
 
 		parent := filepath.Dir(dir)
 		if dir == home || parent == dir {
-			return "", fmt.Errorf("%w in %s or any parent directory", ErrNotFound, startDir)
+			return "", fmt.Errorf("%w in %s or any parent directory: %s", ErrNotFound, startDir, fileName)
 		}
 
 		dir = parent

@@ -90,6 +90,10 @@ const (
 type Options struct {
 	// Dir is the project directory the manifest is written to.
 	Dir string
+	// Env selects an environment's manifest, .datarobot.<Env>.yaml: setup
+	// reads it when it exists and writes it when it does not. "" is the
+	// default environment.
+	Env string
 	// NonInteractive answers everything from Answers and never prompts. It is
 	// implied by the absence of a terminal and by JSON output.
 	NonInteractive bool
@@ -243,7 +247,7 @@ func Run(opts Options) (Result, error) {
 		return Result{}, fmt.Errorf("cannot resolve %s: %w", opts.Dir, err)
 	}
 
-	path := manifest.Path(dir)
+	path := manifest.PathFor(dir, opts.Env)
 	if fsutil.FileExists(path) {
 		if opts.SpecFile != "" {
 			return Result{}, fmt.Errorf("--spec-file is for a project with no manifest, and %s already has one; "+
@@ -269,7 +273,7 @@ func Run(opts Options) (Result, error) {
 func (o Options) create(dir string) (Result, error) {
 	warnShadowedManifest(o.Stderr, dir)
 
-	detected := Detect(dir)
+	detected := detectFor(dir, o.Env)
 
 	if err := o.checkEnvFile(detected); err != nil {
 		return Result{}, err
@@ -284,14 +288,14 @@ func (o Options) create(dir string) (Result, error) {
 	// on — the write, the validation's Dockerfile check, the reported path —
 	// belongs to the directory resolve settled on, which headless runs return
 	// unchanged.
-	path := manifest.Path(projectDir)
+	path := manifest.PathFor(projectDir, o.Env)
 
 	// The chosen directory's own .env gets the same courtesy the starting
 	// one got above: a parse failure must not read as "there was nothing to
 	// import". The flow re-detected on the way, but only the warning's
 	// reader was lost — the TUI owned the terminal at the time.
 	if projectDir != dir {
-		if err := o.checkEnvFile(Detect(projectDir)); err != nil {
+		if err := o.checkEnvFile(detectFor(projectDir, o.Env)); err != nil {
 			return Result{}, err
 		}
 	}
@@ -359,20 +363,20 @@ func (o Options) checkNothingToImport(dir string) error {
 	// laid out with the file at the repository root has one governing this
 	// directory that this command, which only ever looks in the directory it
 	// was given, would otherwise deny the existence of.
-	if above, err := manifest.Locate(filepath.Dir(dir)); err == nil {
+	if above, err := manifest.LocateEnv(filepath.Dir(dir), o.Env); err == nil {
 		// Through DirFlag, which quotes what a shell would act on, because this
 		// is a command the reader is meant to copy and a project path is not a
 		// word: a space ends the argument and an ampersand ends the command.
 		return fmt.Errorf(
 			"no %s in %s, so there is nothing to reconcile. The one at %s is what a deploy from here reads: "+
 				"run this with%s",
-			manifest.FileName, dir, above, manifest.DirFlag(filepath.Dir(above)))
+			manifest.FileNameFor(o.Env), dir, above, manifest.DirFlag(filepath.Dir(above))+manifest.EnvFlag(o.Env))
 	}
 
 	return fmt.Errorf(
 		"no %s in %s, so there is nothing to %s. "+
-			"Run 'dr workload config' to create one, or point --dir at the project that has one",
-		manifest.FileName, dir, "reconcile")
+			"Run 'dr workload config%s' to create one, or point --dir at the project that has one",
+		manifest.FileNameFor(o.Env), dir, "reconcile", manifest.EnvFlag(o.Env))
 }
 
 // configured handles a project that has been set up already: the one edit that
@@ -393,6 +397,10 @@ func (o Options) configured(path, dir string) (Result, error) {
 	}
 
 	detected := Detect(dir)
+
+	if env := manifest.EnvOf(path); env != "" {
+		detected = detectEnv(dir, env)
+	}
 
 	// Both halves read the same .env, so both owe the same account of one that
 	// could not be read. Without it the drift notice's silence, which means
@@ -467,7 +475,7 @@ func ReportEnvDrift(dir, remedy string, stderr io.Writer, parsed *manifest.Manif
 
 	opts := Options{Dir: dir, Remedy: remedy, DriftOnly: true, Stderr: stderr}
 
-	detected := detectEnv(dir)
+	detected := detectEnv(dir, manifest.EnvOf(parsed.Path))
 
 	opts.warnEnvFile(detected)
 
@@ -489,10 +497,10 @@ func ReportEnvDrift(dir, remedy string, stderr io.Writer, parsed *manifest.Manif
 // written for one interactive run. A notice that only wants to know what .env
 // holds should not spend it on every deploy, and the answers it would get are
 // all discarded here anyway.
-func detectEnv(dir string) Detected {
-	detected := Detected{Dir: dir}
+func detectEnv(dir, env string) Detected {
+	detected := Detected{Dir: dir, Env: env}
 
-	detected.EnvVars, detected.EnvErr = envVars(filepath.Join(dir, EnvFileName))
+	detected.EnvVars, detected.EnvErr = envVars(envFileFor(dir, env))
 
 	return detected
 }
@@ -860,7 +868,7 @@ func (o Options) editEnv(path string, parsed *manifest.Manifest, detected Detect
 // step that wrote nothing before a scheduled run passed --yes on its behalf.
 // The table is no guard on that run, because nobody is reading it.
 func hasEnvToReconcile(path string, detected Detected) bool {
-	return fsutil.FileExists(filepath.Join(filepath.Dir(path), EnvFileName)) && len(detected.EnvVars) > 0
+	return fsutil.FileExists(envFileFor(filepath.Dir(path), detected.Env)) && len(detected.EnvVars) > 0
 }
 
 // refuseUneditable is the refusal a manifest no reconciliation can write to
@@ -1332,7 +1340,7 @@ func (o Options) reportNothingToReconcile(parsed *manifest.Manifest, detected De
 	// a .env holding only comments is a file the user is looking at, and
 	// telling them it does not exist points them at the wrong one.
 	switch {
-	case !fsutil.FileExists(filepath.Join(dir, EnvFileName)):
+	case !fsutil.FileExists(envFileFor(dir, detected.Env)):
 		fmt.Fprintf(o.Stderr, "No %s in %s, so there is nothing to reconcile.\n", EnvFileName, dir)
 	case len(detected.EnvVars) == 0:
 		fmt.Fprintf(o.Stderr, "%s in %s declares no variables, so there is nothing to reconcile.\n", EnvFileName, dir)

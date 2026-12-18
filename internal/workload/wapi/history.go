@@ -38,9 +38,14 @@ type HistoryEntry map[string]any
 // would lose prior entries). The caller is responsible for serializing
 // concurrent writers via an external lock.
 func AppendHistory(projectDir string, entry HistoryEntry) error {
-	path := historyPath(projectDir)
+	return AppendHistoryEnv(projectDir, "", entry)
+}
 
-	if err := rotateIfNeeded(path, historyBackupPath(projectDir)); err != nil {
+// AppendHistoryEnv is AppendHistory for one environment.
+func AppendHistoryEnv(projectDir, env string, entry HistoryEntry) error {
+	path := historyPath(projectDir, env)
+
+	if err := rotateIfNeeded(path, historyBackupPath(projectDir, env)); err != nil {
 		return err
 	}
 

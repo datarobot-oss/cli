@@ -68,10 +68,10 @@ var (
 	updateSettingsFn     = workload.UpdateWorkloadSettings
 	writeWorkloadIDFn    = manifest.WriteWorkloadID
 	codeChangeFn         = defaultCodeChange
-	projectLinkedFn      = wapi.Exists
-	loadProjectFn        = wapi.LoadConfig
+	projectLinkedFn      = wapi.ExistsEnv
+	loadProjectFn        = wapi.LoadConfigEnv
 	initProjectFn        = wapi.Initialize
-	saveProjectFn        = wapi.SaveConfig
+	saveProjectFn        = wapi.SaveConfigEnv
 	patchCodeRefFn       = workload.PatchArtifactCodeRef
 	syncProjectFn        = defaultSync
 
@@ -93,6 +93,10 @@ type Options struct {
 	// Dir is where to start looking for the manifest. The search walks
 	// upward from here.
 	Dir string
+
+	// Env selects .datarobot.<Env>.yaml and that environment's own state. ""
+	// is the default environment, .datarobot.yaml.
+	Env string
 
 	// NonInteractive forbids prompting. With no manifest the setup answers
 	// itself from the project, the way `dr workload config --yes` does, and
@@ -392,7 +396,7 @@ func carryOut(ctx context.Context, loaded Loaded, live Live, plan Plan, result R
 	// After either path, failed or not: a roll moves result.ArtifactID onto the
 	// new version only once it has seen the rollout promote it, so it never
 	// names a version a swap was merely asked for.
-	clearServedRollout(loaded.ProjectDir, result.ArtifactID)
+	clearServedRollout(loaded.ProjectDir, loaded.Environment, result.ArtifactID)
 
 	return result, err
 }
@@ -404,7 +408,7 @@ func keepInPlace(loaded Loaded, live Live, plan Plan) Plan {
 		return plan
 	}
 
-	if linked := linkedArtifact(loaded.ProjectDir); linked != "" && linked != live.ArtifactID {
+	if linked := linkedArtifact(loaded.ProjectDir, loaded.Environment); linked != "" && linked != live.ArtifactID {
 		plan.InPlace = false
 	}
 
@@ -413,12 +417,12 @@ func keepInPlace(loaded Loaded, live Live, plan Plan) Plan {
 
 // linkedArtifact is the artifact this project pushes to, "" when it is not
 // linked or the link cannot be read.
-func linkedArtifact(projectDir string) string {
-	if !projectLinkedFn(projectDir) {
+func linkedArtifact(projectDir, env string) string {
+	if !projectLinkedFn(projectDir, env) {
 		return ""
 	}
 
-	cfg, err := loadProjectFn(projectDir)
+	cfg, err := loadProjectFn(projectDir, env)
 	if err != nil {
 		return ""
 	}
@@ -474,7 +478,7 @@ func planFor(loaded Loaded, live Live, code CodeChange, opts Options) (Plan, err
 		return Plan{}, err
 	}
 
-	plan.LinkedArtifact = projectLinkedFn(loaded.ProjectDir)
+	plan.LinkedArtifact = projectLinkedFn(loaded.ProjectDir, loaded.Environment)
 	plan = noteStaleGeneration(live, keepInPlace(loaded, live, plan))
 
 	plan.Unbuildable, err = unbuildableGenerated(loaded, live, plan)
@@ -1070,7 +1074,7 @@ func noteUnusedForce(plan Plan, opts Options) {
 // that says the file was written: nobody commits a file they were not told
 // about, and a CI job that never commits it would create a workload per run.
 func load(dir string, opts Options) (Loaded, error) {
-	loaded, err := Load(dir)
+	loaded, err := LoadEnv(dir, opts.Env)
 	if err == nil {
 		if opts.SpecFile != "" {
 			return loaded, fmt.Errorf("--spec-file is for a first deploy, and this project already has %s; "+
@@ -1089,6 +1093,14 @@ func load(dir string, opts Options) (Loaded, error) {
 
 	if !errors.Is(err, ErrNoManifest) {
 		return loaded, err
+	}
+
+	// A named environment is never created by a deploy: the file holds its own
+	// workload binding, and a guess copied from the default would be wrong.
+	if opts.Env != "" {
+		return loaded, fmt.Errorf("no %s in %s or any parent directory. Create it with "+
+			"'dr workload config --env %s [--copy-from <env|file>]%s'",
+			manifest.FileNameFor(opts.Env), dir, opts.Env, manifest.DirFlag(dir))
 	}
 
 	// Remedy for the same reason the deploy path sets it: nothing setup prints
@@ -1231,6 +1243,7 @@ func (o Options) editEnv(loaded Loaded) (Loaded, error) {
 	// then reports it is not going to do.
 	edit, err := runWizardFn(wizard.Options{
 		Dir:            dir,
+		Env:            loaded.Environment,
 		NonInteractive: true,
 		DryRun:         o.DryRun,
 		SyncEnv:        true,
@@ -1257,7 +1270,7 @@ func (o Options) editEnv(loaded Loaded) (Loaded, error) {
 	// read, so it is read again rather than patched in memory: the deploy
 	// validates and compiles what is on disk, and that is what a later run
 	// will compare against.
-	reloaded, err := Load(dir)
+	reloaded, err := LoadEnv(dir, o.Env)
 	if err != nil {
 		return Loaded{}, err
 	}
@@ -1378,7 +1391,8 @@ func boundID(live Live) string {
 }
 
 // dirFlagFor is the " --dir <path>" a remedy has to carry to reach this
-// project, and empty when the working directory already does.
+// project, followed by " --env <name>" for a named environment, and empty when
+// the working directory and the default environment already do.
 //
 // A message that names `dr workload delete <id>` without it is false in
 // exactly the layout --dir was added for: a project one level down is
@@ -1387,7 +1401,7 @@ func boundID(live Live) string {
 // so both go through one implementation rather than two notions of "already
 // there" that can disagree about one directory.
 func dirFlagFor(loaded Loaded) string {
-	return manifest.DirFlag(loaded.ProjectDir)
+	return manifest.DirFlag(loaded.ProjectDir) + manifest.EnvFlag(loaded.Environment)
 }
 
 // name is what to call this workload: the live one's name once it exists, the
@@ -1546,7 +1560,7 @@ func beforeAnything(loaded Loaded, live Live, plan Plan, result Result, opts Opt
 	// once rather than per branch: a stopped workload with drift now reaches
 	// both the start and the roll, each of which used to verify for itself,
 	// and the check is a round trip per reference.
-	if err := verifyCredentials(credentialRefs(loaded, plan), result.Name); err != nil {
+	if err := verifyCredentials(credentialRefs(loaded, plan), result.Name, manifest.FileNameFor(loaded.Environment)); err != nil {
 		return false, err
 	}
 
@@ -1621,7 +1635,7 @@ func previewCredentials(loaded Loaded, plan Plan, workloadName string) error {
 		}
 	}
 
-	return verifyCredentials(concrete, workloadName)
+	return verifyCredentials(concrete, workloadName, manifest.FileNameFor(loaded.Environment))
 }
 
 // announce prints the plan and says whether the run may carry it out, which is
@@ -2439,12 +2453,12 @@ func defaultCodeChange(loaded Loaded, live Live) (change CodeChange, err error) 
 	// needs to hear it is going away.
 	notice := ignoreFileNotice(loaded.ProjectDir)
 
-	if !wapi.Exists(loaded.ProjectDir) {
+	if !wapi.ExistsEnv(loaded.ProjectDir, loaded.Environment) {
 		// Nothing has ever been synced from here, so everything is new.
 		return CodeChange{Applies: true, FirstDeploy: true, IgnoreNotice: notice}, nil
 	}
 
-	engine, err := sync.New(loaded.ProjectDir, sync.Options{DryRun: true, Yes: true})
+	engine, err := sync.New(loaded.ProjectDir, sync.Options{DryRun: true, Yes: true, Env: loaded.Environment})
 	if err != nil {
 		return CodeChange{}, fmt.Errorf("cannot inspect the working tree: %w", err)
 	}
@@ -2472,8 +2486,8 @@ func defaultCodeChange(loaded Loaded, live Live) (change CodeChange, err error) 
 		// Close below.
 		SyncPlan:     plan,
 		IgnoreNotice: notice,
-		ImageStale:   imageStale(loaded.ProjectDir, live),
-		Unserved:     unserved(loaded.ProjectDir, live),
+		ImageStale:   imageStale(loaded.ProjectDir, loaded.Environment, live),
+		Unserved:     unserved(loaded.ProjectDir, loaded.Environment, live),
 		// The engine says so rather than this asking a second time: it fetched
 		// the artifact to build the plan, and a locked one is the reason it
 		// left a notice at all.
@@ -2491,12 +2505,12 @@ func defaultCodeChange(loaded Loaded, live Live) (change CodeChange, err error) 
 // project until its next build, and saying "not stale" there would put exactly
 // those runs on the fast path unchecked, where nothing would ever write the
 // record that ends it. Saying "stale" costs one build, and then it opens.
-func imageStale(projectDir string, live Live) bool {
-	if !projectLinkedFn(projectDir) {
+func imageStale(projectDir, env string, live Live) bool {
+	if !projectLinkedFn(projectDir, env) {
 		return true
 	}
 
-	cfg, err := loadProjectFn(projectDir)
+	cfg, err := loadProjectFn(projectDir, env)
 	if err != nil || cfg.LastBuiltVersionID == nil {
 		return true
 	}
@@ -2534,12 +2548,12 @@ func imageStale(projectDir string, live Live) bool {
 // Unlike imageStale, an answer it cannot establish is no. This decides whether
 // a run rolls at all, so a record that is missing or unreadable would roll
 // every run for as long as it stayed that way.
-func unserved(projectDir string, live Live) bool {
-	if live.CodeVersionID == "" || !projectLinkedFn(projectDir) {
+func unserved(projectDir, env string, live Live) bool {
+	if live.CodeVersionID == "" || !projectLinkedFn(projectDir, env) {
 		return false
 	}
 
-	cfg, err := loadProjectFn(projectDir)
+	cfg, err := loadProjectFn(projectDir, env)
 	if err != nil || cfg.LastSyncedVersionID == nil || deref(cfg.PendingRolloutArtifactID) != cfg.ArtifactID {
 		return false
 	}
@@ -2554,19 +2568,19 @@ func unserved(projectDir string, live Live) bool {
 //
 // Best effort: a mark that stays only means the next run that sees the version
 // serving clears it instead.
-func clearServedRollout(projectDir, servingArtifactID string) {
-	if servingArtifactID == "" || !projectLinkedFn(projectDir) {
+func clearServedRollout(projectDir, env, servingArtifactID string) {
+	if servingArtifactID == "" || !projectLinkedFn(projectDir, env) {
 		return
 	}
 
-	cfg, err := loadProjectFn(projectDir)
+	cfg, err := loadProjectFn(projectDir, env)
 	if err != nil || deref(cfg.PendingRolloutArtifactID) != servingArtifactID {
 		return
 	}
 
 	cfg.PendingRolloutArtifactID = nil
 
-	if err := saveProjectFn(projectDir, cfg); err != nil {
+	if err := saveProjectFn(projectDir, env, cfg); err != nil {
 		log.Debug("cannot clear the pending rollout mark", "project_dir", projectDir, "err", err)
 	}
 }

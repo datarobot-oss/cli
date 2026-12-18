@@ -114,7 +114,7 @@ Example:
 
 			fmt.Println(tui.BaseTextStyle.Render("Deleted workload: " + ref.ID))
 
-			clearStaleBinding(cmd.ErrOrStderr(), ref.Dir, ref.ID, purge)
+			clearStaleBindingEnv(cmd.ErrOrStderr(), ref.Dir, ref.Env, ref.ID, purge)
 
 			if purge {
 				runPurge(cmd.ErrOrStderr(), set)
@@ -244,11 +244,17 @@ func handleDeleteError(w io.Writer, err error, ref idargs.Ref, purge bool) error
 // over rather than turned into a failure for an operation that succeeded. The
 // unwritable case still says so, because the user has to finish it by hand.
 func clearStaleBinding(w io.Writer, dir, workloadID string, purge bool) {
+	clearStaleBindingEnv(w, dir, "", workloadID, purge)
+}
+
+// clearStaleBindingEnv is clearStaleBinding for one environment: it clears the
+// binding in that environment's file only, leaving the others untouched.
+func clearStaleBindingEnv(w io.Writer, dir, env, workloadID string, purge bool) {
 	if dir == "" {
 		dir = "."
 	}
 
-	path, err := manifest.Locate(dir)
+	path, err := manifest.LocateEnv(dir, env)
 	if err != nil {
 		// Locate is the one place that decides what counts as a directory, so
 		// its answer is used rather than re-derived here. Reaching this needs
@@ -294,7 +300,7 @@ func clearStaleBinding(w io.Writer, dir, workloadID string, purge bool) {
 	// A purge removes the link, so the note about keeping it is for a plain
 	// delete.
 	if !purge {
-		noteLinkedArtifact(w, filepath.Dir(path))
+		noteLinkedArtifact(w, filepath.Dir(path), env)
 	}
 }
 
@@ -316,18 +322,18 @@ func clearStaleBinding(w io.Writer, dir, workloadID string, purge bool) {
 // leaves the link pointing at something gone, which the next deploy reports as
 // a bare 404 naming no fix. The link is repointed with the doctor, and the
 // artifact itself removed with `dr artifact delete` once nothing runs it.
-func noteLinkedArtifact(w io.Writer, projectDir string) {
-	if !wapi.Exists(projectDir) {
+func noteLinkedArtifact(w io.Writer, projectDir, env string) {
+	if !wapi.ExistsEnv(projectDir, env) {
 		return
 	}
 
-	cfg, err := wapi.LoadConfig(projectDir)
+	cfg, err := wapi.LoadConfigEnv(projectDir, env)
 	if err != nil || cfg.ArtifactID == "" {
 		return
 	}
 
 	fmt.Fprintln(w, tui.DimStyle.Render(
 		"This project is still linked to artifact "+cfg.ArtifactID+", which was not deleted with the workload. "+
-			"'dr artifact code doctor --relink <artifact-id>"+manifest.DirFlag(projectDir)+"' points the project at another artifact; "+
+			"'dr artifact code doctor --relink <artifact-id>"+manifest.DirFlag(projectDir)+manifest.EnvFlag(env)+"' points the project at another artifact; "+
 			"'dr artifact delete "+cfg.ArtifactID+"' removes this one once nothing references it."))
 }

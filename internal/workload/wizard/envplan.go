@@ -15,7 +15,6 @@
 package wizard
 
 import (
-	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -223,7 +222,7 @@ func droppedNames(parsed *manifest.Manifest, detected Detected) []string {
 	// announce the deletion of an environment nobody asked to change; an
 	// empty one is what a touch or a secrets step that wrote nothing leaves,
 	// and the sync it advertises leaves such a file alone.
-	if !fsutil.FileExists(filepath.Join(detected.Dir, EnvFileName)) || len(detected.EnvVars) == 0 {
+	if !fsutil.FileExists(envFileFor(detected.Dir, detected.Env)) || len(detected.EnvVars) == 0 {
 		return nil
 	}
 

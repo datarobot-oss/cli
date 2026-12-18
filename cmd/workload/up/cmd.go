@@ -75,15 +75,17 @@ var canAskFn = idargs.CanAsk
 // is a pointer so it is null rather than empty when no build happened, which
 // is the difference between "skipped" and "produced nothing".
 type upResult struct {
-	WorkloadID string      `json:"workloadId"`
-	Name       string      `json:"name"`
-	Status     string      `json:"status"`
-	Endpoint   string      `json:"endpoint"`
-	ArtifactID string      `json:"artifactId"`
-	BuildID    *string     `json:"buildId"`
-	Action     string      `json:"action"`
-	Locked     bool        `json:"locked"`
-	Plan       up.PlanJSON `json:"plan"`
+	// Environment is the named environment the run acted in, null for the default.
+	Environment *string     `json:"environment"`
+	WorkloadID  string      `json:"workloadId"`
+	Name        string      `json:"name"`
+	Status      string      `json:"status"`
+	Endpoint    string      `json:"endpoint"`
+	ArtifactID  string      `json:"artifactId"`
+	BuildID     *string     `json:"buildId"`
+	Action      string      `json:"action"`
+	Locked      bool        `json:"locked"`
+	Plan        up.PlanJSON `json:"plan"`
 
 	// UseCaseID is the Use Case this run was asked to link the workload to,
 	// null when none was. It is what was asked, as plan.useCase is; whether
@@ -133,7 +135,7 @@ func warnSecretStillServing(stderr io.Writer, result up.Result, f flags) {
 		return
 	}
 
-	dir := manifest.DirFlag(f.dir)
+	dir := manifest.DirFlag(f.dir) + manifest.EnvFlag(f.env)
 
 	fmt.Fprintf(stderr,
 		"\n  %s %d re-sent %s reached the credential store, and this deploy replaced no container, "+
@@ -196,6 +198,7 @@ type flags struct {
 	force    bool
 	syncEnv  bool
 	specFile string
+	env      string
 
 	useCaseID string
 
@@ -352,6 +355,7 @@ Examples:
 
 func addFlags(cmd *cobra.Command, f *flags, poll *pollflags.Set) {
 	cmd.Flags().StringVar(&f.dir, "dir", "", "Project directory; the manifest is searched upward from here.")
+	idargs.AddEnvFlag(cmd)
 	cmd.Flags().BoolVarP(&f.yes, cli.YesFlagName, "y", false, `Assume "yes" as answer to all prompts.`)
 	cmd.Flags().BoolVar(&f.dryRun, "dry-run", false, "Print the plan and change nothing.")
 	// The help says what changes about the rendering rather than leaving the
@@ -421,6 +425,18 @@ type runFacts struct {
 	useCaseRequested bool
 }
 
+// resolveTarget is where the run looks and which environment it acts in.
+func resolveTarget(cmd *cobra.Command, f flags) (string, string, error) {
+	dir, err := resolveDir(f.dir)
+	if err != nil {
+		return "", "", err
+	}
+
+	env, err := idargs.EnvFlag(cmd)
+
+	return dir, env, err
+}
+
 // run deploys and leaves what the telemetry event needs in facts.
 func run(cmd *cobra.Command, f flags, poll pollflags.Set, format outputformat.OutputFormat, facts *runFacts) error {
 	*facts = runFacts{}
@@ -429,10 +445,12 @@ func run(cmd *cobra.Command, f flags, poll pollflags.Set, format outputformat.Ou
 		return err
 	}
 
-	dir, err := resolveDir(f.dir)
+	dir, env, err := resolveTarget(cmd, f)
 	if err != nil {
 		return err
 	}
+
+	f.env = env
 
 	json := format == outputformat.OutputFormatJSON
 
@@ -456,6 +474,7 @@ func run(cmd *cobra.Command, f flags, poll pollflags.Set, format outputformat.Ou
 	// nothing at all.
 	result, runErr := runFn(cmd.Context(), up.Options{
 		Dir:            dir,
+		Env:            env,
 		NonInteractive: nonInteractive,
 		DryRun:         f.dryRun,
 		Diff:           f.diff,
@@ -872,6 +891,7 @@ func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, resul
 
 	if format == outputformat.OutputFormatJSON {
 		return outputformat.PrintJSONEnvelope(cmd.OutOrStdout(), "up", upResult{
+			Environment:   idargs.EnvName(f.env),
 			WorkloadID:    result.WorkloadID,
 			Name:          result.Name,
 			Status:        result.Status,
@@ -932,7 +952,7 @@ func render(cmd *cobra.Command, f flags, format outputformat.OutputFormat, resul
 	}
 
 	draftWarning(cmd.ErrOrStderr(), draft, result, f)
-	nextSteps(cmd.ErrOrStderr(), result, f.dir, draft, failed)
+	nextSteps(cmd.ErrOrStderr(), result, f.dir, f.env, draft, failed)
 
 	return nil
 }
@@ -1008,7 +1028,7 @@ func draftWarning(w io.Writer, draft bool, result up.Result, f flags) {
 // The command carries the --dir that reaches the project, the same one the
 // Next: block carries, so the two never name different workloads.
 func draftWording(result up.Result, f flags) (headline, remedy string) {
-	promote := "dr workload promote" + projectAt(f.dir, result.ProjectDir)
+	promote := "dr workload promote" + projectAt(f.dir, result.ProjectDir) + manifest.EnvFlag(f.env)
 	command := "Run '" + promote + "' to version the artifact and make it permanent."
 
 	if !f.dryRun && f.detach && !up.ReplacesNothing(result.Action) {
@@ -1035,8 +1055,8 @@ func draftWording(result up.Result, f flags) (headline, remedy string) {
 // nextSteps lists what to run against the workload this deploy just touched,
 // on stderr so the endpoint on stdout stays pipeable. Nothing is printed when
 // there is nothing worth running: see followUps.
-func nextSteps(w io.Writer, result up.Result, dir string, draft, failed bool) {
-	tui.PrintNextSteps(w, followUps(result, dir, draft, failed)...)
+func nextSteps(w io.Writer, result up.Result, dir, env string, draft, failed bool) {
+	tui.PrintNextSteps(w, followUps(result, dir, env, draft, failed)...)
 }
 
 // projectAt is the --dir that reaches the project this run deployed, from
@@ -1099,12 +1119,12 @@ func projectAt(dir, projectDir string) string {
 // to switch a workload off goes looking for the command; someone whose workload
 // switches itself off does not know there is anything to look for, and this
 // list is the one place they will read either way.
-func followUps(result up.Result, dir string, draft, failed bool) []tui.NextStep {
+func followUps(result up.Result, dir, env string, draft, failed bool) []tui.NextStep {
 	if result.WorkloadID == "" {
 		return nil
 	}
 
-	at := projectAt(dir, result.ProjectDir)
+	at := projectAt(dir, result.ProjectDir) + manifest.EnvFlag(env)
 	if failed {
 		at = " " + result.WorkloadID
 	}

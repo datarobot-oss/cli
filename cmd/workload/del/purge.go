@@ -52,6 +52,7 @@ type purgeSet struct {
 	artifactID   string
 	manifestPath string
 	projectDir   string
+	env          string
 	reason       string
 }
 
@@ -70,7 +71,7 @@ func planPurge(ref idargs.Ref) (purgeSet, error) {
 		return purgeSet{}, fmt.Errorf("cannot read workload %s to find its leftovers, so nothing was deleted: %w", ref.ID, err)
 	}
 
-	set := purgeSet{workloadID: ref.ID, artifactID: w.ArtifactID}
+	set := purgeSet{workloadID: ref.ID, artifactID: w.ArtifactID, env: ref.Env}
 
 	path := ref.Path
 	if path == "" {
@@ -79,7 +80,7 @@ func planPurge(ref idargs.Ref) (purgeSet, error) {
 			dir = "."
 		}
 
-		if path, err = manifest.Locate(dir); err != nil {
+		if path, err = manifest.LocateEnv(dir, ref.Env); err != nil {
 			set.reason = "no manifest here names workload " + ref.ID + ", so there is nothing to tie its leftovers to"
 
 			return set, nil
@@ -125,7 +126,7 @@ func runPurge(w io.Writer, set purgeSet) {
 		purgeCredentials(set.manifestPath, &report)
 	}
 
-	purgeState(set.projectDir, &report)
+	purgeState(set.projectDir, set.env, &report)
 
 	for _, line := range report.removed {
 		fmt.Fprintln(w, tui.DimStyle.Render("Removed "+line))
@@ -300,10 +301,10 @@ func purgeArtifact(id string, report *purgeReport) (survives bool) {
 
 // purgeState removes the local state directory, so the next deploy links a
 // fresh artifact.
-func purgeState(projectDir string, report *purgeReport) {
+func purgeState(projectDir, env string, report *purgeReport) {
 	// Both locations: a legacy tree left beside the current one would be
 	// found again by the next deploy once the current one is gone.
-	for _, dir := range wapi.StateDirs(projectDir) {
+	for _, dir := range wapi.StateDirsEnv(projectDir, env) {
 		if err := os.RemoveAll(dir); err != nil {
 			report.kept = append(report.kept, fmt.Sprintf("%s: %v; remove it by hand", dir, err))
 

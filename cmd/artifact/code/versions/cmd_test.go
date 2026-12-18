@@ -329,3 +329,18 @@ func TestVersions_CatalogNotFoundSpecialized(t *testing.T) {
 }
 
 func (*fakeClient) SupportsExecutable() bool { return true }
+
+func TestLoadProjectConfig_NotLinkedInAnEnvironmentNamesItInTheHint(t *testing.T) {
+	_, err := loadProjectConfig(t.TempDir(), "staging")
+
+	assert.EqualError(t, err, "not linked to an artifact. Run 'dr artifact code init <id> --env staging' first")
+}
+
+func TestLoadProjectConfig_NoCodeSyncedInAnEnvironmentNamesItInTheHint(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-stg-1", Env: "staging"}))
+
+	_, err := loadProjectConfig(dir, "staging")
+
+	assert.EqualError(t, err, "no code has been synced yet. Run 'dr artifact code sync --env staging' first")
+}

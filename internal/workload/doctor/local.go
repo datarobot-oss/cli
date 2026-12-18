@@ -42,7 +42,12 @@ const (
 // checks stay correct even if the directory's state changes between
 // construction and execution.
 func Checks(projectDir string, store ArtifactGetter) []core.Check {
-	return append(LocalChecks(projectDir), RemoteChecks(projectDir, store)...)
+	return ChecksEnv(projectDir, "", store)
+}
+
+// ChecksEnv is Checks for one environment's state ("" is the default).
+func ChecksEnv(projectDir, env string, store ArtifactGetter) []core.Check {
+	return append(LocalChecksEnv(projectDir, env), RemoteChecksEnv(projectDir, env, store)...)
 }
 
 // LocalChecks returns the six local sync-state checks in fixed report order:
@@ -53,13 +58,21 @@ func Checks(projectDir string, store ArtifactGetter) []core.Check {
 // checks stay correct even if the directory's state changes between
 // construction and execution.
 func LocalChecks(projectDir string) []core.Check {
+	return LocalChecksEnv(projectDir, "")
+}
+
+// LocalChecksEnv is LocalChecks for one environment's state.
+func LocalChecksEnv(projectDir, env string) []core.Check {
+	lock := newLockCheck(projectDir)
+	lock.env = env
+
 	return []core.Check{
-		&presenceCheck{projectDir: projectDir},
-		&configCheck{projectDir: projectDir},
-		&manifestCheck{projectDir: projectDir},
-		&divergenceCheck{projectDir: projectDir},
-		&rollbackCheck{projectDir: projectDir},
-		newLockCheck(projectDir),
+		&presenceCheck{projectDir: projectDir, env: env},
+		&configCheck{projectDir: projectDir, env: env},
+		&manifestCheck{projectDir: projectDir, env: env},
+		&divergenceCheck{projectDir: projectDir, env: env},
+		&rollbackCheck{projectDir: projectDir, env: env},
+		lock,
 	}
 }
 
@@ -67,8 +80,8 @@ func LocalChecks(projectDir string) []core.Check {
 // linked state SKIPs with an honest "no linked state" summary rather than a
 // misleading FAIL of its own. The second return value reports whether the
 // caller should skip.
-func skipIfUnlinked(projectDir string) (core.Result, bool) {
-	if wapi.Exists(projectDir) {
+func skipIfUnlinked(projectDir, env string) (core.Result, bool) {
+	if wapi.ExistsEnv(projectDir, env) {
 		return core.Result{}, false
 	}
 

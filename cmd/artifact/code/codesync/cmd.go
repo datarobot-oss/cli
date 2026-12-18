@@ -35,6 +35,8 @@ import (
 	"github.com/datarobot/cli/internal/misc/reader"
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/datarobot/cli/internal/telemetry"
+	"github.com/datarobot/cli/internal/workload/envflag"
+	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/sync"
 	"github.com/datarobot/cli/internal/workload/sync/display"
 	"github.com/datarobot/cli/internal/workload/wapi"
@@ -201,6 +203,7 @@ Example:
 	outputformat.AddFlag(c, &outputFormat)
 
 	c.Flags().String("dir", "", "Project directory (default: current directory).")
+	envflag.Add(c)
 	c.Flags().Bool("dry-run", false, "Show plan; no remote writes (may still refresh uv.lock).")
 	c.Flags().Bool("diff", false, "Show plan + per-file unified diffs; no remote writes (may still refresh uv.lock).")
 	c.Flags().BoolP(cli.YesFlagName, "y", false, "Skip interactive prompts; auto-confirm.")
@@ -274,14 +277,19 @@ func runSync(cmd *cobra.Command, outputFormat outputformat.OutputFormat, deps De
 		return err
 	}
 
-	if !wapi.Exists(dir) {
-		return errors.New("not linked: run 'dr artifact code init <artifact-id>' first")
+	env, err := envflag.Get(cmd)
+	if err != nil {
+		return err
+	}
+
+	if !wapi.ExistsEnv(dir, env) {
+		return errors.New("not linked: run 'dr artifact code init <artifact-id>" + manifest.EnvFlag(env) + "' first")
 	}
 
 	// Quiet: the symlink and divergence findings are summarised below, once
 	// the plan is in hand, rather than logged from the phases as well.
 	inner, err := deps.NewEngine(dir, sync.Options{
-		DryRun: flags.DryRun, ShowDiffs: flags.Diff, Yes: flags.Yes, PushOnly: flags.PushOnly, Verify: flags.Verify, Quiet: true,
+		DryRun: flags.DryRun, ShowDiffs: flags.Diff, Yes: flags.Yes, PushOnly: flags.PushOnly, Verify: flags.Verify, Quiet: true, Env: env,
 	})
 	if err != nil {
 		return err
@@ -560,7 +568,7 @@ func pushOnlyConflictError(plan *sync.SyncPlan) error {
 
 	return fmt.Errorf(
 		"--push-only cannot settle %d file(s) changed both locally and on the remote:\n%s\n"+
-			"Run a plain 'dr artifact code sync' to resolve them (--dry-run to inspect the plan first)",
+			"Re-run without --push-only to resolve them (--dry-run to inspect the plan first)",
 		len(paths), formatPathList(paths))
 }
 
