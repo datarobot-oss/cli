@@ -81,6 +81,8 @@ type rawData map[string]any
 
 func (rawData) writeText(func(string, ...any)) {}
 
+func (data rawData) redact() SectionData { return data }
+
 // renderJSON is what `dr info --output-format json` writes for the report.
 func renderJSON(t *testing.T, report Report) []byte {
 	t.Helper()

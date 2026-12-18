@@ -97,10 +97,11 @@ type Section struct {
 }
 
 // SectionData is the payload of a section. Only the types of this package
-// implement it, and each one writes its own text view, so a payload the text
-// view cannot render does not compile.
+// implement it. Each one writes its own text view and gives its own form for
+// the redacted export, so a payload with neither does not compile.
 type SectionData interface {
 	writeText(say func(string, ...any))
+	redact() SectionData
 }
 
 // Install carries the install-wide switches from the /config route. A
