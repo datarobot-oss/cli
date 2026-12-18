@@ -23,6 +23,7 @@ Use Taskfile tasks rather than raw Go commands:
 - Run tests: `task test`
 - Tests use `testify/assert` for assertions
 - Test files follow `*_test.go` naming convention
+- Four `cmd/artifact/code/doctor` tests (`TestRunE_*Dir*`) fail when `DATAROBOT_API_TOKEN` and `DATAROBOT_ENDPOINT` are set in your shell. Run `env -u DATAROBOT_API_TOKEN -u DATAROBOT_ENDPOINT task test`.
 - If DR_API_TOKEN is set, run smoke tests: `task smoke-test` (but ask for permission before using a real API token)
 - Workload/artifact acceptance (live): `task acceptance-test-workload` for scenarios A–C + artifact, or `task acceptance-test-workload-full` to include the ~20-30 min built-workload scenario D. Uses the CLI's existing `drconfig.yaml` auth (set `DATAROBOT_API_TOKEN` / `DATAROBOT_ENDPOINT` only to override). Runs nightly in CI (`nightly-smoke.yaml`) and on demand (`manual-smoke.yaml`, suite `acceptance`); it does not gate releases.
 
