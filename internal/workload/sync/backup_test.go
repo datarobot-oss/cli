@@ -54,9 +54,9 @@ func writeLocal(t *testing.T, dir, rel, content string) string {
 func newTestRollback(t *testing.T, dir string) *Rollback {
 	t.Helper()
 
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-test"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "art-test"}))
 
-	rb, err := NewRollback(dir)
+	rb, err := NewRollback(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 
 	return rb
@@ -74,8 +74,8 @@ func TestBackupOverwrittenLocals_BacksUpEveryDestructiveAction(t *testing.T) {
 	rb := newTestRollback(t, dir)
 
 	e := &Engine{
-		projectDir: dir,
-		nowFn:      staticNow,
+		target: wapi.Target{Dir: dir},
+		nowFn:  staticNow,
 		plan: &SyncPlan{
 			Downloads: []FileAction{{Path: "app.py", Action: ActDownloadModify}},
 			Deletes:   []FileAction{{Path: "old.py", Action: ActDownloadDelete}},
@@ -115,18 +115,18 @@ func TestBackupOverwrittenLocals_BacksUpEveryDestructiveAction(t *testing.T) {
 // interaction the unit tests only cover in pieces.
 func TestPhase5Execute_ConflictAndDownloadBackupThenPullRemote(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-1"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "art-1"}))
 
 	writeLocal(t, dir, "app.py", "local app\n")   // REMOTE_MODIFIED
 	writeLocal(t, dir, "conf.py", "local conf\n") // CONFLICT
 
 	catalog := "cat-1"
 	e := &Engine{
-		projectDir: dir,
-		nowFn:      staticNow,
-		artifact:   draftArtifact("art-1", "", ""),
-		config:     wapi.Config{CatalogID: &catalog},
-		remoteVer:  "ver-1",
+		target:    wapi.Target{Dir: dir},
+		nowFn:     staticNow,
+		artifact:  draftArtifact("art-1", "", ""),
+		config:    wapi.Config{CatalogID: &catalog},
+		remoteVer: "ver-1",
 		files: &downloadFake{content: map[string]string{
 			"app.py":  "remote app\n",
 			"conf.py": "remote conf\n",
@@ -170,9 +170,9 @@ func TestApplyDownloads_RollbackRestoresAPreexistingRemoteAddedFile(t *testing.T
 	rb := newTestRollback(t, dir)
 
 	e := &Engine{
-		projectDir: dir,
-		nowFn:      staticNow,
-		files:      &downloadFake{content: map[string]string{"ignored.py": "remote\n"}},
+		target: wapi.Target{Dir: dir},
+		nowFn:  staticNow,
+		files:  &downloadFake{content: map[string]string{"ignored.py": "remote\n"}},
 		plan: &SyncPlan{
 			Downloads: []FileAction{{Path: "ignored.py", Action: ActDownloadAdd}},
 		},
@@ -201,8 +201,8 @@ func TestBackupOverwrittenLocals_SkipsRemoteAddedAndMissingLocals(t *testing.T) 
 	rb := newTestRollback(t, dir)
 
 	e := &Engine{
-		projectDir: dir,
-		nowFn:      staticNow,
+		target: wapi.Target{Dir: dir},
+		nowFn:  staticNow,
 		plan: &SyncPlan{
 			// REMOTE_ADDED: no local file exists yet.
 			Downloads: []FileAction{{Path: "new.py", Action: ActDownloadAdd}},

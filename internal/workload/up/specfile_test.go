@@ -17,6 +17,7 @@ package up
 import (
 	"testing"
 
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/datarobot/cli/internal/workload/wizard"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,7 +29,7 @@ func TestLoad_SpecFileIsRefusedOverAnExistingManifest(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, unboundImageManifest)
 
-	_, err := load(dir, Options{NonInteractive: true, SpecFile: "spec.yaml"})
+	_, err := load(Options{Target: wapi.Target{Dir: dir}, NonInteractive: true, SpecFile: "spec.yaml"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "--spec-file is for a first deploy")
 }
@@ -43,6 +44,6 @@ func TestLoad_SpecFileReachesTheSetup(t *testing.T) {
 		return wizard.Result{}, assert.AnError
 	})
 
-	_, _ = load(t.TempDir(), Options{NonInteractive: true, SpecFile: "spec.yaml"})
+	_, _ = load(Options{Target: wapi.Target{Dir: t.TempDir()}, NonInteractive: true, SpecFile: "spec.yaml"})
 	assert.Equal(t, "spec.yaml", seen)
 }

@@ -34,7 +34,7 @@ func TestPurgeStateIsScopedToOneEnvironment(t *testing.T) {
 		dir := t.TempDir()
 
 		for _, env := range []string{"", "staging", "prod"} {
-			stateDir := wapi.EnvDir(dir, env)
+			stateDir := wapi.Target{Dir: dir, Env: env}.StateDir()
 			require.NoError(t, os.MkdirAll(stateDir, 0o750))
 			require.NoError(t, os.WriteFile(filepath.Join(stateDir, "config.json"), []byte("{}"), 0o600))
 		}
@@ -45,20 +45,20 @@ func TestPurgeStateIsScopedToOneEnvironment(t *testing.T) {
 	t.Run("a named purge keeps the default and the others", func(t *testing.T) {
 		dir := setup(t)
 
-		purgeState(dir, "staging", &purgeReport{})
+		purgeState(wapi.Target{Dir: dir, Env: "staging"}, &purgeReport{})
 
-		assert.NoDirExists(t, wapi.EnvDir(dir, "staging"))
-		assert.FileExists(t, filepath.Join(wapi.EnvDir(dir, ""), "config.json"))
-		assert.FileExists(t, filepath.Join(wapi.EnvDir(dir, "prod"), "config.json"))
+		assert.NoDirExists(t, wapi.Target{Dir: dir, Env: "staging"}.StateDir())
+		assert.FileExists(t, filepath.Join(wapi.Target{Dir: dir, Env: ""}.StateDir(), "config.json"))
+		assert.FileExists(t, filepath.Join(wapi.Target{Dir: dir, Env: "prod"}.StateDir(), "config.json"))
 	})
 
 	t.Run("a default purge keeps the named environments", func(t *testing.T) {
 		dir := setup(t)
 
-		purgeState(dir, "", &purgeReport{})
+		purgeState(wapi.Target{Dir: dir}, &purgeReport{})
 
-		assert.NoFileExists(t, filepath.Join(wapi.EnvDir(dir, ""), "config.json"))
-		assert.FileExists(t, filepath.Join(wapi.EnvDir(dir, "staging"), "config.json"))
-		assert.FileExists(t, filepath.Join(wapi.EnvDir(dir, "prod"), "config.json"))
+		assert.NoFileExists(t, filepath.Join(wapi.Target{Dir: dir, Env: ""}.StateDir(), "config.json"))
+		assert.FileExists(t, filepath.Join(wapi.Target{Dir: dir, Env: "staging"}.StateDir(), "config.json"))
+		assert.FileExists(t, filepath.Join(wapi.Target{Dir: dir, Env: "prod"}.StateDir(), "config.json"))
 	})
 }

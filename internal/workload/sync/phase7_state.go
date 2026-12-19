@@ -96,15 +96,15 @@ func phase7State(e *Engine) error {
 		return fmt.Errorf("build manifest: %w", err)
 	}
 
-	if err := wapi.SaveManifestEnv(e.projectDir, e.env(), manifest); err != nil {
+	if err := e.target.SaveManifest(manifest); err != nil {
 		return fmt.Errorf("save manifest: %w", err)
 	}
 
-	if err := wapi.SaveConfigEnv(e.projectDir, e.env(), cfg); err != nil {
+	if err := e.target.SaveConfig(cfg); err != nil {
 		return fmt.Errorf("save config: %w", err)
 	}
 
-	if err := wapi.AppendHistoryEnv(e.projectDir, e.env(), syncHistoryEntry(e, now)); err != nil {
+	if err := e.target.AppendHistory(syncHistoryEntry(e, now)); err != nil {
 		return fmt.Errorf("append history: %w", err)
 	}
 

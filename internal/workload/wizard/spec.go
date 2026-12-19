@@ -169,7 +169,7 @@ func (o Options) resolveHeadlessSpec(detected Detected) ([]byte, manifest.Draft,
 		return nil, manifest.Draft{}, err
 	}
 
-	if err := checkRendered(content, detected.Dir, authorUser); err != nil {
+	if err := checkRendered(content, detected.Target.Dir, authorUser); err != nil {
 		return nil, manifest.Draft{}, err
 	}
 
@@ -179,7 +179,7 @@ func (o Options) resolveHeadlessSpec(detected Detected) ([]byte, manifest.Draft,
 		return nil, manifest.Draft{}, err
 	}
 
-	WarnSecretLiterals(o.Stderr, live, "the spec file "+o.SpecFile, "the manifest")
+	WarnSecretLiterals(o.Stderr, live, o.manifestFile(), "the spec file "+o.SpecFile, "the manifest")
 
 	return content, draft, nil
 }
@@ -205,11 +205,11 @@ func preparedBuildProblem(detected Detected, draft manifest.Draft) string {
 	switch draft.Build.Mode {
 	case manifest.BuildModeDockerfile:
 		if !detected.HasDockerfile {
-			return "the spec file builds from a " + DockerfileName + " and " + detected.Dir + " has none"
+			return "the spec file builds from a " + DockerfileName + " and " + detected.Target.Dir + " has none"
 		}
 	case manifest.BuildModeGenerated:
 		if problem := detected.generatedBuild().problem; problem != "" {
-			return "the spec file's generated build cannot be made from " + detected.Dir + ": " + problem
+			return "the spec file's generated build cannot be made from " + detected.Target.Dir + ": " + problem
 		}
 	case manifest.BuildModeImage:
 		// A published image needs nothing from the directory.

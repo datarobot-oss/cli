@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/datarobot/cli/internal/workload"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,7 +101,7 @@ func TestRun_RefusesAGeneratedBuildThePlatformCannotMake(t *testing.T) {
 		dir := t.TempDir()
 		writeManifest(t, dir, unboundGeneratedManifest)
 
-		_, err := Run(t.Context(), Options{Dir: dir, NonInteractive: true, Stderr: &bytes.Buffer{}})
+		_, err := Run(t.Context(), Options{Target: wapi.Target{Dir: dir}, NonInteractive: true, Stderr: &bytes.Buffer{}})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "neither pyproject.toml with uv.lock nor package.json with package-lock.json")
 	})
@@ -113,7 +114,7 @@ func TestRun_RefusesAGeneratedBuildThePlatformCannotMake(t *testing.T) {
 			writeManifest(t, dir, unboundGeneratedManifest)
 			writeFiles(t, dir, "package.json", "package-lock.json")
 
-			_, err := Run(t.Context(), Options{Dir: dir, NonInteractive: true, DryRun: dryRun, Stderr: &bytes.Buffer{}})
+			_, err := Run(t.Context(), Options{Target: wapi.Target{Dir: dir}, NonInteractive: true, DryRun: dryRun, Stderr: &bytes.Buffer{}})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "Python 3.12 Drop-In is labelled python")
 			assert.Contains(t, err.Error(), "node project (package.json, package-lock.json)")
@@ -127,7 +128,7 @@ func TestRun_RefusesAGeneratedBuildThePlatformCannotMake(t *testing.T) {
 		writeManifest(t, dir, unboundGeneratedManifest)
 		writeFiles(t, dir, "pyproject.toml", "uv.lock")
 
-		result, err := Run(t.Context(), Options{Dir: dir, NonInteractive: true, DryRun: true, Stderr: &bytes.Buffer{}})
+		result, err := Run(t.Context(), Options{Target: wapi.Target{Dir: dir}, NonInteractive: true, DryRun: true, Stderr: &bytes.Buffer{}})
 		require.NoError(t, err)
 		assert.Empty(t, result.Plan.Unbuildable)
 	})
@@ -141,7 +142,7 @@ func TestRun_RefusesAGeneratedBuildThePlatformCannotMake(t *testing.T) {
 		writeManifest(t, dir, unboundGeneratedManifest)
 		writeFiles(t, dir, "pyproject.toml", "uv.lock")
 
-		_, err := Run(t.Context(), Options{Dir: dir, NonInteractive: true, Stderr: &bytes.Buffer{}})
+		_, err := Run(t.Context(), Options{Target: wapi.Target{Dir: dir}, NonInteractive: true, Stderr: &bytes.Buffer{}})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cannot read execution environment 6890000000000000000000e1")
 	})
@@ -151,12 +152,12 @@ func TestRun_RefusesAGeneratedBuildThePlatformCannotMake(t *testing.T) {
 // files pulls its code first, so the directory is not judged before the pull.
 func TestUnbuildableGenerated_PullIntoAnEmptyDirectoryIsNotJudged(t *testing.T) {
 	install(t, fakes{execEnv: servesPython(t)})
-	force(t, &projectLinkedFn, func(string, string) bool { return false })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return false })
 
 	dir := t.TempDir()
 	writeManifest(t, dir, unboundGeneratedManifest)
 
-	loaded, err := load(dir, Options{NonInteractive: true})
+	loaded, err := load(Options{Target: wapi.Target{Dir: dir}, NonInteractive: true})
 	require.NoError(t, err)
 
 	live := Live{WorkloadID: "wl-1", ArtifactID: "art-1", State: StateRunning}
@@ -187,13 +188,13 @@ func TestUnbuildableGenerated_PullIntoAnEmptyDirectoryIsNotJudged(t *testing.T) 
 // refuse nothing, even on a project the platform could not build from.
 func TestUnbuildableGenerated_OnlyAPlanThatBuildsIsJudged(t *testing.T) {
 	install(t, fakes{execEnv: neverReads(t)})
-	force(t, &projectLinkedFn, func(string, string) bool { return true })
+	force(t, &projectLinkedFn, func(wapi.Target) bool { return true })
 
 	dir := t.TempDir()
 	writeManifest(t, dir, unboundGeneratedManifest)
 	writeFiles(t, dir, "package.json", "package-lock.json")
 
-	loaded, err := load(dir, Options{NonInteractive: true})
+	loaded, err := load(Options{Target: wapi.Target{Dir: dir}, NonInteractive: true})
 	require.NoError(t, err)
 
 	live := Live{WorkloadID: "wl-1", ArtifactID: "art-1", State: StateRunning}

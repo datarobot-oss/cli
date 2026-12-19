@@ -122,13 +122,13 @@ func runInteractiveFlow(opts Options, detected Detected) ([]byte, manifest.Draft
 	// Printed here rather than from inside the flow: until tui.Run returns,
 	// the alt screen owns the terminal and anything written to stderr lands
 	// underneath a full-screen redraw.
-	reportImport(opts.Stderr, finished.imports, nil)
+	reportImport(opts.Stderr, finished.imports, opts.manifestFile(), nil)
 
 	content, draft, err := finished.result()
 
 	// The directory screen may have moved the project; the caller writes the
 	// manifest where the flow ended up, not where setup was started.
-	return content, draft, finished.detected.Dir, err
+	return content, draft, finished.detected.Target.Dir, err
 }
 
 // preparedAndWorkloads reads the spec file when one was given, and lists the
@@ -245,7 +245,7 @@ func (f flow) directoryOptions() []option {
 
 	for _, candidate := range f.offer.Candidates {
 		options = append(options, option{
-			value: filepath.Join(f.offer.Dir, candidate.Rel),
+			value: filepath.Join(f.offer.Target.Dir, candidate.Rel),
 			label: "./" + candidate.Rel,
 			note:  "has " + strings.Join(candidate.Markers, ", "),
 		})
@@ -257,7 +257,7 @@ func (f flow) directoryOptions() []option {
 	}
 
 	return append(options, option{
-		value: f.offer.Dir,
+		value: f.offer.Target.Dir,
 		label: "Use this directory anyway",
 		note:  stayNote,
 	})
@@ -573,7 +573,6 @@ var questions = map[screen]string{
 	screenImage:      "Which image should it run?",
 	screenSettings:   "Which port does your app listen on?",
 	screenEnv:        "Which variables should the manifest declare?",
-	screenConfirm:    "Ready to write " + manifest.FileName,
 }
 
 func (f flow) question() string {
@@ -582,6 +581,10 @@ func (f flow) question() string {
 	// them stops describing what is being answered.
 	if f.at == screenSettings && f.advancedOpen {
 		return "How should this workload run?"
+	}
+
+	if f.at == screenConfirm {
+		return "Ready to write " + f.detected.manifestFile()
 	}
 
 	return questions[f.at]
@@ -946,7 +949,7 @@ func (f flow) confirmNote() string {
 	// joinNotes rather than strings.Join: readinessLine says nothing about a
 	// hand-edited file, and an empty entry would leave a blank line mid-note.
 	return joinNotes(
-		"Writing to "+ShortPath(manifest.Path(f.detected.Dir)),
+		"Writing to "+ShortPath(manifest.PathFor(f.detected.Target.Dir, f.detected.Target.Env)),
 		f.runtimeLine(),
 		f.readinessLine(),
 		f.nextStep(),
@@ -1148,7 +1151,7 @@ func (f flow) openEditor() tea.Cmd {
 	_ = file.Close()
 
 	editor, args := editorCommand()
-	dir := f.detected.Dir
+	dir := f.detected.Target.Dir
 
 	return tea.ExecProcess(exec.Command(editor, append(args, name)...), func(runErr error) tea.Msg {
 		defer func() { _ = os.Remove(name) }()

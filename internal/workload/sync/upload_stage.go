@@ -156,7 +156,7 @@ func uploadFilesParallel(e *Engine, catalogID, stageID string, files []FileActio
 }
 
 func uploadOneToStage(e *Engine, catalogID, stageID string, fa FileAction) (FileEntry, error) {
-	abs := filepath.Join(e.projectDir, filepath.FromSlash(fa.Path))
+	abs := filepath.Join(e.target.Dir, filepath.FromSlash(fa.Path))
 
 	f, err := os.Open(abs)
 	if err != nil {

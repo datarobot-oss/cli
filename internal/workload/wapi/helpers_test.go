@@ -34,6 +34,6 @@ func testHash(c byte) string {
 func initWapiDir(t *testing.T, projectDir string) {
 	t.Helper()
 
-	err := os.MkdirAll(Dir(projectDir), 0o755)
+	err := os.MkdirAll(Target{Dir: projectDir}.StateDir(), 0o755)
 	require.NoError(t, err)
 }

@@ -31,7 +31,7 @@ import (
 // downloadFiles is the Engine-bound entry the sync pipeline uses; the reusable
 // work lives in DownloadFiles, which needs only a client and a destination.
 func downloadFiles(e *Engine, catalogID, versionID string, files []FileAction) error {
-	return DownloadFiles(e.files, e.projectDir, catalogID, versionID, files)
+	return DownloadFiles(e.files, e.target.Dir, catalogID, versionID, files)
 }
 
 // DownloadFiles pulls files into dir in parallel up to DownloadConcurrency.
@@ -99,7 +99,7 @@ func DownloadFiles(client filesapi.Client, dir, catalogID, versionID string, fil
 
 // downloadOne is the Engine-bound entry; the reusable work lives in DownloadOne.
 func downloadOne(e *Engine, catalogID, versionID string, fa FileAction) error {
-	return DownloadOne(e.files, e.projectDir, catalogID, versionID, fa)
+	return DownloadOne(e.files, e.target.Dir, catalogID, versionID, fa)
 }
 
 // DownloadOne streams the remote file into dir, hashing as it writes, and

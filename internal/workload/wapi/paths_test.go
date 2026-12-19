@@ -26,7 +26,7 @@ import (
 func TestExists_Missing(t *testing.T) {
 	tmp := t.TempDir()
 
-	assert.False(t, Exists(tmp))
+	assert.False(t, Target{Dir: tmp}.Exists())
 }
 
 func TestExists_PresentDir(t *testing.T) {
@@ -35,7 +35,7 @@ func TestExists_PresentDir(t *testing.T) {
 	err := os.MkdirAll(filepath.Join(tmp, RootDirName, StateDirName), 0o755)
 	require.NoError(t, err)
 
-	assert.True(t, Exists(tmp))
+	assert.True(t, Target{Dir: tmp}.Exists())
 }
 
 // A project linked by an older CLI is still linked: Dir falls back to the
@@ -46,8 +46,8 @@ func TestExists_PresentAtLegacyDir(t *testing.T) {
 	err := os.Mkdir(filepath.Join(tmp, LegacyDirName), 0o755)
 	require.NoError(t, err)
 
-	assert.True(t, Exists(tmp))
-	assert.Equal(t, filepath.Join(tmp, LegacyDirName), Dir(tmp))
+	assert.True(t, Target{Dir: tmp}.Exists())
+	assert.Equal(t, filepath.Join(tmp, LegacyDirName), Target{Dir: tmp}.StateDir())
 }
 
 // The current location wins when both exist, so a half-finished migration
@@ -58,7 +58,7 @@ func TestDir_PrefersCurrentOverLegacy(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(tmp, RootDirName, StateDirName), 0o755))
 	require.NoError(t, os.Mkdir(filepath.Join(tmp, LegacyDirName), 0o755))
 
-	assert.Equal(t, filepath.Join(tmp, RootDirName, StateDirName), Dir(tmp))
+	assert.Equal(t, filepath.Join(tmp, RootDirName, StateDirName), Target{Dir: tmp}.StateDir())
 }
 
 // With nothing on disk yet, Dir names where state will be created rather
@@ -66,7 +66,7 @@ func TestDir_PrefersCurrentOverLegacy(t *testing.T) {
 func TestDir_UnlinkedProjectNamesCurrentLocation(t *testing.T) {
 	tmp := t.TempDir()
 
-	assert.Equal(t, filepath.Join(tmp, RootDirName, StateDirName), Dir(tmp))
+	assert.Equal(t, filepath.Join(tmp, RootDirName, StateDirName), Target{Dir: tmp}.StateDir())
 }
 
 func TestExists_IsFileNotDir(t *testing.T) {
@@ -77,5 +77,5 @@ func TestExists_IsFileNotDir(t *testing.T) {
 	err := os.WriteFile(filepath.Join(tmp, RootDirName, StateDirName), []byte("oops"), 0o644)
 	require.NoError(t, err)
 
-	assert.False(t, Exists(tmp))
+	assert.False(t, Target{Dir: tmp}.Exists())
 }

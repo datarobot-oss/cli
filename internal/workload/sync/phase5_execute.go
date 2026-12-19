@@ -49,7 +49,7 @@ func phase5Execute(e *Engine) error {
 
 	// Reject server-controlled traversal paths before any filesystem op
 	// runs, including Rollback.Backup which stats/reads the source path
-	// and would otherwise touch files outside e.projectDir.
+	// and would otherwise touch files outside e.target.Dir.
 	if err := validateServerPaths(e.plan); err != nil {
 		return err
 	}
@@ -58,11 +58,11 @@ func phase5Execute(e *Engine) error {
 		return err
 	}
 
-	if err := EnsureSpaceFor(e.projectDir, e.plan.TotalDownloadBytes()); err != nil {
+	if err := EnsureSpaceFor(e.target.Dir, e.plan.TotalDownloadBytes()); err != nil {
 		return err
 	}
 
-	rb, err := NewRollbackEnv(e.projectDir, e.env())
+	rb, err := NewRollback(e.target)
 	if err != nil {
 		return err
 	}
@@ -206,7 +206,7 @@ func backupLocalFile(e *Engine, rb *Rollback, path, stamp string) error {
 		return fmt.Errorf("server returned unsafe path %q: %w", path, err)
 	}
 
-	src := filepath.Join(e.projectDir, filepath.FromSlash(path))
+	src := filepath.Join(e.target.Dir, filepath.FromSlash(path))
 
 	info, err := os.Lstat(src)
 	if err != nil {
@@ -265,14 +265,14 @@ func applyDownloads(e *Engine, rb *Rollback, codeRef codeRefRef) error {
 	}
 
 	for _, fa := range pulls {
-		rb.TrackCreated(filepath.Join(e.projectDir, filepath.FromSlash(fa.Path)))
+		rb.TrackCreated(filepath.Join(e.target.Dir, filepath.FromSlash(fa.Path)))
 	}
 
 	return nil
 }
 
 // validateServerPaths rejects plan entries whose Path is server-controlled
-// and not safe to filepath.Join with e.projectDir. The local walker
+// and not safe to filepath.Join with e.target.Dir. The local walker
 // already validates Uploads and ActUploadDelete entries, so those are
 // skipped to avoid over-rejecting benign locally-scanned paths.
 func validateServerPaths(plan *SyncPlan) error {

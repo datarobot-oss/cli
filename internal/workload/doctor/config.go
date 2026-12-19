@@ -25,8 +25,7 @@ import (
 // configCheck verifies that config.json parses and passes wapi's semantic
 // validation (including the coupled catalogId/lastSyncedVersionId rule).
 type configCheck struct {
-	projectDir string
-	env        string
+	target wapi.Target
 }
 
 func (c *configCheck) ID() string {
@@ -41,11 +40,11 @@ func (c *configCheck) Name() string {
 // failure are both FAILs carrying the absolute file path in details.path;
 // an unlinked project SKIPs (presence cascade).
 func (c *configCheck) Run(_ context.Context) core.Result {
-	if res, skip := skipIfUnlinked(c.projectDir, c.env); skip {
+	if res, skip := skipIfUnlinked(c.target); skip {
 		return res
 	}
 
-	_, err := wapi.LoadConfigEnv(c.projectDir, c.env)
+	_, err := c.target.LoadConfig()
 
 	switch {
 	case err == nil:
@@ -55,11 +54,11 @@ func (c *configCheck) Run(_ context.Context) core.Result {
 		}
 	case errors.Is(err, wapi.ErrNotInitialized):
 		// The state directory exists but config.json does not.
-		return corruptFileResult("config.json is missing", wapi.ConfigPathEnv(c.projectDir, c.env), RemedyConfig, false)
+		return corruptFileResult("config.json is missing", c.target.ConfigPath(), RemedyConfig, false)
 	default:
 		return corruptFileResult(
 			"config.json is corrupt: "+corruptReason(err),
-			stateErrPath(err, wapi.ConfigPathEnv(c.projectDir, c.env)),
+			stateErrPath(err, c.target.ConfigPath()),
 			RemedyConfig,
 			false,
 		)

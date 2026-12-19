@@ -158,7 +158,7 @@ func newTestCmd(t *testing.T, args ...string) (*cobra.Command, *bytes.Buffer, *b
 func writeStateFile(t *testing.T, projectDir, name, contents string) {
 	t.Helper()
 
-	target := filepath.Join(wapi.Dir(projectDir), name)
+	target := filepath.Join(wapi.Target{Dir: projectDir}.StateDir(), name)
 
 	require.NoError(t, os.MkdirAll(filepath.Dir(target), 0o755))
 
@@ -368,7 +368,7 @@ func TestRunE_JSONOutput_CorruptConfig_FailWithPath(t *testing.T) {
 
 	assert.Equal(t, "FAIL", cfg.Status)
 
-	wantPath, err := filepath.Abs(filepath.Join(wapi.Dir(tmp), "config.json"))
+	wantPath, err := filepath.Abs(filepath.Join(wapi.Target{Dir: tmp}.StateDir(), "config.json"))
 
 	require.NoError(t, err)
 
@@ -509,7 +509,7 @@ func TestRunE_ReadOnlyRun_WritesNothing(t *testing.T) {
 
 	assert.Equal(t, before, stateFileHashes(t, tmp), "read-only run changed no file")
 
-	_, statErr := os.Stat(filepath.Join(wapi.Dir(tmp), "sync.lock"))
+	_, statErr := os.Stat(filepath.Join(wapi.Target{Dir: tmp}.StateDir(), "sync.lock"))
 
 	assert.True(t, os.IsNotExist(statErr), "sync.lock must not be created")
 }

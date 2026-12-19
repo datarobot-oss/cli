@@ -242,8 +242,8 @@ func TestDiscoverIgnoresWorkloadState(t *testing.T) {
 
 	// A linked project's state, including a checkout snapshot of user source
 	// that may well contain YAML of its own.
-	stateDir := wapi.Dir(root)
-	checkout := filepath.Join(wapi.CheckoutDir(root, "66f0000000000000000000aa"), "config")
+	stateDir := wapi.Target{Dir: root}.StateDir()
+	checkout := filepath.Join(wapi.Target{Dir: root}.CheckoutDir("66f0000000000000000000aa"), "config")
 
 	require.NoError(t, os.MkdirAll(checkout, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(stateDir, "config.json"), []byte(`{"artifactId":"art-1"}`), 0o600))

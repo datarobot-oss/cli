@@ -23,6 +23,7 @@ import (
 
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -215,7 +216,7 @@ func TestFlow_PreparedWorkloadSpecGoesStraightToConfirm(t *testing.T) {
 	prepared, err := LoadSpec(writeSpec(t, dir, workloadSpec))
 	require.NoError(t, err)
 
-	model := newFlow(Detect(dir), nil, Answers{}).withPrepared(prepared)
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{}).withPrepared(prepared)
 	require.Equal(t, screenConfirm, model.at)
 	require.NoError(t, model.failed)
 	assert.Contains(t, string(model.content), "name: prepared-app\n")
@@ -232,7 +233,7 @@ func TestFlow_PreparedArtifactSpecAsksOnlyWhatItLeavesOpen(t *testing.T) {
 	prepared, err := LoadSpec(writeSpec(t, dir, artifactSpec))
 	require.NoError(t, err)
 
-	model := newFlow(Detect(dir), nil, Answers{}).withPrepared(prepared)
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{}).withPrepared(prepared)
 	require.Equal(t, screenName, model.at)
 
 	model = pastName(t, model)
@@ -259,7 +260,7 @@ func TestFlow_PreparedSpecStillAsksAboutTheEnvFile(t *testing.T) {
 	prepared, err := LoadSpec(writeSpec(t, dir, workloadSpec))
 	require.NoError(t, err)
 
-	model := newFlow(Detect(dir), nil, Answers{}).withPrepared(prepared)
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{}).withPrepared(prepared)
 	assert.Equal(t, screenEnv, model.at)
 }
 
@@ -315,7 +316,7 @@ func TestFlow_PreparedSpecRefusesABuildTheDirectoryCannotMake(t *testing.T) {
 			prepared, err := LoadSpec(writeSpec(t, dir, spec))
 			require.NoError(t, err)
 
-			model := newFlow(Detect(dir), nil, Answers{}).withPrepared(prepared)
+			model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{}).withPrepared(prepared)
 			require.Error(t, model.failed)
 			assert.Contains(t, model.failed.Error(), c.want)
 
@@ -333,7 +334,7 @@ func TestFlow_PreparedSpecConfirmReadsAsAFreshSetup(t *testing.T) {
 	prepared, err := LoadSpec(writeSpec(t, dir, workloadSpec))
 	require.NoError(t, err)
 
-	model := newFlow(Detect(dir), nil, Answers{}).withPrepared(prepared)
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{}).withPrepared(prepared)
 	require.Equal(t, screenConfirm, model.at)
 
 	view := model.View()
@@ -350,7 +351,7 @@ func TestFlow_PreparedArtifactSpecFollowsARename(t *testing.T) {
 	prepared, err := LoadSpec(writeSpec(t, dir, strings.Replace(artifactSpec, "name: prepared-artifact\n", "", 1)))
 	require.NoError(t, err)
 
-	model := newFlow(Detect(dir), nil, Answers{}).withPrepared(prepared)
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{}).withPrepared(prepared)
 	model = press(t, pastName(t, model), "enter")
 	require.Equal(t, screenConfirm, model.at)
 	assert.Contains(t, string(model.content), "name: test-app"+manifest.ArtifactNameSuffix)
@@ -376,12 +377,12 @@ func TestFlow_PreparedSpecSurvivesTheDirectoryScreen(t *testing.T) {
 	prepared, err := LoadSpec(writeSpec(t, parent, workloadSpec))
 	require.NoError(t, err)
 
-	model := newFlow(Detect(parent), nil, Answers{}).withPrepared(prepared)
+	model := newFlow(Detect(wapi.Target{Dir: parent}), nil, Answers{}).withPrepared(prepared)
 	require.Equal(t, screenDirectory, model.at)
 
 	model = press(t, model, "enter")
 	require.NoError(t, model.failed)
-	assert.Equal(t, app, model.detected.Dir)
+	assert.Equal(t, app, model.detected.Target.Dir)
 	assert.Equal(t, "prepared-app", model.draft.Name, "the file's name, not the directory's")
 	assert.Equal(t, manifest.BuildModeImage, model.draft.Build.Mode, "the file's image, not the Dockerfile found")
 	assert.Equal(t, 9090, model.draft.Port, "the file's port, not the EXPOSE")
@@ -432,7 +433,7 @@ func TestFlow_PreparedSpecBuildCheckSurvivesTheKeystrokes(t *testing.T) {
 	prepared, err := LoadSpec(writeSpec(t, dir, spec))
 	require.NoError(t, err)
 
-	model := newFlow(Detect(dir), nil, Answers{}).withPrepared(prepared)
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{}).withPrepared(prepared)
 	require.Error(t, model.failed, "said on entry")
 
 	model = press(t, pastName(t, model), "enter")
@@ -451,8 +452,8 @@ func TestRunInteractiveFlow_SpecFileRefusesTheFlagsHeadlessRefuses(t *testing.T)
 	dir := t.TempDir()
 
 	_, _, _, err := runInteractiveFlow(
-		Options{Dir: dir, SpecFile: writeSpec(t, dir, workloadSpec), Answers: Answers{Importance: "bogus"}},
-		Detect(dir))
+		Options{Target: wapi.Target{Dir: dir}, SpecFile: writeSpec(t, dir, workloadSpec), Answers: Answers{Importance: "bogus"}},
+		Detect(wapi.Target{Dir: dir}))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `--importance "bogus"`)
 }
@@ -490,7 +491,7 @@ func TestFlow_PreparedSpecProbeLinesNameTheFile(t *testing.T) {
 	prepared, err := LoadSpec(writeSpec(t, dir, spec))
 	require.NoError(t, err)
 
-	model := newFlow(Detect(dir), nil, Answers{}).withPrepared(prepared)
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{}).withPrepared(prepared)
 	model = press(t, pastName(t, model), "enter")
 	require.Equal(t, screenConfirm, model.at)
 

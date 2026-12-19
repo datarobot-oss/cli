@@ -485,6 +485,24 @@ func TestCmd_SyncEnvRejectsSetupFlags(t *testing.T) {
 	assert.Contains(t, err.Error(), "--port")
 }
 
+func TestCmd_SyncEnvRejectsSetupFlagsAndNamesTheEnvironmentsFile(t *testing.T) {
+	dir := project(t)
+
+	_, _, err := runCmd(t, "--dir", dir, "--yes", "--sync-env", "--env", "staging", "--port", "9999")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Edit .datarobot.staging.yaml directly")
+}
+
+func TestCmd_InvalidEnvIsRefusedBeforeFlagConflicts(t *testing.T) {
+	dir := project(t)
+
+	_, _, err := runCmd(t, "--dir", dir, "--yes", "--sync-env", "--env", "Bad Name", "--port", "9999")
+
+	require.Error(t, err)
+	assert.ErrorContains(t, err, `invalid environment name "Bad Name"`)
+}
+
 // The flag names a file to add to. Creating one instead would configure a
 // directory the flag says was already configured.
 func TestCmd_SyncEnvWithNoManifest(t *testing.T) {

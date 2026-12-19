@@ -29,7 +29,7 @@ import (
 func rollbackDir(t *testing.T, projectDir string) string {
 	t.Helper()
 
-	return filepath.Join(wapi.Dir(projectDir), wapi.RollbackDirName)
+	return filepath.Join(wapi.Target{Dir: projectDir}.StateDir(), wapi.RollbackDirName)
 }
 
 func TestRollbackCheck_OK_NoRollbackDir(t *testing.T) {
@@ -37,7 +37,7 @@ func TestRollbackCheck_OK_NoRollbackDir(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	res := (&rollbackCheck{projectDir: dir}).Run(context.Background())
+	res := (&rollbackCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusOK, res.Status)
 
@@ -55,7 +55,7 @@ func TestRollbackCheck_FAIL_StaleDirWithFiles(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(backedUp, []byte("package main\n"), 0o600))
 
-	res := (&rollbackCheck{projectDir: dir}).Run(context.Background())
+	res := (&rollbackCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 
@@ -71,7 +71,7 @@ func TestRollbackCheck_FAIL_EmptyDir(t *testing.T) {
 	// itself is the evidence, not its contents.
 	require.NoError(t, os.MkdirAll(rollbackDir(t, dir), 0o755))
 
-	res := (&rollbackCheck{projectDir: dir}).Run(context.Background())
+	res := (&rollbackCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 }
@@ -93,13 +93,13 @@ func TestRollbackCheck_FAIL_LegacyPath(t *testing.T) {
 
 	require.NoError(t, err)
 
-	res := (&rollbackCheck{projectDir: dir}).Run(context.Background())
+	res := (&rollbackCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 }
 
 func TestRollbackCheck_SKIP_NotLinked(t *testing.T) {
-	res := (&rollbackCheck{projectDir: t.TempDir()}).Run(context.Background())
+	res := (&rollbackCheck{target: wapi.Target{Dir: t.TempDir()}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusSKIP, res.Status)
 

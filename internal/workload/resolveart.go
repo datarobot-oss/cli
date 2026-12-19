@@ -51,13 +51,16 @@ func ResolveArtifactID(explicit string) (string, string, error) {
 		return "", "", fmt.Errorf("resolve %s: %w", cwd, err)
 	}
 
-	cfg, err := wapi.LoadConfig(absDir)
+	// dr artifact build has no --env, so this reads the default environment.
+	target := wapi.Target{Dir: absDir}
+
+	cfg, err := target.LoadConfig()
 	if err != nil {
 		if errors.Is(err, wapi.ErrNotInitialized) {
 			return "", "", fmt.Errorf("artifact id not provided and no linked project in %s. Run 'dr artifact code init <artifact-id>' or pass the id explicitly", absDir)
 		}
 
-		return "", "", fmt.Errorf("read %s: %w", wapi.ConfigPath(absDir), err)
+		return "", "", fmt.Errorf("read %s: %w", target.ConfigPath(), err)
 	}
 
 	return cfg.ArtifactID, ArtifactIDSourceWAPI, nil

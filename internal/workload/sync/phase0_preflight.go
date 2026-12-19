@@ -32,22 +32,22 @@ import (
 // fall back to the legacy location on their own.
 func phase0Preflight(e *Engine) error {
 	// Only the default environment has a legacy location to migrate from.
-	if !e.previewOnly() && e.env() == "" {
-		e.migrationNote = wapi.EnsureMigrated(e.projectDir)
+	if !e.previewOnly() && e.target.Env == "" {
+		e.migrationNote = wapi.EnsureMigrated(e.target.Dir)
 	}
 
-	restored, err := RestoreStaleIfPresentEnv(e.projectDir, e.env())
+	restored, err := RestoreStaleIfPresent(e.target)
 	if err != nil {
 		return fmt.Errorf("recover stale rollback: %w", err)
 	}
 
 	e.staleNote = restored
 
-	if !wapi.ExistsEnv(e.projectDir, e.env()) {
-		return errors.New("not linked: run 'dr artifact code init <artifact-id>" + manifest.EnvFlag(e.env()) + "' first")
+	if !e.target.Exists() {
+		return errors.New("not linked: run 'dr artifact code init <artifact-id>" + manifest.EnvFlag(e.target.Env) + "' first")
 	}
 
-	lock, err := AcquireSyncLockEnv(e.projectDir, e.env())
+	lock, err := AcquireSyncLock(e.target)
 	if err != nil {
 		return err
 	}

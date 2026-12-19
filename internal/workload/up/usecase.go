@@ -22,7 +22,6 @@ import (
 
 	"github.com/datarobot/cli/internal/usecase"
 	"github.com/datarobot/cli/internal/workload"
-	"github.com/datarobot/cli/internal/workload/manifest"
 )
 
 // The Use Case link seams, beside the others in run.go for the same reason.
@@ -45,7 +44,7 @@ const enclaveTargetingRequired = "ENCLAVE_TARGETING_REQUIRED"
 // first deploy, it was ignored with no word. The flag is never written back
 // to the file, so a deploy stays the committed repo plus the flags passed.
 func withUseCase(loaded Loaded, flag string) (Loaded, string, error) {
-	fromFile, err := manifestUseCase(loaded.Compiled.Payload)
+	fromFile, err := manifestUseCase(loaded.Compiled.Payload, loaded.manifestFile())
 	if err != nil {
 		return loaded, "", err
 	}
@@ -66,7 +65,7 @@ func withUseCase(loaded Loaded, flag string) (Loaded, string, error) {
 	if fromFile != "" {
 		return loaded, "", fmt.Errorf(
 			"%s already sets useCaseId to %s; remove it from the file or drop --use-case-id %s",
-			manifest.FileName, fromFile, id)
+			loaded.manifestFile(), fromFile, id)
 	}
 
 	payload, err := workload.ApplyUseCase(loaded.Compiled.Payload, id)
@@ -84,7 +83,7 @@ func withUseCase(loaded Loaded, flag string) (Loaded, string, error) {
 
 // manifestUseCase is the Use Case the file names, "" for none. A blank or
 // null useCaseId names none, as it does on a create.
-func manifestUseCase(payload json.RawMessage) (string, error) {
+func manifestUseCase(payload json.RawMessage, file string) (string, error) {
 	var doc map[string]any
 
 	if err := json.Unmarshal(payload, &doc); err != nil {
@@ -102,13 +101,13 @@ func manifestUseCase(payload json.RawMessage) (string, error) {
 
 		id, err := usecase.ParseID(value)
 		if err != nil {
-			return "", fmt.Errorf("invalid useCaseId in %s: %w", manifest.FileName, err)
+			return "", fmt.Errorf("invalid useCaseId in %s: %w", file, err)
 		}
 
 		return string(id), nil
 
 	default:
-		return "", fmt.Errorf("invalid useCaseId in %s: it must be a string", manifest.FileName)
+		return "", fmt.Errorf("invalid useCaseId in %s: it must be a string", file)
 	}
 }
 
@@ -144,7 +143,7 @@ func planUseCase(plan Plan, workloadID, desired string, payload json.RawMessage,
 	out := &UseCasePlan{ID: desired, Linked: links.Has(desired)}
 
 	if !out.Linked {
-		if err := checkEnclaves(workloadID, desired, payload); err != nil {
+		if err := checkEnclaves(workloadID, desired, plan.manifestFile(), payload); err != nil {
 			if errors.Is(err, errEnclaveRead) {
 				return unknownUseCase(desired, err, dryRun)
 			}
@@ -180,7 +179,7 @@ var errEnclaveRead = errors.New("cannot read the Use Case")
 // refused on a dry run whatever the file says. Only that answer counts then:
 // the count is not needed, and any other failed read is left to the link,
 // which reports its own.
-func checkEnclaves(workloadID, useCaseID string, payload json.RawMessage) error {
+func checkEnclaves(workloadID, useCaseID, file string, payload json.RawMessage) error {
 	policy, err := enclavePolicy(payload)
 	if err != nil {
 		return err
@@ -206,7 +205,7 @@ func checkEnclaves(workloadID, useCaseID string, payload json.RawMessage) error 
 	}
 
 	return enclaveRefusal(fmt.Errorf("nothing was deployed: workload %s cannot be linked to Use Case %s (%s)",
-		workloadID, useCaseID, enclaveTargetingRequired))
+		workloadID, useCaseID, enclaveTargetingRequired), file)
 }
 
 // enclavePolicy is runtime.enclaveSelectionPolicy in the compiled payload,
@@ -253,12 +252,12 @@ func link(plan Plan, workloadID string, report *reporter) (bool, error) {
 // enclaveRefusal adds the remedy to a refusal of a workload whose Use Case
 // has Enclaves and which names no selection policy: the platform's, on a
 // create, or checkEnclaves', on a link.
-func enclaveRefusal(err error) error {
+func enclaveRefusal(err error, file string) error {
 	if err == nil || !strings.Contains(err.Error(), enclaveTargetingRequired) {
 		return err
 	}
 
 	return fmt.Errorf("%w. The Use Case has Enclaves, so the workload has to say how it is placed on them: "+
 		"set runtime.enclaveSelectionPolicy: availability in %s to let DataRobot pick one, then deploy again",
-		err, manifest.FileName)
+		err, file)
 }

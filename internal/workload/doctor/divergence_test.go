@@ -44,11 +44,11 @@ func TestDivergenceCheck_PointerMatrix(t *testing.T) {
 
 			initStateDir(t, dir)
 
-			require.NoError(t, wapi.SaveConfig(dir, validConfig(testCatalogID, tt.cfgVersionID)))
+			require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig(testCatalogID, tt.cfgVersionID)))
 
-			require.NoError(t, wapi.SaveManifest(dir, validManifest(tt.manifestVersionID)))
+			require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(validManifest(tt.manifestVersionID)))
 
-			res := (&divergenceCheck{projectDir: dir}).Run(context.Background())
+			res := (&divergenceCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 			assert.Equal(t, tt.want, res.Status)
 
@@ -68,7 +68,7 @@ func TestDivergenceCheck_SKIP_ConfigUnreadable(t *testing.T) {
 
 	writeStateFile(t, dir, "manifest.json", `{"version":1,"syncedAt":null,"syncedVersionId":null,"files":{}}`)
 
-	res := (&divergenceCheck{projectDir: dir}).Run(context.Background())
+	res := (&divergenceCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusSKIP, res.Status)
 }
@@ -78,15 +78,15 @@ func TestDivergenceCheck_SKIP_ManifestUnreadable(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig(testCatalogID, testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig(testCatalogID, testVersionID)))
 
-	res := (&divergenceCheck{projectDir: dir}).Run(context.Background())
+	res := (&divergenceCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusSKIP, res.Status)
 }
 
 func TestDivergenceCheck_SKIP_NotLinked(t *testing.T) {
-	res := (&divergenceCheck{projectDir: t.TempDir()}).Run(context.Background())
+	res := (&divergenceCheck{target: wapi.Target{Dir: t.TempDir()}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusSKIP, res.Status)
 

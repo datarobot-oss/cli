@@ -38,7 +38,7 @@ func TestPhase7ConfigCopyIsNotMutatedInPlace(t *testing.T) {
 		"app.py": "print('hi')\n",
 	}, catalogID, versionID)
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	origCatalogPtr := cfg.CatalogID
@@ -48,8 +48,8 @@ func TestPhase7ConfigCopyIsNotMutatedInPlace(t *testing.T) {
 	require.NotNil(t, origVersionPtr)
 
 	e := &Engine{
-		projectDir: dir,
-		config:     cfg,
+		target: wapi.Target{Dir: dir},
+		config: cfg,
 		plan: &SyncPlan{
 			Uploads: []FileAction{
 				{Path: "app.py", LocalHash: "phase2hash", LocalSize: 11},

@@ -35,7 +35,7 @@ const validResolveConfig = `{
 func writeWAPIConfig(t *testing.T, dir, body string) {
 	t.Helper()
 
-	stateDir := wapi.Dir(dir)
+	stateDir := wapi.Target{Dir: dir}.StateDir()
 	require.NoError(t, os.MkdirAll(stateDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(stateDir, "config.json"), []byte(body), 0o600))
 }

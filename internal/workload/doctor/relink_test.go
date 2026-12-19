@@ -101,7 +101,7 @@ func fakeDraftArtifact(id string, codeRef *workload.DatarobotCodeRef) *workload.
 // relinkOpts builds a RelinkOptions with sensible defaults for tests.
 func relinkOpts(dir, newID string, store ArtifactGetter, confirm RelinkConfirmFunc) RelinkOptions {
 	return RelinkOptions{
-		ProjectDir:    dir,
+		Target:        wapi.Target{Dir: dir},
 		NewArtifactID: newID,
 		Store:         store,
 		Confirm:       confirm,
@@ -120,11 +120,11 @@ func linkedProject(t *testing.T) string {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig(testCatalogID, testVersionID)))
-	require.NoError(t, wapi.SaveManifest(dir, validManifest(testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig(testCatalogID, testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(validManifest(testVersionID)))
 
 	// Seed a history.log with an init entry.
-	require.NoError(t, wapi.AppendHistory(dir, wapi.HistoryEntry{
+	require.NoError(t, wapi.Target{Dir: dir}.AppendHistory(wapi.HistoryEntry{
 		"op": "init", "ts": "2026-01-01T00:00:00Z",
 	}))
 
@@ -140,8 +140,8 @@ func linkedDraftProject(t *testing.T) string {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
-	require.NoError(t, wapi.SaveManifest(dir, wapi.Manifest{
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(wapi.Manifest{
 		Version: wapi.ManifestVersion,
 		Files:   map[string]wapi.FileMeta{},
 	}))
@@ -181,7 +181,7 @@ func TestRunRelink_HappyPath_RepointsWithFreshBase(t *testing.T) {
 	assert.Contains(t, actions[0].Reason, newArtifactID)
 
 	// Config: artifactId=new, catalogId=new codeRef.CatalogID, lsv=nil.
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, err)
 
@@ -194,7 +194,7 @@ func TestRunRelink_HappyPath_RepointsWithFreshBase(t *testing.T) {
 	assert.Nil(t, cfg.LastSyncedVersionID, "lastSyncedVersionId must be nil (fresh BASE)")
 
 	// Manifest: empty BASE (files={}, synced fields nil).
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 
 	require.NoError(t, err)
 
@@ -204,7 +204,7 @@ func TestRunRelink_HappyPath_RepointsWithFreshBase(t *testing.T) {
 	assert.Equal(t, wapi.ManifestVersion, m.Version)
 
 	// History: last line is {op:relink, from, to, ts}.
-	history, err := os.ReadFile(filepath.Join(wapi.Dir(dir), "history.log"))
+	history, err := os.ReadFile(filepath.Join(wapi.Target{Dir: dir}.StateDir(), "history.log"))
 
 	require.NoError(t, err)
 
@@ -241,7 +241,7 @@ func TestRunRelink_FreshInit_CatalogIdFromTargetOrNil(t *testing.T) {
 
 	assert.Equal(t, core.ActionPerformed, actions[0].Status)
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, err)
 
@@ -267,7 +267,7 @@ func TestRunRelink_EmptyCodeRef_NormalizedToNil(t *testing.T) {
 
 	assert.Equal(t, core.ActionPerformed, actions[0].Status)
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, err)
 
@@ -280,7 +280,7 @@ func TestRunRelink_PopulatedBaseWiped(t *testing.T) {
 	dir := linkedProject(t)
 
 	// Manifest has files and synced pointers.
-	mBefore, err := wapi.LoadManifest(dir)
+	mBefore, err := wapi.Target{Dir: dir}.LoadManifest()
 
 	require.NoError(t, err)
 
@@ -295,7 +295,7 @@ func TestRunRelink_PopulatedBaseWiped(t *testing.T) {
 
 	require.NoError(t, err)
 
-	mAfter, err := wapi.LoadManifest(dir)
+	mAfter, err := wapi.Target{Dir: dir}.LoadManifest()
 
 	require.NoError(t, err)
 
@@ -322,7 +322,7 @@ func TestRunRelink_SameID_AllowedWarnedBaseReset(t *testing.T) {
 	})
 
 	actions, err := RunRelink(context.Background(), RelinkOptions{
-		ProjectDir:    dir,
+		Target:        wapi.Target{Dir: dir},
 		NewArtifactID: testArtifactID, // same id
 		Store:         fakeStore(target),
 		Confirm:       captureConfirm,
@@ -339,7 +339,7 @@ func TestRunRelink_SameID_AllowedWarnedBaseReset(t *testing.T) {
 	assert.Contains(t, warningText, testArtifactID)
 
 	// Config: artifactId unchanged, catalogId refreshed, lsv nil.
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, err)
 
@@ -352,14 +352,14 @@ func TestRunRelink_SameID_AllowedWarnedBaseReset(t *testing.T) {
 	assert.Nil(t, cfg.LastSyncedVersionID, "lsv reset to nil")
 
 	// Manifest: empty BASE.
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 
 	require.NoError(t, err)
 
 	assert.Empty(t, m.Files)
 
 	// History: from == to.
-	history, _ := os.ReadFile(filepath.Join(wapi.Dir(dir), "history.log"))
+	history, _ := os.ReadFile(filepath.Join(wapi.Target{Dir: dir}.StateDir(), "history.log"))
 
 	assert.Contains(t, string(history), `"from":"`+testArtifactID+`"`)
 	assert.Contains(t, string(history), `"to":"`+testArtifactID+`"`)
@@ -387,7 +387,7 @@ func TestRunRelink_NotLinked_ErrorPointsToInit(t *testing.T) {
 	assert.Zero(t, calls, "no network fetch for a not-linked project")
 
 	// No state dir created.
-	_, statErr := os.Stat(wapi.Dir(dir))
+	_, statErr := os.Stat(wapi.Target{Dir: dir}.StateDir())
 
 	assert.ErrorIs(t, statErr, os.ErrNotExist, "no state dir created")
 }
@@ -577,7 +577,7 @@ func TestRunRelink_HoldsLockAcrossConfirm(t *testing.T) {
 	var raced error
 
 	confirm := func(string) bool {
-		lock, err := sync.AcquireSyncLock(dir)
+		lock, err := sync.AcquireSyncLock(wapi.Target{Dir: dir})
 		if err == nil {
 			_ = lock.Release()
 		}
@@ -600,7 +600,7 @@ func TestRunRelink_PartialWrite_ReportsPerformed(t *testing.T) {
 
 	// A directory where manifest.json goes makes the manifest write fail
 	// after the config write succeeded.
-	manifestPath := filepath.Join(wapi.Dir(dir), "manifest.json")
+	manifestPath := filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json")
 
 	require.NoError(t, os.Remove(manifestPath))
 	require.NoError(t, os.Mkdir(manifestPath, 0o755))
@@ -614,7 +614,7 @@ func TestRunRelink_PartialWrite_ReportsPerformed(t *testing.T) {
 	assert.Equal(t, core.ActionPerformed, actions[0].Status)
 	assert.Contains(t, actions[0].Reason, "write manifest")
 
-	cfg, loadErr := wapi.LoadConfig(dir)
+	cfg, loadErr := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, loadErr)
 	assert.Equal(t, newArtifactID, cfg.ArtifactID, "the config was repointed before the failure")
@@ -679,14 +679,14 @@ func TestRunRelink_RepeatedRelink_LastWins(t *testing.T) {
 
 	require.NoError(t, err)
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, err)
 
 	assert.Equal(t, thirdID, cfg.ArtifactID)
 
 	// Two relink history entries.
-	history, _ := os.ReadFile(filepath.Join(wapi.Dir(dir), "history.log"))
+	history, _ := os.ReadFile(filepath.Join(wapi.Target{Dir: dir}.StateDir(), "history.log"))
 
 	lines := splitLines(string(history))
 
@@ -717,7 +717,7 @@ func TestRunRelink_RepeatedRelink_LastWins(t *testing.T) {
 func TestRunRelink_PreservesCreatedAtAndCLIVersion(t *testing.T) {
 	dir := linkedProject(t)
 
-	oldCfg, err := wapi.LoadConfig(dir)
+	oldCfg, err := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, err)
 
@@ -727,7 +727,7 @@ func TestRunRelink_PreservesCreatedAtAndCLIVersion(t *testing.T) {
 
 	require.NoError(t, err)
 
-	newCfg, err := wapi.LoadConfig(dir)
+	newCfg, err := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, err)
 
@@ -746,7 +746,7 @@ func TestRunRelink_UnreadableConfig_Aborts(t *testing.T) {
 	}
 
 	dir := linkedProject(t)
-	cfgPath := filepath.Join(wapi.Dir(dir), "config.json")
+	cfgPath := filepath.Join(wapi.Target{Dir: dir}.StateDir(), "config.json")
 
 	require.NoError(t, os.Chmod(cfgPath, 0o000))
 	t.Cleanup(func() { _ = os.Chmod(cfgPath, 0o600) })
@@ -767,7 +767,7 @@ func TestRunRelink_UnreadableConfig_Aborts(t *testing.T) {
 
 	require.NoError(t, os.Chmod(cfgPath, 0o600))
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 	assert.NotEqual(t, newArtifactID, cfg.ArtifactID, "the config is untouched")
 }
@@ -803,7 +803,7 @@ func TestRunRelink_CorruptConfig_Replaces(t *testing.T) {
 	assert.Contains(t, actions[0].Reason, "replaced the unreadable config.json")
 	assert.NotContains(t, actions[0].Reason, "repointed from  to", "an unreadable config has no old id to name")
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, err)
 	assert.Equal(t, newArtifactID, cfg.ArtifactID)

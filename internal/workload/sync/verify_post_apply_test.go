@@ -103,7 +103,7 @@ func newPostApplyScenario(t *testing.T, mutate func(*fakeFilesClient) *fakeFiles
 func (s postApplyScenario) engine(t *testing.T, opts Options) *Engine {
 	t.Helper()
 
-	e, err := newWithDeps(s.dir, opts, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: s.dir}, opts, Deps{
 		Files: s.fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -277,7 +277,7 @@ func TestEngine_VerifyPostApplyNumFilesDoesNotGate(t *testing.T) {
 	assert.Equal(t, 2, s.fake.AllFilesCalls(),
 		"verification must still run (Phase-2 fetch + post-apply check) with a nonsense numFiles")
 
-	manifest, err := wapi.LoadManifest(s.dir)
+	manifest, err := wapi.Target{Dir: s.dir}.LoadManifest()
 	require.NoError(t, err)
 	assert.Equal(t, sha256Hex([]byte(s.newBody)), manifest.Files["app.py"].Hash,
 		"the manifest must record the streamed hash")
@@ -291,7 +291,7 @@ func TestEngine_VerifyPostApplySkippedWhenNoUploads(t *testing.T) {
 	t.Run("downloads-only plan", func(t *testing.T) {
 		s := newDownloadScenario(t, nil)
 
-		e, err := newWithDeps(s.dir, Options{Yes: true, Verify: true}, Deps{
+		e, err := newWithDeps(wapi.Target{Dir: s.dir}, Options{Yes: true, Verify: true}, Deps{
 			Files: s.fake,
 			Artifacts: &fakeArtifactStore{
 				GetFn: func(id string) (*workload.Artifact, error) {
@@ -323,7 +323,7 @@ func TestEngine_VerifyPostApplySkippedWhenNoUploads(t *testing.T) {
 		assert.Equal(t, callsAfterPlan, s.fake.AllFilesCalls(),
 			"post-apply verification must make zero AllFiles calls when nothing was uploaded")
 
-		manifest, err := wapi.LoadManifest(s.dir)
+		manifest, err := wapi.Target{Dir: s.dir}.LoadManifest()
 		require.NoError(t, err)
 		assert.Equal(t, s.remoteHash, manifest.Files["app.py"].Hash,
 			"the manifest must record the downloaded file's remote hash")
@@ -347,7 +347,7 @@ func TestEngine_VerifyPostApplySkippedWhenNoUploads(t *testing.T) {
 		var runErr error
 
 		out := captureWarnLog(t, func() {
-			e, err := newWithDeps(dir, Options{Yes: true, Verify: true}, Deps{
+			e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true, Verify: true}, Deps{
 				Files: fake,
 				Artifacts: &fakeArtifactStore{
 					GetFn: func(id string) (*workload.Artifact, error) {
@@ -378,7 +378,7 @@ func TestEngine_VerifyPostApplySkippedWhenNoUploads(t *testing.T) {
 			"app.py": "print('hi')\n",
 		}, nil))
 
-		e, err := newWithDeps(dir, Options{Yes: true, Verify: true}, Deps{
+		e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true, Verify: true}, Deps{
 			Files: fake,
 			Artifacts: &fakeArtifactStore{
 				GetFn: func(id string) (*workload.Artifact, error) {
@@ -469,7 +469,7 @@ func TestVerifyPostApplyUploads_FollowsPaginationViaRealClient(t *testing.T) {
 		viperx.Set(config.SkipAuthKey, prevSkipAuth)
 	})
 
-	e, err := newWithDeps(t.TempDir(), Options{Verify: true}, Deps{Files: filesapi.New()})
+	e, err := newWithDeps(wapi.Target{Dir: t.TempDir()}, Options{Verify: true}, Deps{Files: filesapi.New()})
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = e.Close() })

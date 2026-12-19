@@ -114,7 +114,7 @@ func TestRunE_FixMissingManifest_PostFixOK_ExitZero(t *testing.T) {
 	}
 
 	// The rebuilt manifest parses and is an empty BASE (both-or-neither).
-	m, err := wapi.LoadManifest(tmp)
+	m, err := wapi.Target{Dir: tmp}.LoadManifest()
 
 	require.NoError(t, err)
 
@@ -167,7 +167,7 @@ func TestRunE_FixHeldLock_AllSkipped_ExitOne(t *testing.T) {
 	writeValidConfig(t, tmp)
 
 	// A repairable problem (missing manifest) that must NOT be repaired.
-	lockFile := filepath.Join(wapi.Dir(tmp), "sync.lock")
+	lockFile := filepath.Join(wapi.Target{Dir: tmp}.StateDir(), "sync.lock")
 
 	require.NoError(t, os.WriteFile(lockFile, nil, 0o600))
 
@@ -192,7 +192,7 @@ func TestRunE_FixHeldLock_AllSkipped_ExitOne(t *testing.T) {
 		assert.Contains(t, action.Reason, "sync in progress", "action %s", action.ID)
 	}
 
-	_, statErr := os.Stat(filepath.Join(wapi.Dir(tmp), "manifest.json"))
+	_, statErr := os.Stat(filepath.Join(wapi.Target{Dir: tmp}.StateDir(), "manifest.json"))
 
 	require.ErrorIs(t, statErr, os.ErrNotExist, "the manifest must NOT be rebuilt under a live sync")
 
@@ -213,7 +213,7 @@ func TestRunE_FixRollbackRestoresFiles_TextActions(t *testing.T) {
 
 	linkHealthyProject(t, tmp)
 
-	backup := filepath.Join(wapi.Dir(tmp), ".rollback", "app", "main.go")
+	backup := filepath.Join(wapi.Target{Dir: tmp}.StateDir(), ".rollback", "app", "main.go")
 
 	require.NoError(t, os.MkdirAll(filepath.Dir(backup), 0o755))
 
@@ -242,7 +242,7 @@ func TestRunE_FixRollbackRestoresFiles_TextActions(t *testing.T) {
 
 	assert.Equal(t, "backed up contents", string(restored))
 
-	_, statErr := os.Stat(filepath.Join(wapi.Dir(tmp), ".rollback"))
+	_, statErr := os.Stat(filepath.Join(wapi.Target{Dir: tmp}.StateDir(), ".rollback"))
 
 	assert.ErrorIs(t, statErr, os.ErrNotExist, ".rollback/ must be removed after the restore")
 }
@@ -254,7 +254,7 @@ func TestRunE_FixRollbackRecreatesDeletedProjectFile(t *testing.T) {
 
 	linkHealthyProject(t, tmp)
 
-	backup := filepath.Join(wapi.Dir(tmp), ".rollback", "app", "removed.go")
+	backup := filepath.Join(wapi.Target{Dir: tmp}.StateDir(), ".rollback", "app", "removed.go")
 
 	require.NoError(t, os.MkdirAll(filepath.Dir(backup), 0o755))
 

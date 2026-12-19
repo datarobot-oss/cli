@@ -44,10 +44,10 @@ func TestManifest_SaveLoadRoundTrip(t *testing.T) {
 		},
 	}
 
-	err := SaveManifest(tmp, original)
+	err := Target{Dir: tmp}.SaveManifest(original)
 	require.NoError(t, err)
 
-	got, err := LoadManifest(tmp)
+	got, err := Target{Dir: tmp}.LoadManifest()
 	require.NoError(t, err)
 
 	assert.Equal(t, original.Version, got.Version)
@@ -73,13 +73,13 @@ func TestManifest_ExecutableRoundTrip(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, SaveManifest(tmp, original))
+	require.NoError(t, Target{Dir: tmp}.SaveManifest(original))
 
-	raw, err := os.ReadFile(filepath.Join(Dir(tmp), manifestFile))
+	raw, err := os.ReadFile(filepath.Join(Target{Dir: tmp}.StateDir(), manifestFile))
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"executable": false`, "a known false is written, not dropped")
 
-	got, err := LoadManifest(tmp)
+	got, err := Target{Dir: tmp}.LoadManifest()
 	require.NoError(t, err)
 	assert.Equal(t, original.Files, got.Files)
 }
@@ -89,9 +89,9 @@ func TestManifest_WithoutExecutableLoadsAsUnknown(t *testing.T) {
 	initWapiDir(t, tmp)
 
 	body := `{"version":1,"syncedAt":null,"syncedVersionId":null,"files":{"a.py":{"hash":"` + testHash('a') + `","size":1}}}`
-	require.NoError(t, os.WriteFile(filepath.Join(Dir(tmp), manifestFile), []byte(body), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(Target{Dir: tmp}.StateDir(), manifestFile), []byte(body), 0o644))
 
-	got, err := LoadManifest(tmp)
+	got, err := Target{Dir: tmp}.LoadManifest()
 	require.NoError(t, err)
 	assert.Nil(t, got.Files["a.py"].Executable)
 }
@@ -100,10 +100,10 @@ func TestManifest_EmptyFilesMap(t *testing.T) {
 	tmp := t.TempDir()
 	initWapiDir(t, tmp)
 
-	err := SaveManifest(tmp, Manifest{Version: ManifestVersion})
+	err := Target{Dir: tmp}.SaveManifest(Manifest{Version: ManifestVersion})
 	require.NoError(t, err)
 
-	raw, err := os.ReadFile(filepath.Join(Dir(tmp), manifestFile))
+	raw, err := os.ReadFile(filepath.Join(Target{Dir: tmp}.StateDir(), manifestFile))
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -118,7 +118,7 @@ func TestManifest_EmptyFilesMap(t *testing.T) {
 	require.True(t, ok, "files should serialize as object, not null")
 	assert.Empty(t, files)
 
-	got, err := LoadManifest(tmp)
+	got, err := Target{Dir: tmp}.LoadManifest()
 	require.NoError(t, err)
 	assert.Equal(t, 1, got.Version)
 	assert.Empty(t, got.Files)
@@ -136,10 +136,10 @@ func TestManifest_PreservesPathsVerbatim(t *testing.T) {
 		"with spaces/f.json": {Hash: testHash('d'), Size: 4},
 	}
 
-	err := SaveManifest(tmp, Manifest{Version: ManifestVersion, Files: paths})
+	err := Target{Dir: tmp}.SaveManifest(Manifest{Version: ManifestVersion, Files: paths})
 	require.NoError(t, err)
 
-	got, err := LoadManifest(tmp)
+	got, err := Target{Dir: tmp}.LoadManifest()
 	require.NoError(t, err)
 	assert.Equal(t, paths, got.Files)
 }
@@ -147,14 +147,14 @@ func TestManifest_PreservesPathsVerbatim(t *testing.T) {
 func TestManifest_LoadNotInitialized(t *testing.T) {
 	tmp := t.TempDir()
 
-	_, err := LoadManifest(tmp)
+	_, err := Target{Dir: tmp}.LoadManifest()
 	assert.ErrorIs(t, err, ErrNotInitialized)
 }
 
 func TestManifest_SaveNotInitialized(t *testing.T) {
 	tmp := t.TempDir()
 
-	err := SaveManifest(tmp, Manifest{Version: ManifestVersion})
+	err := Target{Dir: tmp}.SaveManifest(Manifest{Version: ManifestVersion})
 	assert.ErrorIs(t, err, ErrNotInitialized)
 }
 
@@ -162,11 +162,11 @@ func TestManifest_LoadCorrupted(t *testing.T) {
 	tmp := t.TempDir()
 	initWapiDir(t, tmp)
 
-	path := filepath.Join(Dir(tmp), manifestFile)
+	path := filepath.Join(Target{Dir: tmp}.StateDir(), manifestFile)
 	err := os.WriteFile(path, []byte("not json"), 0o644)
 	require.NoError(t, err)
 
-	_, err = LoadManifest(tmp)
+	_, err = Target{Dir: tmp}.LoadManifest()
 	require.Error(t, err)
 
 	var ce *CorruptedError
@@ -219,11 +219,11 @@ func TestManifest_LoadInvalid(t *testing.T) {
 			tmp := t.TempDir()
 			initWapiDir(t, tmp)
 
-			path := filepath.Join(Dir(tmp), manifestFile)
+			path := filepath.Join(Target{Dir: tmp}.StateDir(), manifestFile)
 			err := os.WriteFile(path, []byte(tc.json), 0o644)
 			require.NoError(t, err)
 
-			_, err = LoadManifest(tmp)
+			_, err = Target{Dir: tmp}.LoadManifest()
 			require.Error(t, err)
 
 			var ce *CorruptedError

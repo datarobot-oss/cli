@@ -65,7 +65,7 @@ func initProject(t *testing.T, files map[string]string) string {
 	t.Helper()
 
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-abc-123"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "art-abc-123"}))
 
 	for rel, body := range files {
 		full := filepath.Join(dir, filepath.FromSlash(rel))
@@ -105,7 +105,7 @@ func TestEngine_Plan_FirstSyncEmptyArtifact(t *testing.T) {
 		"utils/helper.py": "def help(): pass\n",
 	})
 
-	e, err := newWithDeps(dir, Options{}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{}, Deps{
 		Files: &fakeFilesClient{},
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -137,7 +137,7 @@ func TestEngine_Plan_FastPathUpToDate(t *testing.T) {
 	// lastSyncedVersionId (no drift).
 	dir := initProject(t, map[string]string{"agent.py": "x"})
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	cid := "cid-1"
@@ -145,7 +145,7 @@ func TestEngine_Plan_FastPathUpToDate(t *testing.T) {
 	cfg.CatalogID = &cid
 	cfg.LastSyncedVersionID = &ver
 
-	require.NoError(t, wapi.SaveConfig(dir, cfg))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(cfg))
 
 	manifest := wapi.Manifest{Version: wapi.ManifestVersion, Files: map[string]wapi.FileMeta{}}
 	notExec := false
@@ -157,11 +157,11 @@ func TestEngine_Plan_FastPathUpToDate(t *testing.T) {
 		manifest.Files[rel] = wapi.FileMeta{Hash: hash, Size: size, Executable: &notExec}
 	}
 
-	require.NoError(t, wapi.SaveManifest(dir, manifest))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(manifest))
 
 	calledAllFiles := false
 
-	e, err := newWithDeps(dir, Options{}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{}, Deps{
 		Files: &trackingFilesClient{
 			fakeFilesClient: fakeFilesClient{},
 			allFilesCalled:  &calledAllFiles,
@@ -189,7 +189,7 @@ func TestEngine_Plan_FastPathUpToDate(t *testing.T) {
 func lockedEngine(t *testing.T, dir string, opts Options) *Engine {
 	t.Helper()
 
-	e, err := newWithDeps(dir, opts, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, opts, Deps{
 		Files: &fakeFilesClient{},
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -269,7 +269,7 @@ func TestEngine_Execute_RefusesALockedArtifact(t *testing.T) {
 func TestEngine_Plan_NotLinked(t *testing.T) {
 	dir := t.TempDir()
 
-	e, err := New(dir, Options{})
+	e, err := New(wapi.Target{Dir: dir}, Options{})
 	require.NoError(t, err)
 
 	_, err = e.Plan()
@@ -287,7 +287,7 @@ func TestEngine_Run_FirstSyncStagePath(t *testing.T) {
 
 	var patchedArtifactID, patchedCatalogID, patchedVersionID string
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -317,14 +317,14 @@ func TestEngine_Run_FirstSyncStagePath(t *testing.T) {
 	assert.Len(t, fake.uploadedFiles, 3)
 	assert.Equal(t, []byte("print('hi')\n"), fake.uploadedFiles["agent.py"])
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 	require.NotNil(t, cfg.CatalogID)
 	assert.Equal(t, "cid-new", *cfg.CatalogID)
 	require.NotNil(t, cfg.LastSyncedVersionID)
 	assert.Equal(t, "ver-1", *cfg.LastSyncedVersionID)
 
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 	assert.Len(t, manifest.Files, 3)
 
@@ -358,7 +358,7 @@ func TestEngine_Run_FirstSyncZipPathNamesTheCatalog(t *testing.T) {
 		versionID: "ver-zip",
 	}
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -522,13 +522,13 @@ func TestNewCatalogName_NoArtifact(t *testing.T) {
 
 func TestEngine_Run_InAnEnvironmentLeavesTheDefaultStateAlone(t *testing.T) {
 	dir := initProject(t, map[string]string{"agent.py": "print('hi')\n"})
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-stg-456", Env: "staging"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir, Env: "staging"}, wapi.InitOptions{ArtifactID: "art-stg-456"}))
 
 	defaultFiles := []string{"config.json", "manifest.json", "history.log"}
 	before := make(map[string][]byte, len(defaultFiles))
 
 	for _, name := range defaultFiles {
-		data, err := os.ReadFile(filepath.Join(wapi.Dir(dir), name))
+		data, err := os.ReadFile(filepath.Join(wapi.Target{Dir: dir}.StateDir(), name))
 		require.NoError(t, err)
 
 		before[name] = data
@@ -536,7 +536,7 @@ func TestEngine_Run_InAnEnvironmentLeavesTheDefaultStateAlone(t *testing.T) {
 
 	var fetched string
 
-	e, err := newWithDeps(dir, Options{Yes: true, Env: "staging"}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir, Env: "staging"}, Options{Yes: true}, Deps{
 		Files: &fakeFilesClient{catalogID: "cid-new", stageID: "stage-1", versionID: "ver-1"},
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -556,13 +556,13 @@ func TestEngine_Run_InAnEnvironmentLeavesTheDefaultStateAlone(t *testing.T) {
 
 	assert.Equal(t, "art-stg-456", fetched)
 
-	staging, err := wapi.LoadConfigEnv(dir, "staging")
+	staging, err := wapi.Target{Dir: dir, Env: "staging"}.LoadConfig()
 	require.NoError(t, err)
 	require.NotNil(t, staging.LastSyncedVersionID)
 	assert.Equal(t, "ver-1", *staging.LastSyncedVersionID)
 
 	for _, name := range defaultFiles {
-		after, err := os.ReadFile(filepath.Join(wapi.Dir(dir), name))
+		after, err := os.ReadFile(filepath.Join(wapi.Target{Dir: dir}.StateDir(), name))
 		require.NoError(t, err)
 		assert.Equal(t, string(before[name]), string(after), name)
 	}
@@ -571,7 +571,7 @@ func TestEngine_Run_InAnEnvironmentLeavesTheDefaultStateAlone(t *testing.T) {
 func TestEngine_Run_NotLinkedInAnEnvironmentNamesItInTheHint(t *testing.T) {
 	dir := initProject(t, map[string]string{"agent.py": "print('hi')\n"})
 
-	e, err := newWithDeps(dir, Options{Yes: true, Env: "staging"}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir, Env: "staging"}, Options{Yes: true}, Deps{
 		Files:     &fakeFilesClient{},
 		Artifacts: &fakeArtifactStore{},
 		Now:       time.Now,

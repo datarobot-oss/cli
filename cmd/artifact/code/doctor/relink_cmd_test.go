@@ -77,7 +77,7 @@ func TestRunE_RelinkHappyPath_PostRelinkChecksTargetNew(t *testing.T) {
 	assert.Equal(t, newID, *report.ArtifactID, "artifactId in the report is the new id")
 
 	// Config on disk points at the new artifact.
-	cfg, err := wapi.LoadConfig(tmp)
+	cfg, err := wapi.Target{Dir: tmp}.LoadConfig()
 
 	require.NoError(t, err)
 
@@ -231,7 +231,7 @@ func TestRunE_RelinkSameID_WarnedBaseReset(t *testing.T) {
 	assert.Contains(t, errOut.String(), "same artifact")
 
 	// Config: artifactId unchanged, lsv nil.
-	cfg, err := wapi.LoadConfig(tmp)
+	cfg, err := wapi.Target{Dir: tmp}.LoadConfig()
 
 	require.NoError(t, err)
 
@@ -239,7 +239,7 @@ func TestRunE_RelinkSameID_WarnedBaseReset(t *testing.T) {
 	assert.Nil(t, cfg.LastSyncedVersionID)
 
 	// Manifest: empty BASE.
-	m, err := wapi.LoadManifest(tmp)
+	m, err := wapi.Target{Dir: tmp}.LoadManifest()
 
 	require.NoError(t, err)
 
@@ -347,7 +347,7 @@ func TestRunE_RelinkHistoryEntry(t *testing.T) {
 
 	require.NoError(t, c.Execute())
 
-	history, err := os.ReadFile(filepath.Join(wapi.Dir(tmp), "history.log"))
+	history, err := os.ReadFile(filepath.Join(wapi.Target{Dir: tmp}.StateDir(), "history.log"))
 
 	require.NoError(t, err)
 
@@ -388,7 +388,7 @@ func TestRunE_RelinkLockHeld_AbortsStateUntouched(t *testing.T) {
 
 	linkHealthyProject(t, tmp)
 
-	lockFile := filepath.Join(wapi.Dir(tmp), "sync.lock")
+	lockFile := filepath.Join(wapi.Target{Dir: tmp}.StateDir(), "sync.lock")
 
 	require.NoError(t, os.WriteFile(lockFile, nil, 0o600))
 
@@ -567,7 +567,7 @@ func TestRunE_RelinkMissingValue_UsageError(t *testing.T) {
 
 // isStateFile reports whether path is inside the state directory.
 func isStateFile(path, projectDir string) bool {
-	stateDir := wapi.Dir(projectDir)
+	stateDir := wapi.Target{Dir: projectDir}.StateDir()
 
 	return len(path) >= len(stateDir) && path[:len(stateDir)] == stateDir
 }

@@ -87,7 +87,7 @@ func warnReplacedRemoteEdits(e *Engine, plan *SyncPlan) {
 // project, and either fetches REMOTE from FilesAPI (when drifted) or
 // copies it from BASE (the solo-developer fast path).
 func phase2Manifests(e *Engine) error {
-	matcher, err := ignore.New(e.projectDir)
+	matcher, err := ignore.New(e.target.Dir)
 	if err != nil {
 		// No filename here: the matcher reads two candidates and the wrapped
 		// error already names the one that failed.
@@ -120,7 +120,7 @@ func phase2Manifests(e *Engine) error {
 		}
 	}
 
-	entries, err := fileops.Walk(e.projectDir, matcher.Match, onLink)
+	entries, err := fileops.Walk(e.target.Dir, matcher.Match, onLink)
 	if err != nil {
 		return fmt.Errorf("walk project directory: %w", err)
 	}
@@ -133,7 +133,7 @@ func phase2Manifests(e *Engine) error {
 	}
 
 	e.local = local
-	e.aliases = aliasesOf(e.projectDir, entries, e.linkedPaths, local)
+	e.aliases = aliasesOf(e.target.Dir, entries, e.linkedPaths, local)
 
 	if cs := caseCollisionsFromManifest(local); len(cs) > 0 {
 		return fmt.Errorf("%s", fileops.FormatCaseCollisions(cs))

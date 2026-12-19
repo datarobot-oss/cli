@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/datarobot/cli/internal/workload/sync"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,10 +63,10 @@ func TestRunE_EngineIsQuiet(t *testing.T) {
 
 	deps := fakeEngineDeps(&fakeEngine{plan: &sync.SyncPlan{}})
 	inner := deps.NewEngine
-	deps.NewEngine = func(dir string, opts sync.Options) (engineRunner, error) {
+	deps.NewEngine = func(t wapi.Target, opts sync.Options) (engineRunner, error) {
 		seen = opts
 
-		return inner(dir, opts)
+		return inner(t, opts)
 	}
 
 	_, _, _, err := runWithDeps(t, deps, map[string]string{"dir": dir, "yes": "true"})

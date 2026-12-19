@@ -123,7 +123,7 @@ func TestClearStaleBinding_ClearsAMatchingID(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, ".", "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: "."}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	out := buf.String()
 
@@ -148,7 +148,7 @@ func TestClearStaleBinding_LeavesAnotherWorkloadsManifestAlone(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, ".", "68b0ffffffffffffffffffff", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: "."}, "68b0ffffffffffffffffffff", false)
 
 	out := buf.String()
 
@@ -165,7 +165,7 @@ func TestClearStaleBinding_SilentWithNoManifest(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, ".", "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: "."}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	out := buf.String()
 
@@ -182,7 +182,7 @@ func TestClearStaleBinding_SilentWhenTheManifestCannotBeRead(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, ".", "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: "."}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	out := buf.String()
 
@@ -198,12 +198,12 @@ func TestClearStaleBinding_SilentWhenTheManifestCannotBeRead(t *testing.T) {
 func TestClearStaleBinding_NamesTheStillLinkedArtifact(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, boundManifest)
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "68b0aaaa0000000000000001"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "68b0aaaa0000000000000001"}))
 	t.Chdir(dir)
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, ".", "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: "."}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	out := buf.String()
 
@@ -219,12 +219,12 @@ func TestClearStaleBinding_NamesTheStillLinkedArtifact(t *testing.T) {
 func TestClearStaleBinding_RelinkHintCarriesDir(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, boundManifest)
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "68b0aaaa0000000000000001"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "68b0aaaa0000000000000001"}))
 	t.Chdir(t.TempDir())
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, dir, "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: dir}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	// The flag is spelled the way every other hint spells it, which quotes
 	// and slashes a Windows path, so the expectation is built the same way.
@@ -242,7 +242,7 @@ func TestClearStaleBinding_NoArtifactNoteWithoutAStateDir(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, ".", "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: "."}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	out := buf.String()
 
@@ -264,7 +264,7 @@ func TestClearStaleBinding_FindsAManifestUnderDir(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, "site", "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: "site"}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	out := buf.String()
 
@@ -293,7 +293,7 @@ func TestClearStaleBinding_WarnsWhenTheManifestCannotBeWritten(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, ".", "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: "."}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	out := buf.String()
 
@@ -316,7 +316,7 @@ func TestClearStaleBinding_NamesADirThatIsNotADirectory(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, "sight", "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: "sight"}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	assert.Contains(t, buf.String(), "No manifest was checked")
 	assert.Contains(t, buf.String(), manifest.ErrNotADirectory.Error())
@@ -338,7 +338,7 @@ func TestClearStaleBinding_SilentOnAnUnwalkableManifest(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, ".", "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: "."}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	assert.Empty(t, buf.String())
 }
@@ -352,7 +352,7 @@ func TestClearStaleBinding_RejectsAFileAsDir(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	clearStaleBinding(&buf, path, "68b0c1d2e3f4a5b6c7d8e9f0", false)
+	clearStaleBinding(&buf, wapi.Target{Dir: path}, "68b0c1d2e3f4a5b6c7d8e9f0", false)
 
 	assert.Contains(t, buf.String(), manifest.ErrNotADirectory.Error())
 
@@ -415,11 +415,11 @@ func TestDeleteQuestion_AsksInTheSharedShapeWithItsOwnConsequence(t *testing.T) 
 
 func TestNoteLinkedArtifactNamesTheEnvironmentInTheRelinkCommand(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-stg-1", Env: "staging"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir, Env: "staging"}, wapi.InitOptions{ArtifactID: "art-stg-1"}))
 
 	var buf bytes.Buffer
 
-	noteLinkedArtifact(&buf, dir, "staging")
+	noteLinkedArtifact(&buf, wapi.Target{Dir: dir, Env: "staging"})
 
 	assert.Contains(t, buf.String(), "doctor --relink <artifact-id>"+manifest.DirFlag(dir)+" --env staging'")
 }

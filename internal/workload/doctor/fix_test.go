@@ -61,12 +61,12 @@ func TestRunFix_HealthyProject_AllNotNeeded(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
-	require.NoError(t, wapi.SaveManifest(dir, validManifest("")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(validManifest("")))
 
 	before := stateFileHashes(t, dir)
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	requireActionsInOrder(t, actions)
 
@@ -101,9 +101,9 @@ func TestRunFix_MissingManifest_RebuiltEmptyBase(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	requireActionsInOrder(t, actions)
 
@@ -111,7 +111,7 @@ func TestRunFix_MissingManifest_RebuiltEmptyBase(t *testing.T) {
 
 	assert.Equal(t, core.ActionPerformed, rebuild.Status)
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 
 	require.NoError(t, err)
 
@@ -128,15 +128,15 @@ func TestRunFix_CorruptManifest_Rebuilt(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
 	writeStateFile(t, dir, "manifest.json", `{"version":1,"syncedAt":nul`)
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	assert.Equal(t, core.ActionPerformed, actionByID(t, actions)[CheckIDManifest].Status)
 
-	_, err := wapi.LoadManifest(dir)
+	_, err := wapi.Target{Dir: dir}.LoadManifest()
 
 	require.NoError(t, err, "manifest must parse after the rebuild")
 }
@@ -150,23 +150,23 @@ func TestRunFix_DivergentManifest_ConfigWins(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig(testCatalogID, testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig(testCatalogID, testVersionID)))
 
 	// Manifest claims a different synced version than config.
-	require.NoError(t, wapi.SaveManifest(dir, validManifest("65f1a2b3c4d5e6f7a8b9c0ff")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(validManifest("65f1a2b3c4d5e6f7a8b9c0ff")))
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	assert.Equal(t, core.ActionPerformed, actionByID(t, actions)[CheckIDManifest].Status)
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 
 	require.NoError(t, err)
 
 	assert.Nil(t, m.SyncedVersionID, "a rebuilt BASE names no version")
 	assert.Nil(t, m.SyncedAt)
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, err)
 	assert.Nil(t, cfg.LastSyncedVersionID, "the config forgets the synced version so the next sync lists the remote")
@@ -183,7 +183,7 @@ func TestRunFix_CorruptConfig_ManifestSkippedWithRelinkRemedy(t *testing.T) {
 
 	writeStateFile(t, dir, "config.json", `{"artifactId":"abc`)
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	requireActionsInOrder(t, actions)
 
@@ -198,7 +198,7 @@ func TestRunFix_CorruptConfig_ManifestSkippedWithRelinkRemedy(t *testing.T) {
 	// The other repairs still attempt independently of the config state.
 	assert.Equal(t, core.ActionNotNeeded, byID[CheckIDRollback].Status)
 
-	_, statErr := os.Stat(filepath.Join(wapi.Dir(dir), "manifest.json"))
+	_, statErr := os.Stat(filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json"))
 
 	assert.ErrorIs(t, statErr, os.ErrNotExist, "no manifest may be written without a valid config")
 }
@@ -208,7 +208,7 @@ func TestRunFix_CorruptConfig_ManifestSkippedWithRelinkRemedy(t *testing.T) {
 func TestRunFix_UnlinkedProject_SkipsManifestRestNotNeeded(t *testing.T) {
 	dir := t.TempDir()
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	requireActionsInOrder(t, actions)
 
@@ -226,7 +226,7 @@ func TestRunFix_UnlinkedProject_SkipsManifestRestNotNeeded(t *testing.T) {
 func seedRollback(t *testing.T, projectDir, relPath, contents string) {
 	t.Helper()
 
-	dst := filepath.Join(wapi.Dir(projectDir), ".rollback", filepath.FromSlash(relPath))
+	dst := filepath.Join(wapi.Target{Dir: projectDir}.StateDir(), ".rollback", filepath.FromSlash(relPath))
 
 	require.NoError(t, os.MkdirAll(filepath.Dir(dst), 0o755))
 
@@ -240,8 +240,8 @@ func TestRunFix_RollbackRestoredAndRemoved(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
-	require.NoError(t, wapi.SaveManifest(dir, validManifest("")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(validManifest("")))
 
 	seedRollback(t, dir, "app/main.go", "backed up contents")
 
@@ -252,7 +252,7 @@ func TestRunFix_RollbackRestoredAndRemoved(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(working, []byte("drifted contents"), 0o600))
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	assert.Equal(t, core.ActionPerformed, actionByID(t, actions)[CheckIDRollback].Status)
 
@@ -262,7 +262,7 @@ func TestRunFix_RollbackRestoredAndRemoved(t *testing.T) {
 
 	assert.Equal(t, "backed up contents", string(restored), "the backed-up file must return to its original path")
 
-	_, statErr := os.Stat(filepath.Join(wapi.Dir(dir), ".rollback"))
+	_, statErr := os.Stat(filepath.Join(wapi.Target{Dir: dir}.StateDir(), ".rollback"))
 
 	assert.ErrorIs(t, statErr, os.ErrNotExist, ".rollback/ must be removed after the restore")
 }
@@ -274,11 +274,11 @@ func TestRunFix_RollbackRecreatesDeletedFile(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
 	seedRollback(t, dir, "app/removed.go", "resurrected")
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	assert.Equal(t, core.ActionPerformed, actionByID(t, actions)[CheckIDRollback].Status)
 
@@ -297,15 +297,15 @@ func TestRunFix_EmptyRollbackDirHandled(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
-	require.NoError(t, os.Mkdir(filepath.Join(wapi.Dir(dir), ".rollback"), 0o755))
+	require.NoError(t, os.Mkdir(filepath.Join(wapi.Target{Dir: dir}.StateDir(), ".rollback"), 0o755))
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	assert.Equal(t, core.ActionPerformed, actionByID(t, actions)[CheckIDRollback].Status)
 
-	_, statErr := os.Stat(filepath.Join(wapi.Dir(dir), ".rollback"))
+	_, statErr := os.Stat(filepath.Join(wapi.Target{Dir: dir}.StateDir(), ".rollback"))
 
 	assert.ErrorIs(t, statErr, os.ErrNotExist, "an empty .rollback/ must still be removed")
 }
@@ -317,9 +317,9 @@ func TestRunFix_RollbackAbsent_NotNeeded(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	assert.Equal(t, core.ActionNotNeeded, actionByID(t, actions)[CheckIDRollback].Status)
 }
@@ -354,7 +354,7 @@ func TestRunFix_LockHeld_SkipsAllRepairsStateUntouched(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
 	// A repairable problem (missing manifest) that must NOT be repaired.
 	require.NoError(t, os.WriteFile(lockPath(t, dir), nil, 0o600))
@@ -365,7 +365,7 @@ func TestRunFix_LockHeld_SkipsAllRepairsStateUntouched(t *testing.T) {
 
 	defer release()
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	requireActionsInOrder(t, actions)
 
@@ -376,7 +376,7 @@ func TestRunFix_LockHeld_SkipsAllRepairsStateUntouched(t *testing.T) {
 
 	assert.Equal(t, before, stateFileHashes(t, dir), "a gated fix run must not write anything")
 
-	_, statErr := os.Stat(filepath.Join(wapi.Dir(dir), "manifest.json"))
+	_, statErr := os.Stat(filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json"))
 
 	assert.ErrorIs(t, statErr, os.ErrNotExist, "the manifest must NOT be rebuilt under a held lock")
 }
@@ -396,7 +396,7 @@ func TestRunFix_UninspectableLock_SkipsAllRepairs(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
 	require.NoError(t, os.WriteFile(lockPath(t, dir), nil, 0o600))
 
@@ -408,7 +408,7 @@ func TestRunFix_UninspectableLock_SkipsAllRepairs(t *testing.T) {
 		}
 	})
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	requireActionsInOrder(t, actions)
 
@@ -426,15 +426,15 @@ func TestRunFix_PartialFailure_OthersStillPerformed(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
 	// Force the manifest rebuild to fail: manifest.json exists as a
 	// DIRECTORY, so reading it corrupts and atomically writing over it fails.
-	require.NoError(t, os.Mkdir(filepath.Join(wapi.Dir(dir), "manifest.json"), 0o755))
+	require.NoError(t, os.Mkdir(filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json"), 0o755))
 
 	seedRollback(t, dir, "app/main.go", "backed up contents")
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	requireActionsInOrder(t, actions)
 
@@ -462,7 +462,7 @@ func TestRunFix_ManifestRebuild_WorkingTreeUntouched(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig(testCatalogID, testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig(testCatalogID, testVersionID)))
 
 	writeStateFile(t, dir, "manifest.json", `{"version":1,"files":{}}`)
 
@@ -474,7 +474,7 @@ func TestRunFix_ManifestRebuild_WorkingTreeUntouched(t *testing.T) {
 
 	before := stateFileHashes(t, dir)
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	assert.Equal(t, core.ActionPerformed, actionByID(t, actions)[CheckIDManifest].Status)
 
@@ -502,14 +502,14 @@ func TestRunFix_WindowsGate_Proceeds(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
 	require.NoError(t, os.WriteFile(lockPath(t, dir), nil, 0o600))
 
 	// Run the repair suite the way a windows host would see it: the gate
 	// probe SKIPs (exercised through the injected platform seam) and the
 	// repairs still proceed.
-	actions := runFixWithGoos(context.Background(), dir, "windows")
+	actions := runFixWithGoos(context.Background(), wapi.Target{Dir: dir}, "windows")
 
 	requireActionsInOrder(t, actions)
 }
@@ -527,7 +527,7 @@ func TestRunFix_MultipleProblems_AllRepairedInOneRun(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
 	// Problem 1: corrupt manifest (truncated JSON).
 	writeStateFile(t, dir, "manifest.json", `{"version":1,"syncedAt":nul`)
@@ -553,7 +553,7 @@ func TestRunFix_MultipleProblems_AllRepairedInOneRun(t *testing.T) {
 
 	require.NoError(t, err)
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	requireActionsInOrder(t, actions)
 
@@ -564,7 +564,7 @@ func TestRunFix_MultipleProblems_AllRepairedInOneRun(t *testing.T) {
 	assert.Equal(t, core.ActionPerformed, byID[CheckIDRollback].Status, "rollback restore performed")
 
 	// Post-fix: manifest parses and is an empty BASE.
-	m, loadErr := wapi.LoadManifest(dir)
+	m, loadErr := wapi.Target{Dir: dir}.LoadManifest()
 
 	require.NoError(t, loadErr)
 
@@ -579,7 +579,7 @@ func TestRunFix_MultipleProblems_AllRepairedInOneRun(t *testing.T) {
 
 	assert.Equal(t, "backed up contents", string(restored))
 
-	_, statErr := os.Stat(filepath.Join(wapi.Dir(dir), ".rollback"))
+	_, statErr := os.Stat(filepath.Join(wapi.Target{Dir: dir}.StateDir(), ".rollback"))
 
 	require.ErrorIs(t, statErr, os.ErrNotExist, ".rollback/ must be removed")
 
@@ -599,17 +599,17 @@ func TestRunFix_ConfigWriteFails_ManifestUntouched(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig(testCatalogID, testVersionID)))
-	require.NoError(t, wapi.SaveManifest(dir, validManifest("65f1a2b3c4d5e6f7a8b9c0ff")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig(testCatalogID, testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(validManifest("65f1a2b3c4d5e6f7a8b9c0ff")))
 
 	before := stateFileHashes(t, dir)
 
 	prev := saveConfigFn
-	saveConfigFn = func(string, string, wapi.Config) error { return errors.New("disk full") }
+	saveConfigFn = func(wapi.Target, wapi.Config) error { return errors.New("disk full") }
 
 	t.Cleanup(func() { saveConfigFn = prev })
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	rebuild := actionByID(t, actions)[CheckIDManifest]
 	assert.Equal(t, core.ActionSkipped, rebuild.Status)
@@ -624,21 +624,21 @@ func TestRunFix_ManifestWriteFails_ConfigAlreadyCleared(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig(testCatalogID, testVersionID)))
-	require.NoError(t, wapi.SaveManifest(dir, validManifest("65f1a2b3c4d5e6f7a8b9c0ff")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig(testCatalogID, testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(validManifest("65f1a2b3c4d5e6f7a8b9c0ff")))
 
 	prev := saveManifestFn
-	saveManifestFn = func(string, string, wapi.Manifest) error { return errors.New("disk full") }
+	saveManifestFn = func(wapi.Target, wapi.Manifest) error { return errors.New("disk full") }
 
 	t.Cleanup(func() { saveManifestFn = prev })
 
-	actions := RunFix(context.Background(), dir)
+	actions := RunFix(context.Background(), wapi.Target{Dir: dir})
 
 	rebuild := actionByID(t, actions)[CheckIDManifest]
 	assert.Equal(t, core.ActionPerformed, rebuild.Status)
 	assert.Contains(t, rebuild.Reason, "could not rebuild manifest.json")
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 
 	require.NoError(t, err)
 	assert.Nil(t, cfg.LastSyncedVersionID)

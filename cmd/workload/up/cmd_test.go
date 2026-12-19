@@ -34,6 +34,7 @@ import (
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/internal/workload/up"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -212,6 +213,15 @@ func TestCmd_RefusesBindingFlags(t *testing.T) {
 	}
 }
 
+func TestCmd_RefusesBindingFlagsNamingTheEnvironmentsFile(t *testing.T) {
+	stubRun(t, deployed(), nil)
+
+	_, _, err := runCmd(t, "--env", "staging", "--name", "whatever")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is recorded in .datarobot.staging.yaml. Use 'dr workload config --env staging --name ...'")
+}
+
 // A --dir the OS would not call a directory is refused by name, the same as
 // `dr workload delete` refuses it. Left to the manifest search it came back as
 // a bare "not a directory: <abs path>" with nothing saying which flag put that
@@ -258,7 +268,7 @@ func TestCmd_PassesTheFlagsThrough(t *testing.T) {
 	_, _, err := runCmd(t, "--detach", "--dir", project)
 	require.NoError(t, err)
 	assert.True(t, seen.Detach)
-	assert.Equal(t, project, seen.Dir)
+	assert.Equal(t, project, seen.Target.Dir)
 
 	locking := stubRun(t, deployed(), nil)
 
@@ -1506,7 +1516,7 @@ func TestCmd_JSONEnvelopeUseCaseIsNullWithoutOne(t *testing.T) {
 }
 
 func TestFollowUpsNameTheEnvironment(t *testing.T) {
-	steps := followUps(up.Result{WorkloadID: "wl-1"}, "", "staging", false, false)
+	steps := followUps(up.Result{WorkloadID: "wl-1"}, wapi.Target{Env: "staging"}, false, false)
 
 	require.Len(t, steps, 3)
 	assert.Equal(t, "dr workload logs --env staging", steps[0].Command)
@@ -1515,7 +1525,7 @@ func TestFollowUpsNameTheEnvironment(t *testing.T) {
 }
 
 func TestFollowUpsForADraftNameTheEnvironmentOnPromote(t *testing.T) {
-	steps := followUps(up.Result{WorkloadID: "wl-1"}, "", "staging", true, false)
+	steps := followUps(up.Result{WorkloadID: "wl-1"}, wapi.Target{Env: "staging"}, true, false)
 
 	require.NotEmpty(t, steps)
 	assert.Equal(t, "dr workload promote --env staging", steps[0].Command)

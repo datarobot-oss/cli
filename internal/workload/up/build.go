@@ -58,7 +58,7 @@ func buildAndCreate(ctx context.Context, loaded Loaded, code CodeChange, result 
 
 	artifactID, fresh := made.ID, made.Fresh
 
-	synced, err := syncCode(loaded.ProjectDir, loaded.Environment, report)
+	synced, err := syncCode(loaded.Target, report)
 
 	// Recorded before the error check: a plan refused for its size is the
 	// outcome telemetry most needs to hear about.
@@ -81,11 +81,11 @@ func buildAndCreate(ctx context.Context, loaded Loaded, code CodeChange, result 
 	// and died. Neither is distinguishable from the ordinary case by then: the
 	// link has already moved, so the only record of what happened is the
 	// catalog version in the project's own state, which is what this reads.
-	if err := inheritCode(loaded.ProjectDir, loaded.Environment, made, synced, report); err != nil {
+	if err := inheritCode(loaded.Target, made, synced, report); err != nil {
 		return result, err
 	}
 
-	buildID, err := maybeBuild(ctx, loaded.ProjectDir, loaded.Environment, made, code, synced, opts, report)
+	buildID, err := maybeBuild(ctx, loaded.Target, made, code, synced, opts, report)
 
 	// Recorded before the error check: a failed build is still a build, and
 	// the caller's envelope should be able to name the one to go and read.
@@ -105,7 +105,7 @@ func buildAndCreate(ctx context.Context, loaded Loaded, code CodeChange, result 
 		// The artifact was not minted by this run, so a refusal to create a
 		// workload on it is most likely the platform's one-per-draft-artifact
 		// rule, and the link that chose it is the thing to explain.
-		err = reusedArtifactConflict(err, artifactID, loaded.ProjectDir, loaded.Environment)
+		err = reusedArtifactConflict(err, artifactID, loaded.Target)
 	}
 
 	return result, err
@@ -119,7 +119,7 @@ func buildAndCreate(ctx context.Context, loaded Loaded, code CodeChange, result 
 // up new ones. When it goes stale, the platform's own message names an
 // artifact id and nothing about where that id came from, which leaves the
 // reader with a conflict and no idea what chose the thing that conflicted.
-func reusedArtifactConflict(createErr error, artifactID, projectDir, env string) error {
+func reusedArtifactConflict(createErr error, artifactID string, t wapi.Target) error {
 	if !isConflict(createErr) {
 		return createErr
 	}
@@ -142,7 +142,7 @@ func reusedArtifactConflict(createErr error, artifactID, projectDir, env string)
 			"  To deploy a separate workload from this directory, delete %s: the next run then creates "+
 			"an artifact of its own.\n"+
 			"  %w",
-		artifactID, owner, wapi.EnvDir(projectDir, env), owner, manifest.FileNameFor(env), wapi.EnvDir(projectDir, env), createErr)
+		artifactID, owner, t.StateDir(), owner, manifest.FileNameFor(t.Env), t.StateDir(), createErr)
 }
 
 // workloadOn names the workload already using artifactID, "" when the lookup
@@ -187,13 +187,13 @@ func workloadOn(artifactID string) string {
 // Either way the answer is the one the roll path already gives: mint a new
 // version, in the lineage the old one belongs to, and move the link onto it.
 func ensureArtifact(loaded Loaded, report *reporter) (version, error) {
-	if !projectLinkedFn(loaded.ProjectDir, loaded.Environment) {
+	if !projectLinkedFn(loaded.Target) {
 		return freshArtifact(loaded, "", labelFirstArtifact, report)
 	}
 
-	cfg, err := loadProjectFn(loaded.ProjectDir, loaded.Environment)
+	cfg, err := loadProjectFn(loaded.Target)
 	if err != nil {
-		return version{}, fmt.Errorf("cannot read which artifact %s is linked to: %w", loaded.ProjectDir, err)
+		return version{}, fmt.Errorf("cannot read which artifact %s is linked to: %w", loaded.Target.Dir, err)
 	}
 
 	// One read answers every question asked of the linked artifact below:
@@ -240,7 +240,7 @@ func ensureArtifact(loaded Loaded, report *reporter) (version, error) {
 		return version{ID: cfg.ArtifactID}, nil
 	}
 
-	report.say("  Artifact %s no longer matches %s; making a new one.\n", cfg.ArtifactID, manifest.FileName)
+	report.say("  Artifact %s no longer matches %s; making a new one.\n", cfg.ArtifactID, loaded.manifestFile())
 
 	return freshArtifact(loaded, redraftRepository(loaded, linked), labelNewVersion, report)
 }
@@ -283,18 +283,18 @@ func freshArtifact(loaded Loaded, repositoryID, label string, report *reporter) 
 		return made, err
 	}
 
-	return made, linkProject(loaded.ProjectDir, loaded.Environment, made, report)
+	return made, linkProject(loaded.Target, made, report)
 }
 
 // syncCode uploads the working tree to the artifact's code store. The engine
 // does the whole of it: lock the project, diff against what was last synced,
 // upload, and patch the artifact's codeRef to the version it minted, which is
 // what points the next build at this code.
-func syncCode(projectDir, env string, report *reporter) (*sync.Result, error) {
+func syncCode(t wapi.Target, report *reporter) (*sync.Result, error) {
 	var result *sync.Result
 
 	err := report.run("Syncing code", func() error {
-		r, syncErr := syncProjectFn(projectDir, env)
+		r, syncErr := syncProjectFn(t)
 		result = r
 
 		return syncErr
@@ -343,7 +343,7 @@ func reportSkippedSymlinks(synced *sync.Result, report *reporter) {
 // happened, which is not the same as a build that produced nothing.
 func maybeBuild(
 	ctx context.Context,
-	projectDir, env string,
+	t wapi.Target,
 	made version,
 	code CodeChange,
 	synced *sync.Result,
@@ -362,7 +362,7 @@ func maybeBuild(
 			// The image in hand was built from the code last synced, whoever
 			// watched the build. Left unrecorded, a deploy resumed on a
 			// leftover's finished build would read as stale to every later run.
-			recordBuiltFn(projectDir, env)
+			recordBuiltFn(t)
 
 			return "", nil
 		}
@@ -376,11 +376,11 @@ func maybeBuild(
 		if running := runningBuild(builds, attachMaxAge(opts)); running != "" {
 			report.say("  A build of this code is already running; attaching to it (--force-build starts a new one).\n")
 
-			return buildAndRecord(ctx, projectDir, env, made.ID, running, opts, report)
+			return buildAndRecord(ctx, t, made.ID, running, opts, report)
 		}
 	}
 
-	return buildAndRecord(ctx, projectDir, env, made.ID, "", opts, report)
+	return buildAndRecord(ctx, t, made.ID, "", opts, report)
 }
 
 // imageInHand reports whether the candidate already has something to run, and
@@ -421,12 +421,12 @@ func imageInHand(made version) (bool, []workload.Build, error) {
 
 // buildAndRecord builds and notes what the image was made from, which the
 // platform forgets as soon as the artifact's code moves on.
-func buildAndRecord(ctx context.Context, projectDir, env, artifactID, attachTo string, opts Options,
+func buildAndRecord(ctx context.Context, t wapi.Target, artifactID, attachTo string, opts Options,
 	report *reporter,
 ) (string, error) {
 	buildID, err := buildImage(ctx, artifactID, attachTo, opts, report)
 	if err == nil && buildID != "" {
-		recordBuiltFn(projectDir, env)
+		recordBuiltFn(t)
 	}
 
 	return buildID, err
@@ -464,12 +464,12 @@ func attachMaxAge(opts Options) time.Duration {
 // recordBuiltVersion notes the code version the image was built from, which
 // the platform forgets once the artifact's code moves on. Best effort: not
 // writing it costs a build.
-func recordBuiltVersion(projectDir, env string) {
-	if !projectLinkedFn(projectDir, env) {
+func recordBuiltVersion(t wapi.Target) {
+	if !projectLinkedFn(t) {
 		return
 	}
 
-	cfg, err := loadProjectFn(projectDir, env)
+	cfg, err := loadProjectFn(t)
 	if err != nil || cfg.LastSyncedVersionID == nil {
 		return
 	}
@@ -477,9 +477,9 @@ func recordBuiltVersion(projectDir, env string) {
 	built := *cfg.LastSyncedVersionID
 	cfg.LastBuiltVersionID = &built
 
-	if err := saveProjectFn(projectDir, env, cfg); err != nil {
+	if err := saveProjectFn(t, cfg); err != nil {
 		log.Debug("cannot record the code version the image was built from",
-			"project_dir", projectDir, "err", err)
+			"project_dir", t.Dir, "err", err)
 	}
 }
 
@@ -627,10 +627,10 @@ func triggerBuild(artifactID string) (string, error) {
 // has already printed its plan and been confirmed, if confirmation was ever
 // going to happen; a second prompt from inside a phase would be a surprise,
 // and in CI it would be a hang.
-func defaultSync(projectDir, env string) (*sync.Result, error) {
+func defaultSync(t wapi.Target) (*sync.Result, error) {
 	// Quiet: the sizing pass before the plan already reported the symlinks
 	// and divergences of this tree.
-	engine, err := sync.New(projectDir, sync.Options{Yes: true, Quiet: true, Env: env})
+	engine, err := sync.New(t, sync.Options{Yes: true, Quiet: true})
 	if err != nil {
 		return nil, err
 	}

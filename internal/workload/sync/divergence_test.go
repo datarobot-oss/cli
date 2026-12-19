@@ -166,7 +166,7 @@ func TestMaybeDetectDivergence_WarnBoundedAtFive(t *testing.T) {
 func engineFor(t *testing.T, dir string, opts Options, fake *fakeFilesClient, catalogID, versionID string) *Engine {
 	t.Helper()
 
-	e, err := newWithDeps(dir, opts, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, opts, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -422,7 +422,7 @@ func TestPhase2_Verify_OneSidedDivergence_RepairMatchesServer(t *testing.T) {
 	require.NoError(t, err)
 
 	// After apply the manifest must describe the true server state.
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	want := map[string]string{
@@ -469,7 +469,7 @@ func TestPhase2_Verify_DivergenceWarningSurvivesPhase5Failure(t *testing.T) {
 	var execErr error
 
 	out := captureWarnLog(t, func() {
-		e, err := newWithDeps(dir, Options{Verify: true}, Deps{
+		e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Verify: true}, Deps{
 			Files: fake,
 			Artifacts: &fakeArtifactStore{
 				GetFn: func(id string) (*workload.Artifact, error) {

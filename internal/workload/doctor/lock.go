@@ -35,8 +35,7 @@ import (
 // (O_CREATE) and never removes it — using it for diagnosis would leave a new
 // file behind and violate the read-only guarantee.
 type lockCheck struct {
-	projectDir string
-	env        string
+	target wapi.Target
 
 	// goos is the injected platform seam: production constructs the check
 	// with runtime.GOOS; tests inject "windows" to exercise the SKIP path
@@ -45,15 +44,15 @@ type lockCheck struct {
 }
 
 // newLockCheck builds the lock check with the real host platform.
-func newLockCheck(projectDir string) *lockCheck {
-	return newLockCheckWithGoos(projectDir, runtime.GOOS)
+func newLockCheck(t wapi.Target) *lockCheck {
+	return newLockCheckWithGoos(t, runtime.GOOS)
 }
 
 // newLockCheckWithGoos builds the lock check with an injected platform, so
 // the windows SKIP path (flock not enforced, per RAPTOR-16928) stays
 // unit-testable on any host.
-func newLockCheckWithGoos(projectDir, goos string) *lockCheck {
-	return &lockCheck{projectDir: projectDir, goos: goos}
+func newLockCheckWithGoos(t wapi.Target, goos string) *lockCheck {
+	return &lockCheck{target: t, goos: goos}
 }
 
 func (c *lockCheck) ID() string {
@@ -81,11 +80,11 @@ func (c *lockCheck) Run(_ context.Context) core.Result {
 		}
 	}
 
-	if res, skip := skipIfUnlinked(c.projectDir, c.env); skip {
+	if res, skip := skipIfUnlinked(c.target); skip {
 		return res
 	}
 
-	path := filepath.Join(wapi.EnvDir(c.projectDir, c.env), sync.LockFileName)
+	path := filepath.Join(c.target.StateDir(), sync.LockFileName)
 
 	// No O_CREATE: a read-only diagnosis must never leave a lock file behind.
 	f, err := os.OpenFile(path, os.O_RDWR, 0o600)

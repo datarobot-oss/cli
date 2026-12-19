@@ -175,19 +175,19 @@ func TestRunE_ExistingCodeArtifact_EndToEnd(t *testing.T) {
 
 	assert.Contains(t, out, "Linked to my-agent (art-abc-123) at version fedcba09.")
 
-	cfg, err := wapi.LoadConfig(tmp)
+	cfg, err := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, err)
 	assert.Equal(t, "art-abc-123", cfg.ArtifactID)
 	require.NotNil(t, cfg.CatalogID)
 	assert.Equal(t, "cat-xyz-789", *cfg.CatalogID)
 	assert.Nil(t, cfg.LastSyncedVersionID)
 
-	manifest, err := wapi.LoadManifest(tmp)
+	manifest, err := wapi.Target{Dir: tmp}.LoadManifest()
 	require.NoError(t, err)
 	assert.Equal(t, wapi.ManifestVersion, manifest.Version)
 	assert.Empty(t, manifest.Files)
 
-	historyData, err := os.ReadFile(filepath.Join(wapi.Dir(tmp), wapi.HistoryFile))
+	historyData, err := os.ReadFile(filepath.Join(wapi.Target{Dir: tmp}.StateDir(), wapi.HistoryFile))
 	require.NoError(t, err)
 
 	lines := strings.Split(strings.TrimSpace(string(historyData)), "\n")
@@ -216,7 +216,7 @@ func TestRunE_EmptyArtifact_EndToEnd(t *testing.T) {
 
 	assert.Contains(t, out, "Linked to empty artifact blank-artifact (art-empty-001).")
 
-	cfg, err := wapi.LoadConfig(tmp)
+	cfg, err := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, err)
 	assert.Equal(t, "art-empty-001", cfg.ArtifactID)
 	assert.Nil(t, cfg.CatalogID)
@@ -235,7 +235,7 @@ func TestRunE_LockedArtifact(t *testing.T) {
 	_, stderr, err := runCapture(t, cmd)
 	require.NoError(t, err)
 
-	assert.True(t, wapi.Exists(tmp), "a locked artifact can be linked to read its code")
+	assert.True(t, wapi.Target{Dir: tmp}.Exists(), "a locked artifact can be linked to read its code")
 	assert.Contains(t, stderr, "dr artifact code checkout")
 	assert.NotContains(t, stderr, "dr artifact code sync")
 }
@@ -253,13 +253,13 @@ func TestRunE_NotFound(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "artifact art-missing-001 not found")
 
-	assert.False(t, wapi.Exists(tmp))
+	assert.False(t, wapi.Target{Dir: tmp}.Exists())
 }
 
 func TestRunE_AlreadyLinked(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-existing-999",
 	}))
 
@@ -386,7 +386,7 @@ func TestRunE_NonInteractiveEnvVar(t *testing.T) {
 	cmd := newTestCmd(t, tmp, false, []string{"art-empty-001"})
 
 	require.NoError(t, cmd.Execute())
-	assert.True(t, wapi.Exists(tmp), "state dir must be created in non-interactive mode via env var")
+	assert.True(t, wapi.Target{Dir: tmp}.Exists(), "state dir must be created in non-interactive mode via env var")
 }
 
 // TestCmd_DoesNotClobberGlobalYesViper guards against re-introducing the
@@ -413,7 +413,7 @@ func TestCmd_DoesNotClobberGlobalYesViper(t *testing.T) {
 func TestRunE_AlreadyLinked_GoneArtifact_NonInteractive(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-gone-001",
 	}))
 
@@ -433,7 +433,7 @@ func TestRunE_AlreadyLinked_GoneArtifact_NonInteractive(t *testing.T) {
 	assert.NotContains(t, stdout, "re-init")
 
 	// State byte-identical (no relink performed).
-	cfg, cfgErr := wapi.LoadConfig(tmp)
+	cfg, cfgErr := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, cfgErr)
 	assert.Equal(t, "art-gone-001", cfg.ArtifactID)
 }
@@ -448,15 +448,15 @@ func TestRunE_AlreadyLinked_CatalogMismatch_NonInteractive(t *testing.T) {
 	catA := "cat-original-001"
 	catB := "cat-mismatch-002"
 
-	require.NoError(t, os.MkdirAll(wapi.Dir(tmp), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: tmp}.StateDir(), 0o755))
 
-	require.NoError(t, wapi.SaveConfig(tmp, wapi.Config{
+	require.NoError(t, wapi.Target{Dir: tmp}.SaveConfig(wapi.Config{
 		ArtifactID: "art-mismatch-001",
-		CatalogID:  &catB, // hand-edited to a bogus value
+		CatalogID:  &catB,
 		CreatedAt:  time.Now().UTC(),
 		CLIVersion: "test",
 	}))
-	require.NoError(t, wapi.SaveManifest(tmp, wapi.Manifest{
+	require.NoError(t, wapi.Target{Dir: tmp}.SaveManifest(wapi.Manifest{
 		Version: wapi.ManifestVersion,
 		Files:   map[string]wapi.FileMeta{},
 	}))
@@ -480,7 +480,7 @@ func TestRunE_AlreadyLinked_CatalogMismatch_NonInteractive(t *testing.T) {
 	assert.NotContains(t, stdout, "re-init")
 
 	// State unchanged.
-	cfg, cfgErr := wapi.LoadConfig(tmp)
+	cfg, cfgErr := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, cfgErr)
 	assert.Equal(t, "art-mismatch-001", cfg.ArtifactID)
 	require.NotNil(t, cfg.CatalogID)
@@ -493,10 +493,10 @@ func TestRunE_AlreadyLinked_CatalogMismatch_NonInteractive(t *testing.T) {
 func TestRunE_AlreadyLinked_CorruptConfig(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, os.MkdirAll(wapi.Dir(tmp), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: tmp}.StateDir(), 0o755))
 
 	// Write a corrupt config.json.
-	require.NoError(t, os.WriteFile(wapi.ConfigPath(tmp), []byte(`{"artifactId":"abc`), 0o600))
+	require.NoError(t, os.WriteFile(wapi.Target{Dir: tmp}.ConfigPath(), []byte(`{"artifactId":"abc`), 0o600))
 
 	// getArtifactFn must NOT be called (config is unreadable, no fetch).
 	withFakeArtifact(t, func(_ string) (*workload.Artifact, error) {
@@ -518,10 +518,10 @@ func TestRunE_AlreadyLinked_CorruptConfig(t *testing.T) {
 
 	// The error wraps the underlying LoadConfig error and includes the config path.
 	assert.Contains(t, err.Error(), "config unreadable")
-	assert.Contains(t, err.Error(), wapi.ConfigPath(tmp), "error must include the config path")
+	assert.Contains(t, err.Error(), wapi.Target{Dir: tmp}.ConfigPath(), "error must include the config path")
 
 	// State byte-identical (config still corrupt).
-	_, statErr := os.Stat(wapi.ConfigPath(tmp))
+	_, statErr := os.Stat(wapi.Target{Dir: tmp}.ConfigPath())
 	require.NoError(t, statErr)
 }
 
@@ -531,7 +531,7 @@ func TestRunE_AlreadyLinked_CorruptConfig(t *testing.T) {
 func TestRunE_AlreadyLinked_Healthy_JSON(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-healthy-001",
 	}))
 
@@ -567,7 +567,7 @@ func TestRunE_AlreadyLinked_Healthy_JSON(t *testing.T) {
 func TestRunE_AlreadyLinked_Gone_JSON(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-gone-002",
 	}))
 
@@ -594,7 +594,7 @@ func TestRunE_AlreadyLinked_Gone_JSON(t *testing.T) {
 	assert.NotContains(t, stderr, "re-init")
 
 	// State unchanged.
-	cfg, cfgErr := wapi.LoadConfig(tmp)
+	cfg, cfgErr := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, cfgErr)
 	assert.Equal(t, "art-gone-002", cfg.ArtifactID)
 }
@@ -604,8 +604,8 @@ func TestRunE_AlreadyLinked_Gone_JSON(t *testing.T) {
 func TestRunE_AlreadyLinked_CorruptConfig_JSON(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, os.MkdirAll(wapi.Dir(tmp), 0o755))
-	require.NoError(t, os.WriteFile(wapi.ConfigPath(tmp), []byte(`{"artifactId":"abc`), 0o600))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: tmp}.StateDir(), 0o755))
+	require.NoError(t, os.WriteFile(wapi.Target{Dir: tmp}.ConfigPath(), []byte(`{"artifactId":"abc`), 0o600))
 
 	withFakeArtifact(t, func(_ string) (*workload.Artifact, error) {
 		t.Fatal("getArtifactFn must not be called when config is corrupt")
@@ -629,7 +629,7 @@ func TestRunE_AlreadyLinked_CorruptConfig_JSON(t *testing.T) {
 	assert.Contains(t, parsed["remedy"], "dr artifact code doctor --relink art-some-id")
 
 	// JSON-mode stderr must include the config path (matching text mode).
-	assert.Contains(t, stderr, wapi.ConfigPath(tmp), "JSON stderr must include the config path")
+	assert.Contains(t, stderr, wapi.Target{Dir: tmp}.ConfigPath(), "JSON stderr must include the config path")
 	assert.NotContains(t, stderr, "Delete")
 	assert.NotContains(t, stderr, "re-init")
 }
@@ -640,7 +640,7 @@ func TestRunE_AlreadyLinked_CorruptConfig_JSON(t *testing.T) {
 func TestRunE_AlreadyLinked_GoneArtifact_RelinkAccept(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-gone-003",
 	}))
 
@@ -676,19 +676,19 @@ func TestRunE_AlreadyLinked_GoneArtifact_RelinkAccept(t *testing.T) {
 	assert.Contains(t, stdout, "Relinked to artifact art-new-003")
 
 	// Config repointed.
-	cfg, cfgErr := wapi.LoadConfig(tmp)
+	cfg, cfgErr := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, cfgErr)
 	assert.Equal(t, "art-new-003", cfg.ArtifactID)
 	assert.Nil(t, cfg.LastSyncedVersionID)
 
 	// Manifest reset to empty BASE.
-	manifest, manifestErr := wapi.LoadManifest(tmp)
+	manifest, manifestErr := wapi.Target{Dir: tmp}.LoadManifest()
 	require.NoError(t, manifestErr)
 	assert.Empty(t, manifest.Files)
 	assert.Nil(t, manifest.SyncedVersionID)
 
 	// History has a relink entry.
-	historyData, historyErr := os.ReadFile(filepath.Join(wapi.Dir(tmp), wapi.HistoryFile))
+	historyData, historyErr := os.ReadFile(filepath.Join(wapi.Target{Dir: tmp}.StateDir(), wapi.HistoryFile))
 	require.NoError(t, historyErr)
 	assert.Contains(t, string(historyData), `"op":"relink"`)
 	assert.Contains(t, string(historyData), `"from":"art-gone-003"`)
@@ -700,7 +700,7 @@ func TestRunE_AlreadyLinked_GoneArtifact_RelinkAccept(t *testing.T) {
 func TestRunE_AlreadyLinked_GoneArtifact_RelinkDecline(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-gone-004",
 	}))
 
@@ -722,12 +722,12 @@ func TestRunE_AlreadyLinked_GoneArtifact_RelinkDecline(t *testing.T) {
 	require.Error(t, err)
 
 	// State byte-identical.
-	cfg, cfgErr := wapi.LoadConfig(tmp)
+	cfg, cfgErr := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, cfgErr)
 	assert.Equal(t, "art-gone-004", cfg.ArtifactID)
 
 	// No relink history entry.
-	historyData, historyErr := os.ReadFile(filepath.Join(wapi.Dir(tmp), wapi.HistoryFile))
+	historyData, historyErr := os.ReadFile(filepath.Join(wapi.Target{Dir: tmp}.StateDir(), wapi.HistoryFile))
 	require.NoError(t, historyErr)
 	assert.NotContains(t, string(historyData), `"op":"relink"`)
 }
@@ -737,7 +737,7 @@ func TestRunE_AlreadyLinked_GoneArtifact_RelinkDecline(t *testing.T) {
 func TestRunE_AlreadyLinked_GoneArtifact_Relink404Target(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-gone-005",
 	}))
 
@@ -764,11 +764,11 @@ func TestRunE_AlreadyLinked_GoneArtifact_Relink404Target(t *testing.T) {
 	assert.Contains(t, stderr, "not found")
 
 	// State untouched.
-	cfg, cfgErr := wapi.LoadConfig(tmp)
+	cfg, cfgErr := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, cfgErr)
 	assert.Equal(t, "art-gone-005", cfg.ArtifactID)
 
-	historyData, historyErr := os.ReadFile(filepath.Join(wapi.Dir(tmp), wapi.HistoryFile))
+	historyData, historyErr := os.ReadFile(filepath.Join(wapi.Target{Dir: tmp}.StateDir(), wapi.HistoryFile))
 	require.NoError(t, historyErr)
 	assert.NotContains(t, string(historyData), `"op":"relink"`)
 }
@@ -779,7 +779,7 @@ func TestRunE_AlreadyLinked_GoneArtifact_Relink404Target(t *testing.T) {
 func TestRunE_AlreadyLinked_GoneArtifact_RelinkLockedTarget(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-gone-006",
 	}))
 
@@ -810,7 +810,7 @@ func TestRunE_AlreadyLinked_GoneArtifact_RelinkLockedTarget(t *testing.T) {
 	assert.Contains(t, stderr, "locked")
 
 	// State untouched.
-	cfg, cfgErr := wapi.LoadConfig(tmp)
+	cfg, cfgErr := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, cfgErr)
 	assert.Equal(t, "art-gone-006", cfg.ArtifactID)
 }
@@ -823,15 +823,15 @@ func TestRunE_AlreadyLinked_CatalogMismatch_RelinkAccept(t *testing.T) {
 	catA := "cat-original-003"
 	catB := "cat-mismatch-003"
 
-	require.NoError(t, os.MkdirAll(wapi.Dir(tmp), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: tmp}.StateDir(), 0o755))
 
-	require.NoError(t, wapi.SaveConfig(tmp, wapi.Config{
+	require.NoError(t, wapi.Target{Dir: tmp}.SaveConfig(wapi.Config{
 		ArtifactID: "art-mismatch-003",
-		CatalogID:  &catB, // mismatched
+		CatalogID:  &catB,
 		CreatedAt:  time.Now().UTC(),
 		CLIVersion: "test",
 	}))
-	require.NoError(t, wapi.SaveManifest(tmp, wapi.Manifest{
+	require.NoError(t, wapi.Target{Dir: tmp}.SaveManifest(wapi.Manifest{
 		Version: wapi.ManifestVersion,
 		Files:   map[string]wapi.FileMeta{},
 	}))
@@ -867,7 +867,7 @@ func TestRunE_AlreadyLinked_CatalogMismatch_RelinkAccept(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, stdout, "Relinked to artifact art-new-mismatch-001")
 
-	cfg, cfgErr := wapi.LoadConfig(tmp)
+	cfg, cfgErr := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, cfgErr)
 	assert.Equal(t, "art-new-mismatch-001", cfg.ArtifactID)
 }
@@ -878,7 +878,7 @@ func TestRunE_AlreadyLinked_CatalogMismatch_RelinkAccept(t *testing.T) {
 func TestRunE_AlreadyLinked_RelinkJSON(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-gone-007",
 	}))
 
@@ -921,7 +921,7 @@ func TestRunE_AlreadyLinked_RelinkJSON(t *testing.T) {
 func TestRunE_AlreadyLinked_PartialRelinkJSON(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-gone-008",
 	}))
 
@@ -962,7 +962,7 @@ func TestRunE_AlreadyLinked_NoDeleteAdvice(t *testing.T) {
 	t.Run("healthy_text", func(t *testing.T) {
 		tmp := t.TempDir()
 
-		require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{ArtifactID: "art-1"}))
+		require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{ArtifactID: "art-1"}))
 
 		withFakeArtifact(t, func(id string) (*workload.Artifact, error) {
 			return fakeArtifact(id, "h", "DRAFT", nil), nil
@@ -982,7 +982,7 @@ func TestRunE_AlreadyLinked_NoDeleteAdvice(t *testing.T) {
 	t.Run("gone_text", func(t *testing.T) {
 		tmp := t.TempDir()
 
-		require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{ArtifactID: "art-2"}))
+		require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{ArtifactID: "art-2"}))
 
 		withFakeArtifact(t, func(_ string) (*workload.Artifact, error) {
 			return nil, &drapi.HTTPError{StatusCode: 404, URL: "test"}
@@ -1002,8 +1002,8 @@ func TestRunE_AlreadyLinked_NoDeleteAdvice(t *testing.T) {
 	t.Run("corrupt_text", func(t *testing.T) {
 		tmp := t.TempDir()
 
-		require.NoError(t, os.MkdirAll(wapi.Dir(tmp), 0o755))
-		require.NoError(t, os.WriteFile(wapi.ConfigPath(tmp), []byte(`{`), 0o600))
+		require.NoError(t, os.MkdirAll(wapi.Target{Dir: tmp}.StateDir(), 0o755))
+		require.NoError(t, os.WriteFile(wapi.Target{Dir: tmp}.ConfigPath(), []byte(`{`), 0o600))
 
 		withFakeArtifact(t, func(_ string) (*workload.Artifact, error) {
 			return nil, nil
@@ -1023,7 +1023,7 @@ func TestRunE_AlreadyLinked_NoDeleteAdvice(t *testing.T) {
 	t.Run("healthy_json", func(t *testing.T) {
 		tmp := t.TempDir()
 
-		require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{ArtifactID: "art-4"}))
+		require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{ArtifactID: "art-4"}))
 
 		withFakeArtifact(t, func(id string) (*workload.Artifact, error) {
 			return fakeArtifact(id, "h", "DRAFT", nil), nil
@@ -1044,7 +1044,7 @@ func TestRunE_AlreadyLinked_NoDeleteAdvice(t *testing.T) {
 	t.Run("gone_json", func(t *testing.T) {
 		tmp := t.TempDir()
 
-		require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{ArtifactID: "art-5"}))
+		require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{ArtifactID: "art-5"}))
 
 		withFakeArtifact(t, func(_ string) (*workload.Artifact, error) {
 			return nil, &drapi.HTTPError{StatusCode: 404, URL: "test"}
@@ -1072,7 +1072,7 @@ func TestRunE_AlreadyLinked_NoDeleteAdvice(t *testing.T) {
 func TestRunE_AlreadyLinked_RelinkAccept_PropagatesContext(t *testing.T) {
 	tmp := t.TempDir()
 
-	require.NoError(t, wapi.Initialize(tmp, wapi.InitOptions{
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: tmp}, wapi.InitOptions{
 		ArtifactID: "art-ctx-001",
 	}))
 
@@ -1131,7 +1131,7 @@ func TestRunE_AlreadyLinked_RelinkAccept_PropagatesContext(t *testing.T) {
 		"the sentinel value from cmd.Context() must propagate to RunRelink")
 
 	// Verify the relink actually succeeded (proves the real RunRelink ran).
-	cfg, cfgErr := wapi.LoadConfig(tmp)
+	cfg, cfgErr := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, cfgErr)
 	assert.Equal(t, "art-ctx-002", cfg.ArtifactID, "relink must have repointed to the new artifact")
 }
@@ -1212,7 +1212,7 @@ func TestRunE_WithManifest_WritesAnUnboundManifestBesideTheLink(t *testing.T) {
 	assert.NotContains(t, string(written), "68f0cccc0000000000000003")
 	assert.Contains(t, string(written), "PLACEHOLDER")
 
-	cfg, err := wapi.LoadConfig(tmp)
+	cfg, err := wapi.Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, err)
 	assert.Equal(t, "art-abc-123", cfg.ArtifactID)
 }
@@ -1263,7 +1263,7 @@ func TestRunE_WithManifest_UnknownWorkloadLinksNothing(t *testing.T) {
 	_, _, err := runCapture(t, cmd)
 
 	require.Error(t, err)
-	assert.False(t, wapi.Exists(tmp), "a workload id that does not resolve must not leave a link behind")
+	assert.False(t, wapi.Target{Dir: tmp}.Exists(), "a workload id that does not resolve must not leave a link behind")
 	assert.NoFileExists(t, filepath.Join(tmp, manifest.FileName))
 }
 
@@ -1285,7 +1285,7 @@ func TestRunE_WithManifest_KeepsAnExistingManifest(t *testing.T) {
 	kept, err := os.ReadFile(filepath.Join(tmp, manifest.FileName))
 	require.NoError(t, err)
 	assert.Equal(t, "name: mine\n", string(kept))
-	assert.True(t, wapi.Exists(tmp), "the link is still made")
+	assert.True(t, wapi.Target{Dir: tmp}.Exists(), "the link is still made")
 }
 
 func TestRunE_WithManifest_LockedArtifactPointsAtCheckoutAndHowToDeployElsewhere(t *testing.T) {
@@ -1306,7 +1306,7 @@ func TestRunE_WithManifest_LockedArtifactPointsAtCheckoutAndHowToDeployElsewhere
 
 	assert.Contains(t, stderr, "dr artifact code checkout")
 	assert.Contains(t, stderr, "To deploy this to another install, delete")
-	assert.True(t, wapi.Exists(tmp))
+	assert.True(t, wapi.Target{Dir: tmp}.Exists())
 	assert.FileExists(t, filepath.Join(tmp, manifest.FileName))
 }
 
@@ -1346,7 +1346,21 @@ func TestRunE_BareWithManifest_UsesTheWorkloadThatRunsTheArtifact(t *testing.T) 
 
 	assert.Contains(t, stderr, "Wrote ")
 	assert.FileExists(t, filepath.Join(tmp, manifest.FileName))
-	assert.True(t, wapi.Exists(tmp))
+	assert.True(t, wapi.Target{Dir: tmp}.Exists())
+}
+
+func TestRunE_BareWithManifest_NoWorkloadNamesTheEnvironmentsFile(t *testing.T) {
+	tmp := t.TempDir()
+
+	withFakeArtifact(t, func(id string) (*workload.Artifact, error) { return fakeLineageArtifact(id), nil })
+	withFakeFind(t)
+
+	cmd := newTestCmd(t, tmp, true, []string{"art-abc-123", "--with-manifest", "--env", "staging"})
+
+	_, stderr, err := runCapture(t, cmd)
+	require.NoError(t, err)
+
+	assert.Contains(t, stderr, "so no .datarobot.staging.yaml was written")
 }
 
 func TestRunE_BareWithManifest_NoWorkloadStillLinks(t *testing.T) {
@@ -1363,7 +1377,7 @@ func TestRunE_BareWithManifest_NoWorkloadStillLinks(t *testing.T) {
 	assert.Contains(t, stderr, "No workload runs artifact art-abc-123")
 	assert.Contains(t, stderr, "--workload-id")
 	assert.NoFileExists(t, filepath.Join(tmp, manifest.FileName))
-	assert.True(t, wapi.Exists(tmp), "an artifact that was never deployed can still be linked")
+	assert.True(t, wapi.Target{Dir: tmp}.Exists(), "an artifact that was never deployed can still be linked")
 }
 
 func TestRunE_BareWithManifest_SeveralWorkloadsStopBeforeLinking(t *testing.T) {
@@ -1382,7 +1396,7 @@ func TestRunE_BareWithManifest_SeveralWorkloadsStopBeforeLinking(t *testing.T) {
 	assert.Contains(t, err.Error(), "2 workloads run artifact art-abc-123")
 	assert.Contains(t, err.Error(), "68b0000000000000000000a1  first (running)")
 	assert.Contains(t, err.Error(), "68b0000000000000000000a2  second (stopped)")
-	assert.False(t, wapi.Exists(tmp), "choosing silently would write the wrong file, so nothing is linked")
+	assert.False(t, wapi.Target{Dir: tmp}.Exists(), "choosing silently would write the wrong file, so nothing is linked")
 }
 
 func TestRunE_WorkloadIDWithoutWithManifestIsRefused(t *testing.T) {
@@ -1396,7 +1410,7 @@ func TestRunE_WorkloadIDWithoutWithManifestIsRefused(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "--workload-id only applies with --with-manifest")
-	assert.False(t, wapi.Exists(tmp))
+	assert.False(t, wapi.Target{Dir: tmp}.Exists())
 }
 
 func TestRunE_WithManifest_WarnsWhenTheWorkloadRunsAnotherLineage(t *testing.T) {
@@ -1475,7 +1489,7 @@ func TestFinishInit_WriteFailureStillPrintsJSON(t *testing.T) {
 	var err error
 
 	out := captureStdout(t, func() {
-		err = finishInit(cmd, tmp, "", *fakeLineageArtifact("art-abc-123"), portable, outputformat.OutputFormatJSON)
+		err = finishInit(cmd, wapi.Target{Dir: tmp}, *fakeLineageArtifact("art-abc-123"), portable, outputformat.OutputFormatJSON)
 	})
 
 	require.ErrorContains(t, err, "could not write the manifest")
@@ -1544,7 +1558,7 @@ func TestRunE_WithManifest_EnvWritesTheEnvironmentsManifest(t *testing.T) {
 
 	assert.FileExists(t, filepath.Join(tmp, ".datarobot.staging.yaml"))
 	assert.NoFileExists(t, filepath.Join(tmp, manifest.FileName))
-	assert.Contains(t, stderr, "delete "+wapi.EnvDir(tmp, "staging")+" first")
+	assert.Contains(t, stderr, "delete "+wapi.Target{Dir: tmp, Env: "staging"}.StateDir()+" first")
 }
 
 func TestRunE_Env_NextStepNamesTheEnvironment(t *testing.T) {

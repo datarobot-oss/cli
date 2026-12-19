@@ -120,13 +120,13 @@ func setupRollbackDiscardScenarioWithPatchHook(t *testing.T, patchHook func(arti
 
 	// The artifact's codeRef still points at ver-remote, so Phase 1 detects
 	// drift against the stale config and fetches real remote state.
-	e, err := newWithDeps(s.dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: s.dir}, Options{Yes: true}, Deps{
 		Files: s.fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
 				return draftArtifact(id, catalogID, remoteVer), nil
 			},
-			// nil PatchFn is safe: the fake no-ops when the hook is unset.
+
 			PatchFn: patchHook,
 		},
 		Now: time.Now,
@@ -136,9 +136,9 @@ func setupRollbackDiscardScenarioWithPatchHook(t *testing.T, patchHook func(arti
 	t.Cleanup(func() { _ = e.Close() })
 
 	s.engine = e
-	s.rollDir = wapi.RollbackDir(s.dir)
+	s.rollDir = wapi.Target{Dir: s.dir}.RollbackDir()
 
-	cfg, err := os.ReadFile(wapi.ConfigPath(s.dir))
+	cfg, err := os.ReadFile(wapi.Target{Dir: s.dir}.ConfigPath())
 	require.NoError(t, err)
 
 	s.cfgBytes = cfg
@@ -200,7 +200,7 @@ func TestPhase7SaveConfigFailure_DiscardsRollback_NextRunNoFalseUploads(t *testi
 	// Fault: SaveConfig's atomic write fails (config.json is now a
 	// directory). SaveManifest has already run by the time the write is
 	// attempted, so the manifest advances while config stays stale.
-	replaceFileWithDir(t, wapi.ConfigPath(s.dir))
+	replaceFileWithDir(t, wapi.Target{Dir: s.dir}.ConfigPath())
 
 	_, err := s.engine.Execute(s.plan)
 
@@ -210,7 +210,7 @@ func TestPhase7SaveConfigFailure_DiscardsRollback_NextRunNoFalseUploads(t *testi
 
 	// The manifest DID advance (SaveManifest ran first): it records ver-new
 	// with the streamed upload hash for a.py and the remote hash for b.py.
-	manifest, err := wapi.LoadManifest(s.dir)
+	manifest, err := wapi.Target{Dir: s.dir}.LoadManifest()
 	require.NoError(t, err)
 
 	require.NotNil(t, manifest.SyncedVersionID)
@@ -236,7 +236,7 @@ func TestPhase7SaveConfigFailure_DiscardsRollback_NextRunNoFalseUploads(t *testi
 
 	// Restore config.json with its pre-sync bytes: in the real world the
 	// atomic write never landed, so the file keeps its old content.
-	cPath := wapi.ConfigPath(s.dir)
+	cPath := wapi.Target{Dir: s.dir}.ConfigPath()
 
 	require.NoError(t, os.RemoveAll(cPath))
 
@@ -245,7 +245,7 @@ func TestPhase7SaveConfigFailure_DiscardsRollback_NextRunNoFalseUploads(t *testi
 	// back with the G703 rationale.
 	require.NoError(t, os.WriteFile(cPath, s.cfgBytes, 0o644))
 
-	staleCfg, err := wapi.LoadConfig(s.dir)
+	staleCfg, err := wapi.Target{Dir: s.dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, staleCfg.LastSyncedVersionID)
@@ -265,7 +265,7 @@ func TestPhase7SaveConfigFailure_DiscardsRollback_NextRunNoFalseUploads(t *testi
 
 	// The codeRef now points at ver-new: run 1's PatchCodeRef succeeded
 	// before Phase 7 failed, so the artifact genuinely moved ahead.
-	e2, err := newWithDeps(s.dir, Options{Yes: true}, Deps{
+	e2, err := newWithDeps(wapi.Target{Dir: s.dir}, Options{Yes: true}, Deps{
 		Files: fake2,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -335,7 +335,7 @@ func TestPhase7SaveConfigFailure_DiscardsRollback_NextRunNoFalseUploads(t *testi
 	// one: the version mismatch makes every later sync detect drift and
 	// fetch the real remote, so the window self-heals at the first sync
 	// with actual work — which is what the leg below drives.
-	stillStaleCfg, err := wapi.LoadConfig(s.dir)
+	stillStaleCfg, err := wapi.Target{Dir: s.dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, stillStaleCfg.LastSyncedVersionID)
@@ -353,7 +353,7 @@ func TestPhase7SaveConfigFailure_DiscardsRollback_NextRunNoFalseUploads(t *testi
 
 	modifyFile(t, s.dir, "a.py", realWorkA)
 
-	e3, err := newWithDeps(s.dir, Options{Yes: true}, Deps{
+	e3, err := newWithDeps(wapi.Target{Dir: s.dir}, Options{Yes: true}, Deps{
 		Files: fake2,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -385,7 +385,7 @@ func TestPhase7SaveConfigFailure_DiscardsRollback_NextRunNoFalseUploads(t *testi
 	// Config must now converge to the version the manifest already records —
 	// the honest self-healing path: a sync with real work through Run(),
 	// never a forced Execute on an empty plan.
-	convergedCfg, err := wapi.LoadConfig(s.dir)
+	convergedCfg, err := wapi.Target{Dir: s.dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, convergedCfg.LastSyncedVersionID)
@@ -394,7 +394,7 @@ func TestPhase7SaveConfigFailure_DiscardsRollback_NextRunNoFalseUploads(t *testi
 
 	// Three-way consistency after convergence: manifest hash == server
 	// checksum for every file.
-	convergedManifest, err := wapi.LoadManifest(s.dir)
+	convergedManifest, err := wapi.Target{Dir: s.dir}.LoadManifest()
 	require.NoError(t, err)
 
 	serverFiles, err := fake2.AllFiles(catalogID, newVersion)
@@ -418,7 +418,7 @@ func TestPhase7SaveManifestFailure_DiscardsRollback(t *testing.T) {
 
 	// Fault: SaveManifest's atomic write fails (manifest.json is now a
 	// directory). Neither state file advances past this point.
-	replaceFileWithDir(t, filepath.Join(wapi.Dir(s.dir), "manifest.json"))
+	replaceFileWithDir(t, filepath.Join(wapi.Target{Dir: s.dir}.StateDir(), "manifest.json"))
 
 	_, err := s.engine.Execute(s.plan)
 
@@ -432,7 +432,7 @@ func TestPhase7SaveManifestFailure_DiscardsRollback(t *testing.T) {
 
 	// config.json must not have advanced — SaveConfig runs after the failed
 	// SaveManifest.
-	cfg, err := wapi.LoadConfig(s.dir)
+	cfg, err := wapi.Target{Dir: s.dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, cfg.LastSyncedVersionID)
@@ -454,7 +454,7 @@ func TestPhase7CleanSuccessDiscardsRollback(t *testing.T) {
 	assertNoRollbackDir(t, s.rollDir)
 
 	// The synced state must reflect the applied plan.
-	manifest, err := wapi.LoadManifest(s.dir)
+	manifest, err := wapi.Target{Dir: s.dir}.LoadManifest()
 	require.NoError(t, err)
 
 	assert.Equal(t, sha256Hex([]byte(s.newA)), manifest.Files["a.py"].Hash)
@@ -511,7 +511,7 @@ func TestPhase7DiscardFailure_AbortsBeforeStateWrites(t *testing.T) {
 		_ = os.Chmod(s.rollDir, 0o755)
 	})
 
-	preManifest, err := os.ReadFile(filepath.Join(wapi.Dir(s.dir), "manifest.json"))
+	preManifest, err := os.ReadFile(filepath.Join(wapi.Target{Dir: s.dir}.StateDir(), "manifest.json"))
 	require.NoError(t, err)
 
 	_, err = s.engine.Execute(s.plan)
@@ -522,13 +522,13 @@ func TestPhase7DiscardFailure_AbortsBeforeStateWrites(t *testing.T) {
 
 	// No state write may have happened: the manifest stays byte-identical to
 	// its pre-sync content, and config does not advance.
-	postManifest, err := os.ReadFile(filepath.Join(wapi.Dir(s.dir), "manifest.json"))
+	postManifest, err := os.ReadFile(filepath.Join(wapi.Target{Dir: s.dir}.StateDir(), "manifest.json"))
 	require.NoError(t, err)
 
 	assert.Equal(t, preManifest, postManifest,
 		"manifest.json must be untouched when Discard fails at Phase 7 entry")
 
-	cfg, err := wapi.LoadConfig(s.dir)
+	cfg, err := wapi.Target{Dir: s.dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, cfg.LastSyncedVersionID)

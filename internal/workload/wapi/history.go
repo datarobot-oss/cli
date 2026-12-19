@@ -37,15 +37,10 @@ type HistoryEntry map[string]any
 // SaveManifest, appends use O_APPEND rather than an atomic rename (which
 // would lose prior entries). The caller is responsible for serializing
 // concurrent writers via an external lock.
-func AppendHistory(projectDir string, entry HistoryEntry) error {
-	return AppendHistoryEnv(projectDir, "", entry)
-}
+func (t Target) AppendHistory(entry HistoryEntry) error {
+	path := t.historyPath()
 
-// AppendHistoryEnv is AppendHistory for one environment.
-func AppendHistoryEnv(projectDir, env string, entry HistoryEntry) error {
-	path := historyPath(projectDir, env)
-
-	if err := rotateIfNeeded(path, historyBackupPath(projectDir, env)); err != nil {
+	if err := rotateIfNeeded(path, t.historyBackupPath()); err != nil {
 		return err
 	}
 

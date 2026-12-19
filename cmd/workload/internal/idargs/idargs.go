@@ -255,7 +255,7 @@ func resolve(args []string, dir, env string) (Ref, error) {
 		id := strings.TrimSpace(args[0])
 		if id == "" {
 			return Ref{}, errors.New(
-				"the workload id is empty. Pass an id, or omit it to use " + manifest.FileName)
+				"the workload id is empty. Pass an id, or omit it to use " + manifest.FileNameFor(env))
 		}
 
 		return Ref{ID: id, Source: WorkloadIDSourceExplicit, Dir: dir, Env: env}, nil
