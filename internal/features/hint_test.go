@@ -53,3 +53,13 @@ func TestGatedCommandError_Message(t *testing.T) {
 		"unknown command: enclave\n\n\"enclave\" is behind a feature gate. To enable it:\n  export DATAROBOT_CLI_FEATURE_ENCLAVE=true",
 		err.Error())
 }
+
+// TestGatedFeatureError_Message pins the wording: it names what was asked for
+// and the env var that enables it.
+func TestGatedFeatureError_Message(t *testing.T) {
+	err := &GatedFeatureError{Feature: "dr auth login --oauth", Gate: GateOAuthLogin}
+
+	assert.Equal(t,
+		"dr auth login --oauth is behind a feature gate. To enable it:\n  export DATAROBOT_CLI_FEATURE_OAUTH_LOGIN=true",
+		err.Error())
+}
