@@ -30,6 +30,7 @@ import (
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
 	"github.com/datarobot/cli/internal/drapi"
+	"github.com/datarobot/cli/internal/features"
 	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/misc/reader"
 	"github.com/datarobot/cli/internal/outputformat"
@@ -463,7 +464,7 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 	// Auto-retrieve new credentials without prompting
 	viperx.Set(config.DataRobotAPIKey, "")
 
-	clientID := config.RequestedOAuthClientID(viperx.GetBool(config.OAuthModeKey))
+	clientID := requestedClientID()
 
 	err := SignIn(ctx, datarobotHost, clientID, LoginOptions{})
 	if err != nil {
@@ -496,6 +497,24 @@ func EnsureAuthenticated(ctx context.Context) bool { //nolint: cyclop
 	log.Info("Authentication successful")
 
 	return true
+}
+
+// requestedClientID returns the OAuth client for a sign-in that no flag drove,
+// or "" for an API key. DATAROBOT_CLI_OAUTH picks OAuth only while the
+// oauth-login gate is on; with the gate off it is ignored, with a warning. A
+// session already stored in the profile keeps its client either way, so a
+// sign-in from before the gate still refreshes.
+func requestedClientID() string {
+	useOAuth := viperx.GetBool(config.OAuthModeKey)
+
+	if useOAuth && !features.Enabled(features.GateOAuthLogin) {
+		log.Warn("Ignoring DATAROBOT_CLI_OAUTH: OAuth sign-in is behind a feature gate.",
+			"enable", features.EnvVarName(features.GateOAuthLogin)+"=true")
+
+		useOAuth = false
+	}
+
+	return config.RequestedOAuthClientID(useOAuth)
 }
 
 // SignIn runs the browser sign-in for host and stores the credentials in

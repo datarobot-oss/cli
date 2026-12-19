@@ -45,7 +45,7 @@ dr auth login
 | ------------------- | ------------------------------------------------------------------- |
 | `--no-browser`      | Print the login link instead of opening a browser (useful over SSH) |
 | `--timeout`         | How long to wait for the browser callback (default 5m)              |
-| `--oauth`           | Sign in with OAuth instead of getting an API key                    |
+| `--oauth`           | Sign in with OAuth instead of getting an API key (feature-gated)    |
 | `--oauth-client-id` | The OAuth client to sign in as (default `dr-cli`); needs `--oauth`  |
 
 **What happens:**
@@ -65,6 +65,14 @@ dr auth login
 > is part of the contract, so there is no fallback port.
 
 **OAuth sign-in (Agent Runtime Grid):**
+
+> [!NOTE]
+> The OAuth sign-in is behind a feature gate and is hidden from `--help` until you enable
+> it: `export DATAROBOT_CLI_FEATURE_OAUTH_LOGIN=true`. Without it, `--oauth`,
+> `--oauth-client-id` and `DATAROBOT_CLI_OAUTH` make `dr auth login` fail with that hint,
+> and other commands ignore `DATAROBOT_CLI_OAUTH` with a warning. A session you already
+> stored keeps refreshing. Do not confuse the two variables: `DATAROBOT_CLI_OAUTH` asks
+> for the OAuth sign-in; `DATAROBOT_CLI_FEATURE_OAUTH_LOGIN` only makes it available.
 
 Installs without API keys, such as the Agent Runtime Grid, sign the CLI in with OAuth.
 Pass `--oauth`. The CLI signs in as the client `dr-cli`; pass `--oauth-client-id` if

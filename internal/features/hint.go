@@ -68,3 +68,20 @@ func (e *GatedCommandError) Error() string {
 	return fmt.Sprintf("unknown command: %s\n\n%q is behind a feature gate. To enable it:\n  export %s=true",
 		e.Token, e.Path, EnvVarName(e.Gate))
 }
+
+// GatedFeatureError reports the use of a flag or setting hidden behind a
+// disabled feature gate, for a feature that is not a command of its own and so
+// cannot be filtered out of the command tree. It names the env var that
+// enables the feature, like GatedCommandError does for a command.
+type GatedFeatureError struct {
+	// Feature is what the user asked for, e.g. "dr auth login --oauth".
+	Feature string
+
+	// Gate is the name of the disabled gate.
+	Gate string
+}
+
+func (e *GatedFeatureError) Error() string {
+	return fmt.Sprintf("%s is behind a feature gate. To enable it:\n  export %s=true",
+		e.Feature, EnvVarName(e.Gate))
+}

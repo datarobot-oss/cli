@@ -18,11 +18,13 @@ import (
 	"context"
 	"io"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
+	"github.com/datarobot/cli/internal/features"
 	"github.com/datarobot/cli/internal/testutil"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -139,6 +141,9 @@ func TestOAuthClientID(t *testing.T) {
 			viperx.Reset()
 			t.Cleanup(viperx.Reset)
 
+			// With the gate on, the sign-in behaves as it did before it was gated.
+			t.Setenv(features.EnvVarName(features.GateOAuthLogin), "true")
+
 			for k, v := range tt.env {
 				t.Setenv(k, v)
 			}
@@ -159,6 +164,84 @@ func TestOAuthClientID(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// TestOAuthClientID_GateOff checks that every way into the OAuth sign-in
+// (--oauth, --oauth-client-id, DATAROBOT_CLI_OAUTH) is refused with the gate
+// hint while the gate is off, and that the API-key sign-in is unaffected.
+func TestOAuthClientID_GateOff(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		env     map[string]string
+		wantErr bool
+	}{
+		{name: "API key by default"},
+		{name: "env client alone is not oauth", env: map[string]string{"DATAROBOT_CLI_OAUTH_CLIENT_ID": "acme-cli"}},
+		{name: "oauth flag", args: []string{"--oauth"}, wantErr: true},
+		{name: "client flag alone", args: []string{"--oauth-client-id", "acme-cli"}, wantErr: true},
+		{name: "env picks oauth", env: map[string]string{"DATAROBOT_CLI_OAUTH": "true"}, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			viperx.Reset()
+			t.Cleanup(viperx.Reset)
+
+			t.Setenv(features.EnvVarName(features.GateOAuthLogin), "")
+
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+
+			_ = viperx.BindEnv(config.OAuthModeKey, "DATAROBOT_CLI_OAUTH")
+			_ = viperx.BindEnv(config.OAuthClientEnvKey, "DATAROBOT_CLI_OAUTH_CLIENT_ID")
+
+			cmd := Cmd()
+			require.NoError(t, cmd.Flags().Parse(tt.args))
+
+			got, err := oauthClientID(cmd)
+
+			if !tt.wantErr {
+				require.NoError(t, err)
+				assert.Empty(t, got)
+
+				return
+			}
+
+			var gated *features.GatedFeatureError
+
+			require.ErrorAs(t, err, &gated)
+			assert.Contains(t, err.Error(), "DATAROBOT_CLI_FEATURE_OAUTH_LOGIN=true")
+		})
+	}
+}
+
+// TestCmd_OAuthFlagsFollowGate checks that the OAuth flags and their help text
+// show only when the gate is on. The flags stay registered either way, so a
+// gate-off use reaches the hint instead of cobra's bare "unknown flag".
+func TestCmd_OAuthFlagsFollowGate(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(map[bool]string{false: "gate off", true: "gate on"}[enabled], func(t *testing.T) {
+			value := ""
+			if enabled {
+				value = "true"
+			}
+
+			t.Setenv(features.EnvVarName(features.GateOAuthLogin), value)
+
+			cmd := Cmd()
+
+			for _, name := range []string{oauthFlag, oauthClientIDFlag} {
+				flag := cmd.Flags().Lookup(name)
+				require.NotNil(t, flag, "--%s stays registered", name)
+				assert.Equal(t, !enabled, flag.Hidden, "--%s hidden only while the gate is off", name)
+			}
+
+			assert.Equal(t, enabled, strings.Contains(cmd.Long, "--oauth"),
+				"the long help mentions --oauth only while the gate is on")
 		})
 	}
 }
