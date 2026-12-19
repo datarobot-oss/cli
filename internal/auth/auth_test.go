@@ -29,6 +29,7 @@ import (
 	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
+	"github.com/datarobot/cli/internal/features"
 	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/testutil"
 	"github.com/spf13/cobra"
@@ -1149,4 +1150,42 @@ func TestEnsureAuthenticatedE_NilOnSuccess(t *testing.T) {
 	cmd.SetContext(context.Background())
 
 	assert.NoError(t, EnsureAuthenticatedE(cmd, nil))
+}
+
+// TestRequestedClientID checks which client a sign-in that no flag drove, such
+// as the one EnsureAuthenticated starts, uses: DATAROBOT_CLI_OAUTH picks OAuth
+// only while the oauth-login gate is on, and a stored session keeps its client
+// either way.
+func TestRequestedClientID(t *testing.T) {
+	tests := []struct {
+		name    string
+		gate    string
+		oauth   bool
+		session bool
+		want    string
+	}{
+		{name: "env oauth, gate on", gate: "true", oauth: true, want: config.DefaultOAuthClientID},
+		{name: "env oauth, gate off", oauth: true, want: ""},
+		{name: "no env, gate on", gate: "true", want: ""},
+		{name: "stored session, gate off", session: true, want: "stored-cli"},
+		{name: "env oauth and stored session, gate off", oauth: true, session: true, want: "stored-cli"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			viperx.Reset()
+			t.Cleanup(viperx.Reset)
+
+			t.Setenv(features.EnvVarName(features.GateOAuthLogin), tt.gate)
+
+			viperx.Set(config.OAuthModeKey, tt.oauth)
+
+			if tt.session {
+				viperx.Set(config.OAuthTokenEndpointKey, "https://grid.example.com/oauth2/token")
+				viperx.Set(config.OAuthClientIDKey, "stored-cli")
+			}
+
+			assert.Equal(t, tt.want, requestedClientID())
+		})
+	}
 }

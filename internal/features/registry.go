@@ -25,6 +25,7 @@ import (
 // registered below — a typo can no longer silently hide a command.
 const (
 	GateEnclave        = "enclave"
+	GateOAuthLogin     = "oauth-login"
 	GatePipeline       = "pipeline"
 	GatePlatformDoctor = "platform-doctor"
 	GateWorkloadAlpha  = "workload-alpha"
@@ -93,6 +94,15 @@ var gates = map[string]Gate{
 		Stage:       StageAlpha,
 		Since:       "v0.7.0",
 		Description: "Enclave (outpost) management commands",
+	},
+
+	// Unlike the others, this gate hides flags, not a command: dr auth login
+	// stays visible, and its --oauth flags check the gate at run time.
+	GateOAuthLogin: {
+		Name:        GateOAuthLogin,
+		Stage:       StageAlpha,
+		Since:       "unreleased",
+		Description: "dr auth login --oauth, the OAuth sign-in for installs without API keys",
 	},
 
 	GatePipeline: {

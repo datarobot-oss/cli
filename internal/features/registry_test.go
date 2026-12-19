@@ -25,14 +25,14 @@ import (
 // stable because users enable them via DATAROBOT_CLI_FEATURE_<NAME>.
 func TestRegistry_SeededGates(t *testing.T) {
 	gates := AllGates()
-	require.Len(t, gates, 4)
+	require.Len(t, gates, 5)
 
 	names := make([]string, 0, len(gates))
 	for _, gate := range gates {
 		names = append(names, gate.Name)
 	}
 
-	assert.Equal(t, []string{"enclave", "pipeline", "platform-doctor", "workload-alpha"}, names,
+	assert.Equal(t, []string{"enclave", "oauth-login", "pipeline", "platform-doctor", "workload-alpha"}, names,
 		"AllGates must be sorted by name")
 
 	for _, gate := range gates {
