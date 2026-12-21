@@ -78,6 +78,12 @@
       "description": "AI agent design, coding, and deployment assistant",
       "versions": [
         {
+          "version": "0.1.20",
+          "url": "opencode/opencode-0.1.20.tar.xz",
+          "sha256": "e601139b9983ce81b60ee4f75bab09d7f36fbf2f67471095b94f39c30bcb2918",
+          "releaseDate": "2026-12-21"
+        },
+        {
           "version": "0.1.19",
           "url": "opencode/opencode-0.1.19.tar.xz",
           "sha256": "a424368c0b3a79d1f937fe97d2dac07514d000ee796649f20a594a48eb1e3009",
