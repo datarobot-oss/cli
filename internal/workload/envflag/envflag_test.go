@@ -77,3 +77,27 @@ func TestGet_RefusesDefaultAndNamesTheFlagAndTheVariable(t *testing.T) {
 	require.ErrorContains(t, err, "omit --env")
 	require.ErrorContains(t, err, "unset DATAROBOT_CLI_WORKLOAD_ENV")
 }
+
+func TestGetFlag_IgnoresTheVariable(t *testing.T) {
+	t.Setenv("DATAROBOT_CLI_WORKLOAD_ENV", "prod")
+
+	got, err := GetFlag(newCmd(t))
+
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestGetFlag_ReadsTheFlag(t *testing.T) {
+	t.Setenv("DATAROBOT_CLI_WORKLOAD_ENV", "prod")
+
+	got, err := GetFlag(newCmd(t, "--env", "staging"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "staging", got)
+}
+
+func TestGetFlag_RefusesAnInvalidName(t *testing.T) {
+	_, err := GetFlag(newCmd(t, "--env", "../x"))
+
+	assert.ErrorContains(t, err, `invalid environment name "../x"`)
+}

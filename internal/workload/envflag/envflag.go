@@ -47,6 +47,15 @@ func Add(cmd *cobra.Command) {
 	_ = viperx.BindEnv(key, VarName)
 }
 
+// AddPersistent registers --env on a parent command, so every subcommand takes
+// it. It does not bind DATAROBOT_CLI_WORKLOAD_ENV: a command that edits files
+// reads the flag alone, through GetFlag, so a variable set for workload
+// commands never redirects its writes.
+func AddPersistent(cmd *cobra.Command) {
+	cmd.PersistentFlags().String(FlagName, "",
+		"Environment: use .env.<name> instead of .env, falling back to .env when .env.<name> does not exist.")
+}
+
 // Get returns the environment the command was asked for, "" for the default.
 // The flag wins over the variable, and an invalid name is refused here, before
 // any command touches the disk.
@@ -58,6 +67,20 @@ func Get(cmd *cobra.Command) (string, error) {
 
 	if env == "" {
 		env = viperx.GetString(key)
+	}
+
+	if err := manifest.ValidateEnv(env); err != nil {
+		return "", err
+	}
+
+	return env, nil
+}
+
+// GetFlag is Get for a command that ignores DATAROBOT_CLI_WORKLOAD_ENV.
+func GetFlag(cmd *cobra.Command) (string, error) {
+	env, err := cmd.Flags().GetString(FlagName)
+	if err != nil {
+		return "", fmt.Errorf("cannot read --%s: %w", FlagName, err)
 	}
 
 	if err := manifest.ValidateEnv(env); err != nil {

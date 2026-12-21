@@ -286,6 +286,22 @@ Error: required variable DATABASE_URL is not set
 - CI/CD pipeline checks.
 - Troubleshoot application startup issues.
 
+## Several environments
+
+Use `--env <name>` on any `dr dotenv` subcommand to work on `.env.<name>` instead of `.env`.
+
+```bash
+dr dotenv setup --env staging
+dr dotenv validate --env staging
+```
+
+- A read uses `.env.<name>` when it exists and falls back to `.env`.
+- The first write copies `.env` into `.env.<name>`. `.env` is never changed.
+- A name is 1 to 32 lowercase letters, digits, `-`, or `_`, and `default` is reserved.
+- The flag has no variable form. `DATAROBOT_CLI_WORKLOAD_ENV` selects an environment for `dr workload` commands only.
+
+To load the file when you run a task, set `ENV`. `ENV=staging task deploy` loads `.env`, then `.env.staging`.
+
 ## File structure
 
 ### .env.template
