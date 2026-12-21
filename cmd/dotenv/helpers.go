@@ -22,7 +22,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/datarobot/cli/internal/envbuilder"
+	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/repo"
+	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/tui"
 )
 
@@ -66,14 +68,19 @@ func ensureInRepoWithDotenv(env string, forWrite bool) (string, error) {
 		fmt.Println("   Your AI application needs a '.env' file to store settings like API keys.")
 		fmt.Println()
 		fmt.Println("🔧 How to fix this:")
-		fmt.Println("   Run " + tui.InfoStyle.Render("dr dotenv setup") + " to create the configuration file.")
+		fmt.Println("   Run " + tui.InfoStyle.Render("dr dotenv setup"+manifest.EnvFlag(env)) + " to create the configuration file.")
 		fmt.Println("   This will guide you through setting up all required settings.")
 
 		return "", errors.New("'.env' file does not exist.")
 	}
 
 	if forWrite {
-		return dotenvPath(repoRoot, env, true)
+		path, err := dotenvPath(repoRoot, env, true)
+		if err != nil {
+			log.Error(err)
+		}
+
+		return path, err
 	}
 
 	return dotenv, nil

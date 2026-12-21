@@ -15,6 +15,7 @@
 package dotenv
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,9 +52,49 @@ func dotenvPath(root, env string, forWrite bool) (string, error) {
 		return "", fmt.Errorf("cannot read %s to seed %s: %w", shared, named, err)
 	}
 
+	info, err := os.Stat(shared)
+	if err != nil {
+		return "", fmt.Errorf("cannot read %s to seed %s: %w", shared, named, err)
+	}
+
 	if err := fsutil.AtomicWriteFile(named, data); err != nil {
 		return "", fmt.Errorf("cannot create %s: %w", named, err)
 	}
 
+	// AtomicWriteFile gives a new file the default mode, and .env may be tighter.
+	if err := os.Chmod(named, info.Mode().Perm()); err != nil {
+		return "", fmt.Errorf("cannot set the mode of %s: %w", named, err)
+	}
+
 	return named, nil
+}
+
+// dotenvPathForEdit is dotenvPath for a write that can end without saving, such
+// as an editor that is closed. When the call seeds .env.<env>, the returned
+// function removes the copy again if it is still unchanged, so quitting leaves
+// no snapshot that would stop later reads from following .env.
+func dotenvPathForEdit(root, env string) (string, func(), error) {
+	named := filepath.Join(root, ".env."+env)
+	seeding := env != "" && !fsutil.FileExists(named)
+
+	path, err := dotenvPath(root, env, true)
+	if err != nil {
+		return "", nil, err
+	}
+
+	if !seeding {
+		return path, func() {}, nil
+	}
+
+	if seed, err := os.ReadFile(path); err == nil {
+		return path, func() { removeIfUnchanged(path, seed) }, nil
+	}
+
+	return path, func() {}, nil
+}
+
+func removeIfUnchanged(path string, seed []byte) {
+	if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, seed) {
+		_ = os.Remove(path)
+	}
 }

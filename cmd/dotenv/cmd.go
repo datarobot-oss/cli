@@ -62,6 +62,16 @@ Manage your '.env' file and application configuration:
 	return cmd
 }
 
+// authenticateIfEnvIsValid refuses a bad --env before the authentication
+// pre-run can start a login.
+func authenticateIfEnvIsValid(cmd *cobra.Command, args []string) error {
+	if _, err := envflag.GetFlag(cmd); err != nil {
+		return err
+	}
+
+	return auth.EnsureAuthenticatedE(cmd, args)
+}
+
 var EditCmd = &cobra.Command{
 	Use:   "edit",
 	Short: "📝 Edit '.env' file using built-in editor",
@@ -77,10 +87,12 @@ var EditCmd = &cobra.Command{
 			return err
 		}
 
-		dotenvFile, err := dotenvPath(cwd, env, true)
+		dotenvFile, discardSeed, err := dotenvPathForEdit(cwd, env)
 		if err != nil {
 			return err
 		}
+
+		defer discardSeed()
 
 		dotenvFileLines, contents := readDotenvFile(dotenvFile)
 		// Use ParseVariablesOnly to avoid auto-populating values during manual editing
@@ -125,7 +137,7 @@ This wizard will help you:
   4. Validate your configuration
 
 💡 Perfect for first-time setup or when adding new integrations.`,
-	PreRunE: auth.EnsureAuthenticatedE,
+	PreRunE: authenticateIfEnvIsValid,
 
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		outputDir, _ := cmd.Flags().GetString("output")
@@ -171,10 +183,12 @@ This wizard will help you:
 			}
 		}
 
-		dotenvFile, err := dotenvPath(repositoryRoot, env, true)
+		dotenvFile, discardSeed, err := dotenvPathForEdit(repositoryRoot, env)
 		if err != nil {
 			return err
 		}
+
+		defer discardSeed()
 
 		showAllPrompts, _ := cmd.Flags().GetBool("all")
 		// Merge --yes and DATAROBOT_CLI_NON_INTERACTIVE via the shared helper so the
@@ -297,7 +311,7 @@ This command will:
   • Preserve your existing custom settings
 
 💡 Use this when your credentials expire or you need to refresh your connection.`,
-	PreRunE: auth.EnsureAuthenticatedE,
+	PreRunE: authenticateIfEnvIsValid,
 
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		env, err := envflag.GetFlag(cmd)
