@@ -526,6 +526,10 @@ func TestConfigReadWrite(t *testing.T) {
 }
 ```
 
+### Isolation
+
+Tests must not depend on your shell or your config. Clear or set credential and endpoint env vars with `t.Setenv`, point the config directory at `t.TempDir()`, and change into a temp directory with `t.Chdir` when paths are relative to the working directory. Each test sets the inputs it needs itself.
+
 ### TUI tests
 
 Using [teatest](https://github.com/charmbracelet/x/tree/main/exp/teatest):
