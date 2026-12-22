@@ -27,6 +27,7 @@ import (
 
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
+	"github.com/datarobot/cli/internal/features"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -170,6 +171,8 @@ func TestOAuthLogin_FailedCallbackEndsWait(t *testing.T) {
 }
 
 func TestOAuthLogin_UnknownClient(t *testing.T) {
+	t.Setenv(features.EnvVarName(features.GateOAuthLogin), "true")
+
 	hydra := newFakeHydra(t)
 
 	_, err := startOAuthLogin(context.Background(), hydra.URL, "dr-cli")
@@ -177,6 +180,23 @@ func TestOAuthLogin_UnknownClient(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `no OAuth client "dr-cli"`)
 	assert.Contains(t, err.Error(), "--oauth-client-id")
+}
+
+// TestOAuthLogin_UnknownClientGateOff checks the message for a stored session
+// whose client the install no longer knows, while the oauth-login gate is off:
+// --oauth-client-id is hidden and refused then, so the message must send the
+// user to the gate first and to the API-key login as the way out.
+func TestOAuthLogin_UnknownClientGateOff(t *testing.T) {
+	t.Setenv(features.EnvVarName(features.GateOAuthLogin), "")
+
+	hydra := newFakeHydra(t)
+
+	_, err := startOAuthLogin(context.Background(), hydra.URL, "dr-cli")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `no OAuth client "dr-cli"`)
+	assert.Contains(t, err.Error(), "DATAROBOT_CLI_FEATURE_OAUTH_LOGIN=true")
+	assert.Contains(t, err.Error(), "dr auth logout")
 }
 
 func TestOAuthLogin_NoDiscovery(t *testing.T) {
