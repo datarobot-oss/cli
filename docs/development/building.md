@@ -528,7 +528,7 @@ func TestConfigReadWrite(t *testing.T) {
 
 ### Isolation
 
-Tests must not depend on your shell or your config. Clear or set credential and endpoint env vars with `t.Setenv`, point the config directory at `t.TempDir()`, and change into a temp directory with `t.Chdir` when paths are relative to the working directory. Each test sets the inputs it needs itself.
+Tests must not depend on your shell or your config. Call `testutil.IsolateAmbientState(t, t.TempDir())` first in any test or suite setup that reads credentials, profiles, or the config directory. It clears the DataRobot credential and profile env vars and points `HOME` and the XDG config at the temp dir. A test that needs a credential sets it with `t.Setenv` itself. Change into a temp directory with `t.Chdir` when paths are relative to the working directory.
 
 ### TUI tests
 
