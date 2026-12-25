@@ -75,6 +75,8 @@ func TestCmd_MissingWorkloadChoices(t *testing.T) {
 		{name: "closed stdin", input: "", want: answered{choice: up.MissingCancel}},
 		{name: "unknown answer", input: "yes\n", want: answered{choice: up.MissingCancel}},
 		{name: "no name and no profile", input: "1\n\n", want: answered{choice: up.MissingCancel}},
+		{name: "choice without enter", input: "2", want: answered{choice: up.MissingCancel}},
+		{name: "name without enter", input: "1\nqa", want: answered{choice: up.MissingCancel}},
 	}
 
 	for _, tc := range cases {

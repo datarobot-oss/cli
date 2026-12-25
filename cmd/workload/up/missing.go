@@ -63,8 +63,8 @@ func askMissing(cmd *cobra.Command, nonInteractive bool, stdin *bufio.Reader) fu
 }
 
 // askEnvName asks for the new environment's name. An empty line takes the
-// suggestion, and the result is "" when there is none or stdin ended with
-// nothing typed.
+// suggestion, and the result is "" when there is none or the line was not
+// entered.
 func askEnvName(cmd *cobra.Command, stdin *bufio.Reader, dir string) string {
 	suggested := suggestEnvName(dir)
 
@@ -94,10 +94,13 @@ func suggestEnvName(dir string) string {
 	return name
 }
 
-// readLine returns the next line without its surrounding space. ok is false when
-// stdin ended or failed with nothing typed.
+// readLine returns the next line without its surrounding space. ok is false, and
+// the line is "", unless Enter ended it: text followed by Ctrl-D is no answer.
 func readLine(stdin *bufio.Reader) (string, bool) {
 	line, err := stdin.ReadString('\n')
+	if err != nil {
+		return "", false
+	}
 
-	return strings.TrimSpace(line), err == nil || line != ""
+	return strings.TrimSpace(line), true
 }
