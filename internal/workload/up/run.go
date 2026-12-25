@@ -99,7 +99,7 @@ type Options struct {
 	// ChooseMissing is asked once when the install does not have the file's
 	// workloadId: it gets the id and the manifest path, and returns what to do,
 	// with the environment name for MissingNewEnv. Nil recreates the workload,
-	// which is what a run with nobody to ask does.
+	// which is what a run with nobody to ask does. A dry run never asks.
 	ChooseMissing func(workloadID, path string) (MissingChoice, string)
 
 	// NonInteractive forbids prompting. With no manifest the setup answers

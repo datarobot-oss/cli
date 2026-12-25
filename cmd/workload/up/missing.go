@@ -59,7 +59,8 @@ func askMissing(cmd *cobra.Command, nonInteractive bool, stdin *bufio.Reader) fu
 	}
 }
 
-// askEnvName asks for the new environment's name, "" when none was given.
+// askEnvName asks for the new environment's name. An empty answer takes the
+// suggestion, which is "" when there is none.
 func askEnvName(cmd *cobra.Command, stdin *bufio.Reader, dir string) string {
 	suggested := suggestEnvName(dir)
 
@@ -88,8 +89,8 @@ func suggestEnvName(dir string) string {
 	return name
 }
 
-// readLine returns the next line without its surrounding space, "" when stdin
-// cannot be read.
+// readLine returns the next line without its surrounding space, or what was read
+// of it before stdin ended or failed.
 func readLine(stdin *bufio.Reader) string {
 	line, _ := stdin.ReadString('\n')
 

@@ -29,8 +29,8 @@ type Drift struct {
 }
 
 // CompareManifests reads the manifests at from and to and reports how to
-// differs from from. Values are compared as written, with no $VAR expansion, and
-// neither file has to be ready to deploy.
+// differs from from. Both are compiled first, so two spellings of one value
+// match. $VAR is not expanded, and neither file has to be ready to deploy.
 func CompareManifests(from, to string) (Drift, error) {
 	before, err := comparableDoc(from)
 	if err != nil {

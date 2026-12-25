@@ -34,8 +34,9 @@ func (l Live) Portable() (Live, int, bool) {
 	return portable, reset, dropped > 0
 }
 
-// Comparable is the payload without the ids an install issues: the workload
-// binding, which Compile already lifted out, and every credential id.
+// Comparable is the payload as two environments compare it: without the workload
+// binding, which Compile already lifted out, and with every credential id put
+// back to the placeholder.
 func (c *Compiled) Comparable() (map[string]any, error) {
 	doc, err := c.decode()
 	if err != nil {

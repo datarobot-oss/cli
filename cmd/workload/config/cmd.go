@@ -131,7 +131,7 @@ what this command is built not to do.
 
 --diff compares the manifest of --env (the default environment without it)
 with another one and writes nothing. It skips workloadId and credential ids,
-and prints only "changed" or "set" for an environment variable value.
+and prints only "set", "changed" or "removed" for an environment variable value.
 
 A secret is re-sent without being compared. The platform never returns a
 stored value, so nothing can tell a rotated key from an untouched one, and a
