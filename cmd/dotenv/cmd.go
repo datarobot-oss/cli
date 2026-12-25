@@ -21,7 +21,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/datarobot/cli/internal/auth"
 	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/config/viperx"
 	"github.com/datarobot/cli/internal/envbuilder"
@@ -113,7 +112,7 @@ This wizard will help you:
   4. Validate your configuration
 
 💡 Perfect for first-time setup or when adding new integrations.`,
-	PreRunE: auth.EnsureAuthenticatedE,
+	PreRunE: ensureAuthenticatedForDotenv,
 
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		outputDir, _ := cmd.Flags().GetString("output")
@@ -272,7 +271,7 @@ This command will:
   • Preserve your existing custom settings
 
 💡 Use this when your credentials expire or you need to refresh your connection.`,
-	PreRunE: auth.EnsureAuthenticatedE,
+	PreRunE: ensureAuthenticatedForDotenv,
 
 	RunE: func(_ *cobra.Command, _ []string) error {
 		dotenv, err := ensureInRepoWithDotenv()
