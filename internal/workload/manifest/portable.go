@@ -34,6 +34,19 @@ func (l Live) Portable() (Live, int, bool) {
 	return portable, reset, dropped > 0
 }
 
+// Comparable is the payload without the ids an install issues: the workload
+// binding, which Compile already lifted out, and every credential id.
+func (c *Compiled) Comparable() (map[string]any, error) {
+	doc, err := c.decode()
+	if err != nil {
+		return nil, err
+	}
+
+	resetCredentialIDs(doc)
+
+	return doc, nil
+}
+
 // dropEndpointVar removes DATAROBOT_ENDPOINT from every environment variable list under node.
 func dropEndpointVar(node any) int {
 	dropped := 0

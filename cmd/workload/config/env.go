@@ -27,9 +27,9 @@ import (
 // that has no environment in its name.
 const defaultEnvName = "default"
 
-// copySource resolves a --copy-from value: a path to a manifest, or the name of
-// an environment in this project, with "default" for .datarobot.yaml.
-func copySource(dir, from string) (string, error) {
+// manifestSource resolves the value of flag: a path to a manifest, or the name
+// of an environment in this project, with "default" for .datarobot.yaml.
+func manifestSource(flag, dir, from string) (string, error) {
 	if fsutil.FileExists(from) {
 		return from, nil
 	}
@@ -40,12 +40,12 @@ func copySource(dir, from string) (string, error) {
 	}
 
 	if err := manifest.ValidateEnv(env); err != nil {
-		return "", fmt.Errorf("--copy-from %q is neither a file nor a valid environment name: %w", from, err)
+		return "", fmt.Errorf("%s %q is neither a file nor a valid environment name: %w", flag, from, err)
 	}
 
 	path := manifest.PathFor(dir, env)
 	if !fsutil.FileExists(path) {
-		return "", fmt.Errorf("--copy-from %q: no file of that name and no %s in %s", from, manifest.FileNameFor(env), dir)
+		return "", fmt.Errorf("%s %q: no file of that name and no %s in %s", flag, from, manifest.FileNameFor(env), dir)
 	}
 
 	return path, nil
@@ -58,7 +58,7 @@ func createEnvironment(dir, env, from string) (string, error) {
 		return "", errors.New("--copy-from creates an environment, so it needs --env <name>")
 	}
 
-	src, err := copySource(dir, from)
+	src, err := manifestSource("--copy-from", dir, from)
 	if err != nil {
 		return "", err
 	}

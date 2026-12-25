@@ -96,6 +96,12 @@ type Options struct {
 	// default environment, .datarobot.yaml.
 	Target wapi.Target
 
+	// ChooseMissing is asked once when the install does not have the file's
+	// workloadId: it gets the id and the manifest path, and returns what to do,
+	// with the environment name for MissingNewEnv. Nil recreates the workload,
+	// which is what a run with nobody to ask does.
+	ChooseMissing func(workloadID, path string) (MissingChoice, string)
+
 	// NonInteractive forbids prompting. With no manifest the setup answers
 	// itself from the project, the way `dr workload config --yes` does, and
 	// writes the file before the deploy reads it.
@@ -222,6 +228,11 @@ type Result struct {
 	// follow-up command could not find it.
 	ProjectDir string
 
+	// Environment is the named environment the run acted in, "" for the
+	// default. It differs from Options.Target.Env when the run moved to a new
+	// environment.
+	Environment string
+
 	// Env is what --sync-env did to the manifest before
 	// the plan was computed, zero when neither was asked for. The counts
 	// travel because a rotation is the one edit the plan cannot show: it
@@ -290,7 +301,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 	// with the file costs nothing there either.
 	loaded, useCaseID, err := withUseCase(loaded, opts.UseCaseID)
 	if err != nil {
-		return Result{ProjectDir: loaded.Target.Dir, Env: loaded.Env}, err
+		return Result{ProjectDir: loaded.Target.Dir, Environment: loaded.Target.Env, Env: loaded.Env}, err
 	}
 
 	// What a failure between here and the plan still has to report. The
@@ -300,10 +311,11 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 	// that dropped it would let the next bare run call the workload up to date
 	// while it goes on serving the old value.
 	early := Result{
-		WorkloadID: loaded.WorkloadID(),
-		ProjectDir: loaded.Target.Dir,
-		Env:        loaded.Env,
-		UseCaseID:  useCaseID,
+		WorkloadID:  loaded.WorkloadID(),
+		ProjectDir:  loaded.Target.Dir,
+		Environment: loaded.Target.Env,
+		Env:         loaded.Env,
+		UseCaseID:   useCaseID,
 	}
 
 	live, err := lookSettled(ctx, loaded.WorkloadID(), opts)
@@ -340,9 +352,10 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		// acted. Seeding it from the plan reported a mutation for every run
 		// that failed before attempting one, including the two returns just
 		// below this. What was wanted stays readable under plan.action.
-		Action:     ActionUnchanged,
-		Locked:     live.Locked,
-		ProjectDir: loaded.Target.Dir,
+		Action:      ActionUnchanged,
+		Locked:      live.Locked,
+		ProjectDir:  loaded.Target.Dir,
+		Environment: loaded.Target.Env,
 		// What the .env flags did before any of this, so a run that re-sent a
 		// secret and found nothing else to do can say so: that edit changes no
 		// file and appears in no plan.
@@ -1089,6 +1102,14 @@ func load(opts Options) (Loaded, error) {
 		if _, _, err := withUseCase(loaded, opts.UseCaseID); err != nil {
 			return loaded, err
 		}
+
+		loaded, err = opts.resolveMissing(loaded)
+		if err != nil {
+			return loaded, err
+		}
+
+		// What --sync-env reports has to name the file the answer picked.
+		opts.Target = loaded.Target
 
 		return opts.editEnv(loaded)
 	}
