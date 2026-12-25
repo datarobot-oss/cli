@@ -19,6 +19,7 @@ package up
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -283,6 +284,12 @@ after the plan is printed and deploys only on yes; when the run is
 non-interactive it is suppressed and behaves as if it was not given. To look
 without touching, --dry-run --diff is the combination.
 
+When the install does not have the file's workloadId, an interactive run asks
+what to do: copy the file to a new environment and leave this one as it is,
+deploy a new workload and write its ID into this file, or cancel. A copy with
+credential references stops there and names the commands that finish it. A
+non-interactive run, or --dry-run, asks nothing and plans a new workload.
+
 A workload that is not ready to be deployed onto is dealt with rather than
 refused. One still starting or stopping is waited out and then re-read, so the
 plan is built against where it landed, and so is one already being rolled onto
@@ -475,6 +482,7 @@ func run(cmd *cobra.Command, f flags, poll pollflags.Set, format outputformat.Ou
 	// nothing at all.
 	result, runErr := runFn(cmd.Context(), up.Options{
 		Target:         wapi.Target{Dir: dir, Env: env},
+		ChooseMissing:  askMissing(cmd, nonInteractive, stdin),
 		NonInteractive: nonInteractive,
 		DryRun:         f.dryRun,
 		Diff:           f.diff,
@@ -520,6 +528,10 @@ func run(cmd *cobra.Command, f flags, poll pollflags.Set, format outputformat.Ou
 	})
 
 	*facts = runFacts{synced: result.Sync, useCaseRequested: result.UseCaseID != ""}
+
+	// Every command suggested from here on has to name the environment the run
+	// ended in, which the missing-workload question can change.
+	f.env = cmp.Or(result.Environment, f.env)
 
 	return pointToDoctor(report(cmd, f, format, result, runErr), result)
 }
@@ -577,10 +589,10 @@ func doctorExplains(httpErr *drapi.HTTPError) bool {
 // decline, the interrupt explained, and the result rendered when there is one
 // worth showing.
 func report(cmd *cobra.Command, f flags, format outputformat.OutputFormat, result up.Result, runErr error) error {
-	if errors.Is(runErr, up.ErrDeclined) {
-		// The gate said no. Nothing was deployed, so there is no endpoint to
-		// print and no envelope to emit: falling through to render would
-		// print the endpoint of a workload this run deliberately left alone.
+	if errors.Is(runErr, up.ErrDeclined) || errors.Is(runErr, up.ErrEnvCreated) {
+		// Nothing was deployed, so there is no endpoint to print and no envelope
+		// to emit: falling through to render would print the endpoint of a
+		// workload this run deliberately left alone.
 		// A secret --sync-env re-sent before the plan was shown is in the
 		// store all the same, and the warning about it stands.
 		warnSecretStillServing(cmd.ErrOrStderr(), result, f)

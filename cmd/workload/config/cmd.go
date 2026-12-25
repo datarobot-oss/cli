@@ -97,6 +97,7 @@ type flags struct {
 	yes        bool
 	syncEnv    bool
 	copyFrom   string
+	diff       string
 	answers    wizard.Answers
 }
 
@@ -128,6 +129,10 @@ running workload needs. It is opt-in because .env is your local copy and is
 allowed to drift: a deploy that silently picked up whatever it grew since is
 what this command is built not to do.
 
+--diff compares the manifest of --env (the default environment without it)
+with another one and writes nothing. It skips workloadId and credential ids,
+and prints only "set", "changed" or "removed" for an environment variable value.
+
 A secret is re-sent without being compared. The platform never returns a
 stored value, so nothing can tell a rotated key from an untouched one, and a
 run that reported "no change" for a key you had just rotated would be worse
@@ -144,6 +149,7 @@ The Dockerfile track needs no flags at all when ./Dockerfile exists.
 
 Examples:
   dr workload config
+  dr workload config --env staging --diff default
   dr workload config --yes --name my-app
   dr workload config --yes --build-mode image --image registry/team/app:v1
   dr workload config --yes --build-mode generated \
@@ -177,6 +183,7 @@ Examples:
 			"bound":         f.answers.WorkloadID != "",
 			"spec_file":     f.specFile != "",
 			"sync_env":      f.syncEnv,
+			"diff":          f.diff != "",
 			"dry_run":       f.dryRun,
 			"output_format": string(outputFormat),
 		}
@@ -192,6 +199,9 @@ func addFlags(cmd *cobra.Command, f *flags) {
 		"With --env, create .datarobot.<env>.yaml from another environment (its name, or default) or from a "+
 			"manifest file. The copy has no workloadId and unfinished credential references; run --sync-env "+
 			"against the install it targets to finish them.")
+	cmd.Flags().StringVar(&f.diff, "diff", "",
+		"Compare the manifest of --env with another environment (its name, or default) or with a manifest "+
+			"file, and write nothing.")
 	// Not the --yes of `dr dotenv setup`, which invents an answer for
 	// everything it was not given. Here the flags are the answers, and the
 	// only guessing is what the project directory can be read for, so the
@@ -270,6 +280,10 @@ func checkFlags(cmd *cobra.Command, f flags) (string, error) {
 		return "", err
 	}
 
+	if err := checkDiffFlags(cmd, f); err != nil {
+		return "", err
+	}
+
 	if err := checkSourceFlags(cmd, f); err != nil {
 		return "", err
 	}
@@ -290,6 +304,10 @@ func run(cmd *cobra.Command, f flags, format outputformat.OutputFormat) error {
 	dir, err := idargs.ProjectDir(f.dir)
 	if err != nil {
 		return err
+	}
+
+	if f.diff != "" {
+		return diffEnvironment(cmd, dir, env, f.diff, format)
 	}
 
 	copied, err := prepareEnvironment(f, dir, env)

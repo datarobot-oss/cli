@@ -480,6 +480,37 @@ dr workload up --env staging
 - `delete --env <name>` clears the binding in that file only. `--purge` removes only that environment's state.
 - `dr artifact code init`, `sync`, `versions`, `checkout`, and `doctor` take `--env` as well, so each environment links to its own artifact.
 
+#### Compare environments
+
+Each environment is a full copy of the manifest, so a shared change has to be made in every file. `config --diff <env|file>` lists where the manifest of `--env` differs from another environment or from a manifest file, and writes nothing:
+
+```bash
+dr workload config --env staging --diff default   # staging against .datarobot.yaml
+```
+
+```text
+--- .datarobot.yaml
++++ .datarobot.staging.yaml
+- runtime.containerGroups[default].replicaCount: 1
++ runtime.containerGroups[default].replicaCount: 3
+```
+
+- A `-` line comes from the `--diff` file and a `+` line from the `--env` file. Without `--env`, the `+` side is `.datarobot.yaml`.
+- `workloadId` and credential IDs are not compared, because each install issues its own.
+- Containers and environment variables are matched by name, so their order does not count. Environment variable values print as `set`, `changed`, or `removed`, as in `up --diff`.
+- If the files agree, standard output is empty. The exit code is `0` whether or not they agree.
+- With `--output-format json`, the result is a `diff` object with `environment`, `path`, `against`, and `changes`. Each change names its `block`, the top-level manifest key, such as `artifact`, `runtime`, or `name`. The `have` field is the value in the `--diff` file, and `want` is the value in the `--env` file. `absent` marks a field that only the `--env` file has, and `removed` one that only the `--diff` file has. An environment variable entry has `redacted` set and no values.
+
+#### A workload the install does not have
+
+If the install does not have the manifest's `workloadId`, for example because the profile points at another install or the workload was deleted, an interactive `up` asks what to do, with or without `--env`:
+
+1. Create a new environment file from this one, which stays as it is. The suggested name is the active profile's. If the copy has credential references, the run stops and prints the two commands that finish it.
+2. Replace the binding: deploy a new workload and write its ID into this file.
+3. Cancel.
+
+`up` asks before `--sync-env` edits a file. A non-interactive run (`--yes`, `--output-format json`, `DATAROBOT_CLI_NON_INTERACTIVE`, or a stdin or stderr that is not a terminal) and `--dry-run` ask nothing and plan a new workload.
+
 ### CI, scripts, and agents
 
 **`dr workload up --yes` asks nothing, including on a project that has never deployed.** With no manifest it answers the setup from the project, writes `.datarobot.yaml`, prints the path and the contents, and deploys. The file is written before anything is deployed, so what was inferred is on disk to read and to commit; nothing is deployed from a guess that leaves no trace.

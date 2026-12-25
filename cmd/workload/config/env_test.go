@@ -48,7 +48,7 @@ func projectWithManifests(t *testing.T, files map[string]string) string {
 func TestCopySource_DefaultNamesTheDefaultManifest(t *testing.T) {
 	dir := projectWithManifests(t, map[string]string{".datarobot.yaml": copyableManifest})
 
-	got, err := copySource(dir, "default")
+	got, err := manifestSource("--copy-from", dir, "default")
 
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(dir, ".datarobot.yaml"), got)
@@ -57,7 +57,7 @@ func TestCopySource_DefaultNamesTheDefaultManifest(t *testing.T) {
 func TestCopySource_AnEnvironmentNameNamesItsManifest(t *testing.T) {
 	dir := projectWithManifests(t, map[string]string{".datarobot.staging.yaml": copyableManifest})
 
-	got, err := copySource(dir, "staging")
+	got, err := manifestSource("--copy-from", dir, "staging")
 
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(dir, ".datarobot.staging.yaml"), got)
@@ -67,14 +67,14 @@ func TestCopySource_AnExistingPathIsTakenAsIs(t *testing.T) {
 	dir := projectWithManifests(t, map[string]string{"other.yaml": copyableManifest})
 	path := filepath.Join(dir, "other.yaml")
 
-	got, err := copySource(t.TempDir(), path)
+	got, err := manifestSource("--copy-from", t.TempDir(), path)
 
 	require.NoError(t, err)
 	assert.Equal(t, path, got)
 }
 
 func TestCopySource_AMissingEnvironmentNamesTheFileItLookedFor(t *testing.T) {
-	_, err := copySource(t.TempDir(), "prod")
+	_, err := manifestSource("--copy-from", t.TempDir(), "prod")
 
 	assert.ErrorContains(t, err, "no .datarobot.prod.yaml in")
 }
