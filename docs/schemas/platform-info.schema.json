@@ -6,6 +6,10 @@
   "required": ["schemaVersion", "platform"],
   "properties": {
     "schemaVersion": {"const": 1},
+    "redacted": {
+      "type": "boolean",
+      "description": "True in a file written by `dr info --export`. Such a file has no install address, no registry host in an image address, and no section message (each message reads `[removed]`), and an environment the install does not publish to all users has the name `[removed]`."
+    },
     "platform": {"$ref": "#/$defs/report"}
   },
   "$defs": {

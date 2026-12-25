@@ -19,6 +19,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/datarobot/cli/internal/features"
@@ -112,6 +114,72 @@ func TestCmd_ADescribeErrorFailsTheCommandAndPrintsNoReport(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot reach the install")
+	assert.Empty(t, stdout)
+}
+
+func TestCmd_ExportWritesTheRedactedReportToTheFileAndNothingToStdout(t *testing.T) {
+	stubDescribe(t, sampleReport(), nil)
+
+	path := filepath.Join(t.TempDir(), "info.json")
+
+	stdout, stderr, err := run(t, "--export", path)
+	require.NoError(t, err)
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	var decoded map[string]any
+
+	require.NoError(t, json.Unmarshal(raw, &decoded))
+
+	assert.Empty(t, stdout)
+	assert.Equal(t, true, decoded["redacted"])
+	assert.NotContains(t, string(raw), "dr.example.com")
+	assert.Contains(t, stderr, path)
+}
+
+func TestCmd_ExportAlongsideAnOutputFormatIsAUsageError(t *testing.T) {
+	stubDescribe(t, sampleReport(), nil)
+
+	path := filepath.Join(t.TempDir(), "info.json")
+
+	_, _, err := run(t, "--export", path, "--output-format", "json")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "output-format")
+	assert.NoFileExists(t, path)
+}
+
+func TestCmd_ExportWithAnEmptyPathFailsAndPrintsNoReport(t *testing.T) {
+	stubDescribe(t, sampleReport(), nil)
+
+	stdout, _, err := run(t, "--export", "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--export")
+	assert.Empty(t, stdout)
+}
+
+func TestCmd_ExportWritesNoFileWhenTheReadFails(t *testing.T) {
+	stubDescribe(t, nil, errors.New("cannot reach the install: no route"))
+
+	path := filepath.Join(t.TempDir(), "info.json")
+
+	_, _, err := run(t, "--export", path)
+
+	require.Error(t, err)
+	assert.NoFileExists(t, path)
+}
+
+func TestCmd_ExportToAMissingDirectoryFailsAndNamesThePath(t *testing.T) {
+	stubDescribe(t, sampleReport(), nil)
+
+	path := filepath.Join(t.TempDir(), "missing", "info.json")
+
+	stdout, _, err := run(t, "--export", path)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), path)
 	assert.Empty(t, stdout)
 }
 
