@@ -478,7 +478,7 @@ dr workload up --env staging
 - Each environment keeps its own sync state in `.datarobot/workload-envs/<env>/`. Deploying one environment never marks another as up to date.
 - `up --env <name>` never creates the file. A missing file is an error naming the `config --env` command.
 - `delete --env <name>` clears the binding in that file only. `--purge` removes only that environment's state.
-- `dr artifact code init`, `sync`, `versions`, `checkout`, and `doctor` take `--env` as well, so each environment links to its own artifact.
+- `dr artifact code init`, `sync`, `versions`, `checkout`, and `doctor` take `--env` as well, so each environment links to its own artifact. `dr dotenv` takes the `--env` flag too, but not the variable: it uses `.env.<name>` when that file exists and falls back to `.env`. The first write for an environment copies `.env` into `.env.<name>`, and `.env` is never changed.
 
 ### CI, scripts, and agents
 

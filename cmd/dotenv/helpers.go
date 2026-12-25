@@ -22,7 +22,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/datarobot/cli/internal/envbuilder"
+	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/repo"
+	"github.com/datarobot/cli/internal/workload/manifest"
 	"github.com/datarobot/cli/tui"
 )
 
@@ -48,13 +50,16 @@ func ensureInRepo() (string, error) {
 
 // ensureInRepoWithDotenv checks if we're in a git repository and if .env file exists.
 // It prints appropriate error messages and returns the dotenv file path if successful.
-func ensureInRepoWithDotenv() (string, error) {
+func ensureInRepoWithDotenv(env string, forWrite bool) (string, error) {
 	repoRoot, err := ensureInRepo()
 	if err != nil {
 		return "", err
 	}
 
-	dotenv := filepath.Join(repoRoot, ".env")
+	dotenv, err := dotenvPath(repoRoot, env, false)
+	if err != nil {
+		return "", err
+	}
 
 	if _, err := os.Stat(dotenv); os.IsNotExist(err) {
 		fmt.Printf("%s: Your app is missing its configuration file (.env)\n", tui.ErrorStyle.Render("Missing Config"))
@@ -63,10 +68,19 @@ func ensureInRepoWithDotenv() (string, error) {
 		fmt.Println("   Your AI application needs a '.env' file to store settings like API keys.")
 		fmt.Println()
 		fmt.Println("🔧 How to fix this:")
-		fmt.Println("   Run " + tui.InfoStyle.Render("dr dotenv setup") + " to create the configuration file.")
+		fmt.Println("   Run " + tui.InfoStyle.Render("dr dotenv setup"+manifest.EnvFlag(env)) + " to create the configuration file.")
 		fmt.Println("   This will guide you through setting up all required settings.")
 
 		return "", errors.New("'.env' file does not exist.")
+	}
+
+	if forWrite {
+		path, err := dotenvPath(repoRoot, env, true)
+		if err != nil {
+			log.Error(err)
+		}
+
+		return path, err
 	}
 
 	return dotenv, nil
@@ -76,7 +90,7 @@ func ensureInRepoWithDotenv() (string, error) {
 // Returns nil if validation passes or editing completes successfully.
 // Returns an error if validation or editing fails.
 func ValidateAndEditIfNeeded() error {
-	dotenv, err := ensureInRepoWithDotenv()
+	dotenv, err := ensureInRepoWithDotenv("", false)
 	if err != nil {
 		return err
 	}
