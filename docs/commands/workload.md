@@ -499,7 +499,7 @@ dr workload config --env staging --diff default   # staging against .datarobot.y
 - `workloadId` and credential IDs are not compared, because each install issues its own.
 - Containers and environment variables are matched by name, so their order does not count. Environment variable values print as `set`, `changed`, or `removed`, as in `up --diff`.
 - If the files agree, standard output is empty. The exit code is `0` whether or not they agree.
-- With `--output-format json`, the result is a `diff` object with `environment`, `path`, `against`, and `changes`. In each change, `have` is the value in the `--diff` file and `want` is the value in the `--env` file. `absent` marks a field that only the `--env` file has, and `removed` one that only the `--diff` file has. An environment variable entry has `redacted` set and no values.
+- With `--output-format json`, the result is a `diff` object with `environment`, `path`, `against`, and `changes`. Each change names its `block`, the top-level manifest key, such as `artifact`, `runtime`, or `name`. The `have` field is the value in the `--diff` file, and `want` is the value in the `--env` file. `absent` marks a field that only the `--env` file has, and `removed` one that only the `--diff` file has. An environment variable entry has `redacted` set and no values.
 
 #### A workload the install does not have
 

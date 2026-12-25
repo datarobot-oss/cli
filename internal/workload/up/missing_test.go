@@ -16,6 +16,7 @@ package up
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,6 +26,7 @@ import (
 	"github.com/datarobot/cli/internal/drapi"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/datarobot/cli/internal/workload/wizard"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -124,6 +126,27 @@ func TestRun_MissingWorkloadNewEnvironmentDeploysIntoTheCopy(t *testing.T) {
 	assert.Equal(t, goneBinding, readFile(t, filepath.Join(result.ProjectDir, ".datarobot.yaml")))
 	assert.NotContains(t, readFile(t, filepath.Join(result.ProjectDir, ".datarobot.qa.yaml")), goneID)
 	assert.Contains(t, stderr, "Created .datarobot.qa.yaml from .datarobot.yaml")
+}
+
+func TestRun_MissingWorkloadOfANamedEnvironmentCopiesThatEnvironmentsFile(t *testing.T) {
+	var written string
+
+	install(t, goneInstall(&written))
+
+	dir := t.TempDir()
+	staging := filepath.Join(dir, ".datarobot.staging.yaml")
+	require.NoError(t, os.WriteFile(staging, []byte(goneBinding), 0o600))
+
+	result, err := Run(t.Context(), Options{
+		Target:        wapi.Target{Dir: dir, Env: "staging"},
+		Stderr:        io.Discard,
+		ChooseMissing: answer(MissingNewEnv, "qa"),
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, "qa", result.Environment)
+	assert.Equal(t, filepath.Join(result.ProjectDir, ".datarobot.qa.yaml"), written)
+	assert.Equal(t, goneBinding, readFile(t, staging))
 }
 
 func TestRun_MissingWorkloadNewEnvironmentWithCredentialsStops(t *testing.T) {

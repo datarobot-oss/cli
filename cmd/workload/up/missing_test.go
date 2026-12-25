@@ -151,6 +151,18 @@ func TestCmd_MissingWorkloadSuggestsNoNameForAProfileThatCannotBeOne(t *testing.
 	}
 }
 
+func TestCmd_MissingWorkloadClosedStdinAtTheNameCancels(t *testing.T) {
+	onATerminal(t)
+	withProfile(t, "staging")
+
+	got := askDuringRun(t, t.TempDir())
+
+	_, _, err := runCmdWithInput(t, "1\n")
+	require.NoError(t, err)
+
+	assert.Equal(t, answered{choice: up.MissingCancel}, *got)
+}
+
 func TestCmd_MissingWorkloadIsNotAskedWithoutAPerson(t *testing.T) {
 	cases := []struct {
 		name     string

@@ -942,7 +942,8 @@ type UnmanagedJSON struct {
 // ChangeJSON is one changing leaf, the structured twin of the `- old`/`+ new`
 // pair the diff prints for it. Have is null and Absent true for a leaf the
 // live object does not carry, which is an addition and not a swap. Block is
-// "artifact" for the spec and "runtime" for sizing.
+// "artifact" for the spec and "runtime" for sizing. The diff between two
+// manifests also reports the other top-level keys, such as "name".
 type ChangeJSON struct {
 	Block  string `json:"block"`
 	Path   string `json:"path"`

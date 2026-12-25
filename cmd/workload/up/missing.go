@@ -16,6 +16,7 @@ package up
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -46,7 +47,9 @@ func askMissing(cmd *cobra.Command, nonInteractive bool, stdin *bufio.Reader) fu
 			"  3) Cancel\n"+
 			"? Choose [1-3] (default 3): ", file, workloadID, config.GetBaseURL(), file, file)
 
-		switch readLine(stdin) {
+		choice, _ := readLine(stdin)
+
+		switch choice {
 		case "1":
 			if env := askEnvName(cmd, stdin, filepath.Dir(path)); env != "" {
 				return up.MissingNewEnv, env
@@ -59,8 +62,9 @@ func askMissing(cmd *cobra.Command, nonInteractive bool, stdin *bufio.Reader) fu
 	}
 }
 
-// askEnvName asks for the new environment's name. An empty answer takes the
-// suggestion, which is "" when there is none.
+// askEnvName asks for the new environment's name. An empty line takes the
+// suggestion, and the result is "" when there is none or stdin ended with
+// nothing typed.
 func askEnvName(cmd *cobra.Command, stdin *bufio.Reader, dir string) string {
 	suggested := suggestEnvName(dir)
 
@@ -71,11 +75,12 @@ func askEnvName(cmd *cobra.Command, stdin *bufio.Reader, dir string) string {
 
 	fmt.Fprintf(cmd.ErrOrStderr(), "? Environment name (%s): ", hint)
 
-	if name := readLine(stdin); name != "" {
-		return name
+	name, ok := readLine(stdin)
+	if !ok {
+		return ""
 	}
 
-	return suggested
+	return cmp.Or(name, suggested)
 }
 
 // suggestEnvName is the active profile's name, "" when there is no profile, it
@@ -89,10 +94,10 @@ func suggestEnvName(dir string) string {
 	return name
 }
 
-// readLine returns the next line without its surrounding space, or what was read
-// of it before stdin ended or failed.
-func readLine(stdin *bufio.Reader) string {
-	line, _ := stdin.ReadString('\n')
+// readLine returns the next line without its surrounding space. ok is false when
+// stdin ended or failed with nothing typed.
+func readLine(stdin *bufio.Reader) (string, bool) {
+	line, err := stdin.ReadString('\n')
 
-	return strings.TrimSpace(line)
+	return strings.TrimSpace(line), err == nil || line != ""
 }

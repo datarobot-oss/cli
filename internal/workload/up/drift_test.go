@@ -148,6 +148,49 @@ runtime:
 	assert.Equal(t, "artifact", changes[1].Block)
 }
 
+const oneVariable = `name: app
+artifact:
+  spec:
+    containerGroups:
+      - name: default
+        containers:
+          - name: primary
+            primary: true
+            imageUri: registry/app:v1
+            environmentVars:
+              - name: LOG_LEVEL
+                value: warning
+`
+
+const emptiedVariables = `name: app
+artifact:
+  spec:
+    containerGroups:
+      - name: default
+        containers:
+          - name: primary
+            primary: true
+            imageUri: registry/app:v1
+            environmentVars: []
+`
+
+func TestCompareManifests_EmptiedListNamesEachRemovedEntryOnce(t *testing.T) {
+	dir := t.TempDir()
+	from := filepath.Join(dir, ".datarobot.yaml")
+	to := filepath.Join(dir, ".datarobot.qa.yaml")
+
+	require.NoError(t, os.WriteFile(from, []byte(oneVariable), 0o600))
+	require.NoError(t, os.WriteFile(to, []byte(emptiedVariables), 0o600))
+
+	drift, err := CompareManifests(from, to)
+	require.NoError(t, err)
+
+	changes := drift.Changes()
+	require.Len(t, changes, 1)
+	assert.Equal(t, "artifact.spec.containerGroups[default].containers[primary].environmentVars[LOG_LEVEL]", changes[0].Path)
+	assert.True(t, changes[0].Removed)
+}
+
 func TestCompareManifests_MalformedFileIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	from := filepath.Join(dir, ".datarobot.yaml")

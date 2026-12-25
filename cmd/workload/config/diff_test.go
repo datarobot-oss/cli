@@ -207,6 +207,46 @@ func TestCmd_DiffAsJSON(t *testing.T) {
 	}}`, stdout.String())
 }
 
+// variablesMovedToASidecar drops primary's variables and adds a container that
+// carries one.
+const variablesMovedToASidecar = `name: app
+importance: low
+artifact:
+  spec:
+    type: service
+    containerGroups:
+      - name: default
+        containers:
+          - name: primary
+            primary: true
+            port: 8080
+            imageUri: registry/app:v1
+          - name: sidecar
+            imageUri: registry/sidecar:v1
+            environmentVars:
+              - name: FEATURE_TOKEN
+                value: s3cret
+runtime:
+  containerGroups:
+    - name: default
+      replicaCount: 1
+`
+
+func TestCmd_DiffAsJSONCarriesNoEnvironmentVariableValue(t *testing.T) {
+	dir := projectWithManifests(t, map[string]string{
+		".datarobot.yaml":         prodManifest,
+		".datarobot.staging.yaml": variablesMovedToASidecar,
+	})
+
+	stdout, _, err := runCmd(t, "--dir", dir, "--env", "staging", "--diff", "default", "--output-format", "json")
+	require.NoError(t, err)
+
+	assert.Contains(t, stdout.String(), "FEATURE_TOKEN")
+	assert.Contains(t, stdout.String(), `"redacted": true`)
+	assert.NotContains(t, stdout.String(), "s3cret")
+	assert.NotContains(t, stdout.String(), "warning")
+}
+
 func TestCmd_DiffOfMatchingFilesAsJSONHasAnEmptyList(t *testing.T) {
 	dir := projectWithManifests(t, map[string]string{".datarobot.yaml": prodManifest})
 

@@ -52,11 +52,22 @@ func CompareManifests(from, to string) (Drift, error) {
 
 	// The walk only visits what its first side names, so what only from holds
 	// takes a second walk the other way.
+	var removed []DiffRow
+
 	for _, row := range DiffRows(before, after) {
 		if row.Absent {
-			rows = append(rows, DiffRow{Path: row.Path, Have: row.Want, Changed: true, Removed: true})
+			removed = append(removed, DiffRow{Path: row.Path, Have: row.Want, Changed: true, Removed: true})
 		}
 	}
+
+	// An emptied list comes out of the first walk as one row for the whole list,
+	// beside the second walk's row for each entry. The entry rows say it all.
+	rows = slices.DeleteFunc(rows, func(list DiffRow) bool {
+		return slices.ContainsFunc(removed, func(entry DiffRow) bool {
+			return strings.HasPrefix(entry.Path, list.Path+"[")
+		})
+	})
+	rows = append(rows, removed...)
 
 	slices.SortStableFunc(rows, func(a, b DiffRow) int { return strings.Compare(a.Path, b.Path) })
 
@@ -75,7 +86,7 @@ func (d Drift) Render(w io.Writer) error {
 }
 
 // Changes is the drift for a JSON document. Block is the top-level manifest key
-// the path sits under.
+// the path sits under, such as "artifact", "runtime" or "name".
 func (d Drift) Changes() []ChangeJSON {
 	out := make([]ChangeJSON, 0, len(d.rows))
 

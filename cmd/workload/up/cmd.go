@@ -590,9 +590,9 @@ func doctorExplains(httpErr *drapi.HTTPError) bool {
 // worth showing.
 func report(cmd *cobra.Command, f flags, format outputformat.OutputFormat, result up.Result, runErr error) error {
 	if errors.Is(runErr, up.ErrDeclined) || errors.Is(runErr, up.ErrEnvCreated) {
-		// The gate said no. Nothing was deployed, so there is no endpoint to
-		// print and no envelope to emit: falling through to render would
-		// print the endpoint of a workload this run deliberately left alone.
+		// Nothing was deployed, so there is no endpoint to print and no envelope
+		// to emit: falling through to render would print the endpoint of a
+		// workload this run deliberately left alone.
 		// A secret --sync-env re-sent before the plan was shown is in the
 		// store all the same, and the warning about it stands.
 		warnSecretStillServing(cmd.ErrOrStderr(), result, f)

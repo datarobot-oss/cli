@@ -80,11 +80,11 @@ var (
 	buildLogSettleBudget = workload.BuildLogSettleTimeout
 )
 
-// ErrDeclined is what a run answers when --confirm was given and the user
-// said no. It is returned before the first deploying branch runs, so a caller
-// can treat it as "nothing was deployed" rather than as a failure partway
-// through one: nothing was locked, and the plan it declined is still the plan
-// the next run will carry out. A --sync-env re-send or a manifest the wizard
+// ErrDeclined is what a run answers when the user said no, to --confirm or to
+// the question about a missing workload. It is returned before the first
+// deploying branch runs, so a caller can treat it as "nothing was deployed"
+// rather than as a failure partway through one: nothing was locked, and the next
+// run starts where this one did. A --sync-env re-send or a manifest the wizard
 // wrote before the question stands.
 var ErrDeclined = errors.New("declined: nothing was deployed")
 
