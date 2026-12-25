@@ -245,6 +245,25 @@ func TestRun_UnboundManifestIsNeverAskedAbout(t *testing.T) {
 	assert.False(t, asked)
 }
 
+func TestRun_ExistingWorkloadIsNeverAskedAbout(t *testing.T) {
+	install(t, fakes{
+		workloadD: func(string) (workload.Document, error) { return doc(t, liveWorkloadJSON), nil },
+		artifactD: func(string) (workload.Document, error) { return doc(t, liveArtifactJSON), nil },
+	})
+
+	asked := false
+
+	result, _, err := runIn(t, "workloadId: "+goneID+"\n"+boundLiveManifest, Options{ChooseMissing: func(string, string) (MissingChoice, string) {
+		asked = true
+
+		return MissingCancel, ""
+	}})
+
+	require.NoError(t, err)
+	assert.Equal(t, ActionUnchanged, result.Action)
+	assert.False(t, asked)
+}
+
 func TestRun_UnreadableWorkloadStopsWithoutAsking(t *testing.T) {
 	install(t, fakes{workloadD: func(string) (workload.Document, error) {
 		return nil, &drapi.HTTPError{StatusCode: http.StatusForbidden}
