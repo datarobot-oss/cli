@@ -80,7 +80,7 @@ func stateDirTmpLitter(t *testing.T, dir string) []string {
 
 	var litter []string
 
-	err := filepath.WalkDir(wapi.Dir(dir), func(p string, d fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(wapi.Target{Dir: dir}.StateDir(), func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -132,7 +132,7 @@ func setMinus(a, b []string) []string {
 func newCleanupEngine(t *testing.T, dir string, files *fakeFilesClient) *Engine {
 	t.Helper()
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: files,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -176,7 +176,7 @@ func TestSyncCleanup_StagePathSuccess(t *testing.T) {
 
 	assertNoNewSyncTemps(t, before)
 	assert.Empty(t, stateDirTmpLitter(t, dir), "no AtomicWriteFile temps may survive a successful sync")
-	assert.NoDirExists(t, wapi.RollbackDir(dir), "the rollback tree is discarded once the sync persisted")
+	assert.NoDirExists(t, wapi.Target{Dir: dir}.RollbackDir(), "the rollback tree is discarded once the sync persisted")
 }
 
 // TestSyncCleanup_StagePathFailure proves a failed stage sync is equally
@@ -208,7 +208,7 @@ func TestSyncCleanup_StagePathFailure(t *testing.T) {
 	// Deliberate design, pinned by the interruption tests: the rollback tree
 	// is the recovery copy for a run that died before it could restore. It is
 	// consumed (restored + removed) by Phase 0 of the next sync.
-	assert.DirExists(t, wapi.RollbackDir(dir),
+	assert.DirExists(t, wapi.Target{Dir: dir}.RollbackDir(),
 		"rollback tree must remain after a failed sync for stale-rollback recovery")
 }
 
@@ -250,7 +250,7 @@ func TestSyncCleanup_ZipPathSuccess(t *testing.T) {
 
 	assertNoNewSyncTemps(t, before)
 	assert.Empty(t, stateDirTmpLitter(t, dir))
-	assert.NoDirExists(t, wapi.RollbackDir(dir))
+	assert.NoDirExists(t, wapi.Target{Dir: dir}.RollbackDir())
 }
 
 // TestSyncCleanup_ZipPathFailure proves the failure path of buildZip also

@@ -37,9 +37,9 @@ func healthyProject(t *testing.T) string {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig(testCatalogID, testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig(testCatalogID, testVersionID)))
 
-	require.NoError(t, wapi.SaveManifest(dir, validManifest(testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(validManifest(testVersionID)))
 
 	return dir
 }
@@ -47,7 +47,7 @@ func healthyProject(t *testing.T) string {
 func TestLocalChecks_FixedOrder(t *testing.T) {
 	ids := make([]string, 0, 6)
 
-	for _, c := range LocalChecks(t.TempDir()) {
+	for _, c := range LocalChecks(wapi.Target{Dir: t.TempDir()}) {
 		ids = append(ids, c.ID())
 	}
 
@@ -116,7 +116,7 @@ func TestLocalChecks_Cascade_ConfigFailSkipsDivergenceOnly(t *testing.T) {
 	// divergence SKIPs but manifest/rollback/lock still run.
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveManifest(dir, validManifest("")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(validManifest("")))
 
 	results := runLocalChecks(t, dir)
 
@@ -143,7 +143,7 @@ func TestLocalChecks_Cascade_ManifestFailSkipsDivergenceOnly(t *testing.T) {
 	// rollback/lock still run.
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig(testCatalogID, testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig(testCatalogID, testVersionID)))
 
 	writeStateFile(t, dir, "manifest.json", `{"version":1,`)
 
@@ -170,7 +170,7 @@ func TestLocalChecks_ReadOnly_ZeroWritesAndNoNewFiles(t *testing.T) {
 		dir := healthyProject(t)
 
 		// A stale rollback tree must survive a read-only diagnosis untouched.
-		backedUp := filepath.Join(wapi.Dir(dir), wapi.RollbackDirName, "app", "main.go")
+		backedUp := filepath.Join(wapi.Target{Dir: dir}.StateDir(), wapi.RollbackDirName, "app", "main.go")
 
 		require.NoError(t, os.MkdirAll(filepath.Dir(backedUp), 0o755))
 
@@ -188,7 +188,7 @@ func TestLocalChecks_ReadOnly_ZeroWritesAndNoNewFiles(t *testing.T) {
 
 		runLocalChecks(t, dir)
 
-		_, err := os.Stat(filepath.Join(wapi.Dir(dir), sync.LockFileName))
+		_, err := os.Stat(filepath.Join(wapi.Target{Dir: dir}.StateDir(), sync.LockFileName))
 
 		assert.ErrorIs(t, err, fs.ErrNotExist, "read-only run must not create sync.lock")
 	})

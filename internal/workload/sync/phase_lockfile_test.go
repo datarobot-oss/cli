@@ -30,6 +30,7 @@ import (
 
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/ignore"
+	"github.com/datarobot/cli/internal/workload/wapi"
 )
 
 // noLockfileRunner is for tests whose project has no pyproject.toml, where the
@@ -59,7 +60,7 @@ func lockfileEngine(t *testing.T, dir string, runner LockfileRunner) *Engine {
 func lockfileEngineWithCheck(t *testing.T, dir string, runner LockfileRunner, check LockfileChecker) *Engine {
 	t.Helper()
 
-	e, err := newWithDeps(dir, Options{}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{}, Deps{
 		Files: &fakeFilesClient{},
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {

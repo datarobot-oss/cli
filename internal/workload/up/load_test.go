@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/datarobot/cli/internal/workload/wizard"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,11 +73,11 @@ func TestLoad_ReadsValidatesAndCompiles(t *testing.T) {
 	dir := t.TempDir()
 	path := writeManifest(t, dir, boundManifest)
 
-	loaded, err := Load(dir)
+	loaded, err := Load(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 
 	assert.Equal(t, path, loaded.Path)
-	assert.Equal(t, dir, loaded.ProjectDir)
+	assert.Equal(t, dir, loaded.Target.Dir)
 	assert.Equal(t, "68b0aaaa0000000000000001", loaded.WorkloadID())
 	assert.Equal(t, "my-app", loaded.Manifest.Name())
 	require.Len(t, loaded.Compiled.CredentialRefs, 1)
@@ -93,16 +94,16 @@ func TestLoad_WalksUpward(t *testing.T) {
 	nested := filepath.Join(root, "services", "api")
 	require.NoError(t, os.MkdirAll(nested, 0o750))
 
-	loaded, err := Load(nested)
+	loaded, err := Load(wapi.Target{Dir: nested})
 	require.NoError(t, err)
-	assert.Equal(t, root, loaded.ProjectDir, "the project root is where the manifest is, not where up was run")
+	assert.Equal(t, root, loaded.Target.Dir, "the project root is where the manifest is, not where up was run")
 }
 
 // TestLoad_MissingIsASentinel keeps the wizard-or-error decision with the
 // command. Returning a plain error here would force every caller to match on
 // a message.
 func TestLoad_MissingIsASentinel(t *testing.T) {
-	_, err := Load(t.TempDir())
+	_, err := Load(wapi.Target{Dir: t.TempDir()})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrNoManifest)
 }
@@ -133,7 +134,7 @@ runtime:
           resourceAllocation: {cpu: 0.5, memory: 512MB}
 `)
 
-	_, err := Load(dir)
+	_, err := Load(wapi.Target{Dir: dir})
 	require.Error(t, err)
 
 	var invalid *manifest.ValidationError
@@ -147,7 +148,7 @@ func TestLoad_ForeignFileIsRejected(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, "version: 3\nservices:\n  web:\n    image: nginx\n")
 
-	_, err := Load(dir)
+	_, err := Load(wapi.Target{Dir: dir})
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrNoManifest, "a file that is there but wrong is not the same as no file")
 }
@@ -160,7 +161,7 @@ func TestLoaded_SpecAndRuntimeComeFromTheCompiledPayload(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, boundManifest)
 
-	loaded, err := Load(dir)
+	loaded, err := Load(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 
 	spec, err := loaded.Spec()
@@ -203,7 +204,7 @@ func TestLoaded_WorkloadIDIsStrippedFromThePayload(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, boundManifest)
 
-	loaded, err := Load(dir)
+	loaded, err := Load(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 
 	assert.Equal(t, "68b0aaaa0000000000000001", loaded.WorkloadID())
@@ -233,7 +234,7 @@ runtime:
           resourceAllocation: {cpu: 0.5, memory: 512MB}
 `)
 
-	loaded, err := Load(dir)
+	loaded, err := Load(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 	assert.Empty(t, loaded.WorkloadID())
 }
@@ -259,7 +260,7 @@ func TestLoad_ADirectoryAtThePathIsNotAManifest(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(dir, manifest.FileName), 0o750))
 
-	_, err := Load(dir)
+	_, err := Load(wapi.Target{Dir: dir})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrNoManifest)
 }
@@ -273,7 +274,7 @@ func TestLoad_SyncEnvEditsTheManifestBeforeReadingIt(t *testing.T) {
 
 	swap(t, &runWizardFn, func(opts wizard.Options) (wizard.Result, error) {
 		assert.True(t, opts.SyncEnv)
-		assert.Equal(t, dir, opts.Dir, "the edit lands next to the manifest being deployed")
+		assert.Equal(t, dir, opts.Target.Dir, "the edit lands next to the manifest being deployed")
 		assert.Equal(t, "dr workload up"+manifest.DirFlag(dir), opts.Remedy,
 			"what the edit's own notices tell the reader to run next")
 
@@ -287,7 +288,7 @@ func TestLoad_SyncEnvEditsTheManifestBeforeReadingIt(t *testing.T) {
 		return wizard.Result{Path: path, Action: wizard.ActionUpdated, EnvKeysListed: 1}, nil
 	})
 
-	loaded, err := load(dir, Options{SyncEnv: true})
+	loaded, err := load(Options{Target: wapi.Target{Dir: dir}, SyncEnv: true})
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, loaded.Env.KeysAdded)
@@ -307,7 +308,7 @@ func TestLoad_SyncEnvCarriesTheRotationCount(t *testing.T) {
 		return wizard.Result{Action: wizard.ActionUnchanged, EnvSecretsRotated: 2}, nil
 	})
 
-	loaded, err := load(dir, Options{SyncEnv: true})
+	loaded, err := load(Options{Target: wapi.Target{Dir: dir}, SyncEnv: true})
 	require.NoError(t, err)
 
 	assert.Equal(t, 2, loaded.Env.SecretsRotated)
@@ -326,7 +327,7 @@ func TestLoad_UseCaseDisagreementIsRefusedBeforeSyncEnv(t *testing.T) {
 		return wizard.Result{}, nil
 	})
 
-	_, err := load(dir, Options{SyncEnv: true, UseCaseID: "68b0aa11bb22cc33dd44ee55"})
+	_, err := load(Options{Target: wapi.Target{Dir: dir}, SyncEnv: true, UseCaseID: "68b0aa11bb22cc33dd44ee55"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "already sets useCaseId")
 }
@@ -345,7 +346,7 @@ func TestLoad_WithoutTheFlagsTheWizardIsNotRun(t *testing.T) {
 		return wizard.Result{}, nil
 	})
 
-	_, err := load(dir, Options{})
+	_, err := load(Options{Target: wapi.Target{Dir: dir}})
 	require.NoError(t, err)
 }
 
@@ -360,7 +361,7 @@ func TestLoad_DriftNoticeNamesTheDeploysOwnFlags(t *testing.T) {
 
 	stderr := &strings.Builder{}
 
-	_, err := load(dir, Options{Stderr: stderr})
+	_, err := load(Options{Target: wapi.Target{Dir: dir}, Stderr: stderr})
 	require.NoError(t, err)
 
 	out := stderr.String()
@@ -394,7 +395,7 @@ func TestLoad_DriftNoticeLeavesTheStandingLineToConfig(t *testing.T) {
 
 	stderr := &strings.Builder{}
 
-	_, err := load(dir, Options{Stderr: stderr})
+	_, err := load(Options{Target: wapi.Target{Dir: dir}, Stderr: stderr})
 	require.NoError(t, err)
 
 	assert.Empty(t, stderr.String(), "the two files agree about everything that has moved")
@@ -410,7 +411,7 @@ func TestLoad_UnreadableEnvIsReportedInTheDeploysOwnTerms(t *testing.T) {
 
 	stderr := &strings.Builder{}
 
-	_, err := load(dir, Options{Stderr: stderr})
+	_, err := load(Options{Target: wapi.Target{Dir: dir}, Stderr: stderr})
 	require.NoError(t, err, "an unreadable .env is not the deploy's problem to fail on")
 
 	out := stderr.String()
@@ -440,7 +441,7 @@ func TestLoad_DryRunPreviewsTheEdit(t *testing.T) {
 		return wizard.Result{Action: wizard.ActionPlanned, EnvKeysListed: 1}, nil
 	})
 
-	loaded, err := load(dir, Options{SyncEnv: true, DryRun: true})
+	loaded, err := load(Options{Target: wapi.Target{Dir: dir}, SyncEnv: true, DryRun: true})
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, loaded.Env.KeysAdded)
@@ -453,7 +454,7 @@ func TestLoad_ExpandsEnvironmentVariables(t *testing.T) {
 
 	t.Setenv("DR_TEST_LOG_LEVEL", "info")
 
-	loaded, err := Load(dir)
+	loaded, err := Load(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 	assert.Contains(t, string(loaded.Compiled.Payload), `{"name":"LOG_LEVEL","value":"info"}`)
 }
@@ -462,7 +463,7 @@ func TestLoad_UnsetVariableFails(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, strings.Replace(boundManifest, "value: debug", "value: ${DR_TEST_UNSET_VAR}", 1))
 
-	_, err := Load(dir)
+	_, err := Load(wapi.Target{Dir: dir})
 
 	var validation *manifest.ValidationError
 
@@ -473,6 +474,6 @@ func TestLoad_UnsetVariableFails(t *testing.T) {
 func TestDirFlagForCarriesTheEnvironment(t *testing.T) {
 	dir := t.TempDir()
 
-	assert.Equal(t, manifest.DirFlag(dir), dirFlagFor(Loaded{ProjectDir: dir}))
-	assert.Equal(t, manifest.DirFlag(dir)+" --env staging", dirFlagFor(Loaded{ProjectDir: dir, Environment: "staging"}))
+	assert.Equal(t, manifest.DirFlag(dir), dirFlagFor(Loaded{Target: wapi.Target{Dir: dir}}))
+	assert.Equal(t, manifest.DirFlag(dir)+" --env staging", dirFlagFor(Loaded{Target: wapi.Target{Dir: dir, Env: "staging"}}))
 }

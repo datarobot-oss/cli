@@ -30,9 +30,9 @@ func TestConfigCheck_OK(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig(testCatalogID, testVersionID)))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig(testCatalogID, testVersionID)))
 
-	res := (&configCheck{projectDir: dir}).Run(context.Background())
+	res := (&configCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusOK, res.Status)
 
@@ -44,7 +44,7 @@ func TestConfigCheck_FAIL_Missing(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	res := (&configCheck{projectDir: dir}).Run(context.Background())
+	res := (&configCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 
@@ -52,7 +52,7 @@ func TestConfigCheck_FAIL_Missing(t *testing.T) {
 
 	assert.Equal(t, RemedyConfig, res.Remedy)
 
-	wantPath, err := filepath.Abs(wapi.ConfigPath(dir))
+	wantPath, err := filepath.Abs(wapi.Target{Dir: dir}.ConfigPath())
 
 	require.NoError(t, err)
 
@@ -64,11 +64,11 @@ func TestConfigCheck_FAIL_CorruptShowsAbsolutePath(t *testing.T) {
 
 	writeStateFile(t, dir, "config.json", `{"artifactId":"abc`)
 
-	res := (&configCheck{projectDir: dir}).Run(context.Background())
+	res := (&configCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 
-	wantPath, err := filepath.Abs(wapi.ConfigPath(dir))
+	wantPath, err := filepath.Abs(wapi.Target{Dir: dir}.ConfigPath())
 
 	require.NoError(t, err)
 
@@ -85,11 +85,11 @@ func TestConfigCheck_FAIL_SemanticValidation(t *testing.T) {
 	writeStateFile(t, dir, "config.json",
 		`{"artifactId":"`+testArtifactID+`","lastSyncedVersionId":"`+testVersionID+`","createdAt":"2026-01-01T00:00:00Z","cliVersion":"test-version"}`)
 
-	res := (&configCheck{projectDir: dir}).Run(context.Background())
+	res := (&configCheck{target: wapi.Target{Dir: dir}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 
-	wantPath, err := filepath.Abs(wapi.ConfigPath(dir))
+	wantPath, err := filepath.Abs(wapi.Target{Dir: dir}.ConfigPath())
 
 	require.NoError(t, err)
 
@@ -97,7 +97,7 @@ func TestConfigCheck_FAIL_SemanticValidation(t *testing.T) {
 }
 
 func TestConfigCheck_SKIP_NotLinked(t *testing.T) {
-	res := (&configCheck{projectDir: t.TempDir()}).Run(context.Background())
+	res := (&configCheck{target: wapi.Target{Dir: t.TempDir()}}).Run(context.Background())
 
 	assert.Equal(t, core.StatusSKIP, res.Status)
 

@@ -46,12 +46,12 @@ type preSyncState struct {
 func captureState(t *testing.T, dir string, files []string) preSyncState {
 	t.Helper()
 
-	mPath := filepath.Join(wapi.Dir(dir), "manifest.json")
+	mPath := filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json")
 
 	mBytes, err := os.ReadFile(mPath)
 	require.NoError(t, err)
 
-	cBytes, err := os.ReadFile(wapi.ConfigPath(dir))
+	cBytes, err := os.ReadFile(wapi.Target{Dir: dir}.ConfigPath())
 	require.NoError(t, err)
 
 	contents := make(map[string][]byte, len(files))
@@ -77,7 +77,7 @@ func captureState(t *testing.T, dir string, files []string) preSyncState {
 func assertStateUntouched(t *testing.T, dir string, pre preSyncState) {
 	t.Helper()
 
-	mPath := filepath.Join(wapi.Dir(dir), "manifest.json")
+	mPath := filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json")
 
 	mBytes, err := os.ReadFile(mPath)
 	require.NoError(t, err)
@@ -85,7 +85,7 @@ func assertStateUntouched(t *testing.T, dir string, pre preSyncState) {
 	assert.Equal(t, pre.manifestBytes, mBytes,
 		"manifest.json must be byte-identical to its pre-sync content")
 
-	cBytes, err := os.ReadFile(wapi.ConfigPath(dir))
+	cBytes, err := os.ReadFile(wapi.Target{Dir: dir}.ConfigPath())
 	require.NoError(t, err)
 
 	assert.Equal(t, pre.configBytes, cBytes,
@@ -142,7 +142,7 @@ func newSyncedEngine(t *testing.T, files map[string]string, mods map[string]stri
 		modifyFile(t, dir, rel, content)
 	}
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -214,7 +214,7 @@ func TestMissingSentEntry_Phase6DoesNotAdvanceManifest(t *testing.T) {
 		"app.py": "print('hi')\n",
 	}, catalogID, versionID)
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	pre := captureState(t, dir, []string{"app.py"})
@@ -224,8 +224,8 @@ func TestMissingSentEntry_Phase6DoesNotAdvanceManifest(t *testing.T) {
 	// through the engine (uploadFilesParallel returns an error on any upload
 	// failure), so we test phase7State directly.
 	e := &Engine{
-		projectDir: dir,
-		config:     cfg,
+		target: wapi.Target{Dir: dir},
+		config: cfg,
 		plan: &SyncPlan{
 			Uploads: []FileAction{
 				{Path: "app.py", LocalHash: "phase2hash", LocalSize: 11},
@@ -250,7 +250,7 @@ func TestMissingSentEntry_Phase6DoesNotAdvanceManifest(t *testing.T) {
 
 	// manifest.json must NOT be written — SaveManifest runs after
 	// buildNewBaseManifest, which failed.
-	mPath := filepath.Join(wapi.Dir(dir), "manifest.json")
+	mPath := filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json")
 
 	mBytes, err := os.ReadFile(mPath)
 	require.NoError(t, err)
@@ -263,14 +263,14 @@ func TestMissingSentEntry_Phase6DoesNotAdvanceManifest(t *testing.T) {
 	// neither SaveManifest nor SaveConfig has executed. Config stays at
 	// the old version, preserving the invariant that config never moves
 	// ahead of the manifest.
-	cBytes, err := os.ReadFile(wapi.ConfigPath(dir))
+	cBytes, err := os.ReadFile(wapi.Target{Dir: dir}.ConfigPath())
 	require.NoError(t, err)
 
 	assert.Equal(t, pre.configBytes, cBytes,
 		"config.json must be byte-identical to its pre-sync content — config never moves ahead of the manifest")
 
 	// Config must still point at the old version, proving the invariant.
-	unchangedCfg, err := wapi.LoadConfig(dir)
+	unchangedCfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, unchangedCfg.LastSyncedVersionID)
@@ -336,7 +336,7 @@ func TestSaveManifestFailure_DoesNotAdvanceConfig(t *testing.T) {
 		"app.py": "print('hi')\n",
 	}, catalogID, versionID)
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	pre := captureState(t, dir, []string{"app.py"})
@@ -344,7 +344,7 @@ func TestSaveManifestFailure_DoesNotAdvanceConfig(t *testing.T) {
 	// Make manifest.json a directory so AtomicWriteFile's rename fails.
 	// SaveManifest creates a temp file in the parent dir, then renames it
 	// over the target — renaming a file over a directory fails with EISDIR.
-	mPath := filepath.Join(wapi.Dir(dir), "manifest.json")
+	mPath := filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json")
 
 	require.NoError(t, os.Remove(mPath))
 	require.NoError(t, os.Mkdir(mPath, 0o755))
@@ -352,8 +352,8 @@ func TestSaveManifestFailure_DoesNotAdvanceConfig(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(mPath) })
 
 	e := &Engine{
-		projectDir: dir,
-		config:     cfg,
+		target: wapi.Target{Dir: dir},
+		config: cfg,
 		plan: &SyncPlan{
 			Uploads: []FileAction{
 				{Path: "app.py", LocalHash: "phase2hash", LocalSize: 11},
@@ -382,13 +382,13 @@ func TestSaveManifestFailure_DoesNotAdvanceConfig(t *testing.T) {
 
 	// config.json must NOT be advanced — SaveConfig runs after SaveManifest,
 	// which failed, so config was never written.
-	cBytes, err := os.ReadFile(wapi.ConfigPath(dir))
+	cBytes, err := os.ReadFile(wapi.Target{Dir: dir}.ConfigPath())
 	require.NoError(t, err)
 
 	assert.Equal(t, pre.configBytes, cBytes,
 		"config.json must be byte-identical to its pre-sync content — config never moves ahead of the manifest")
 
-	unchangedCfg, err := wapi.LoadConfig(dir)
+	unchangedCfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, unchangedCfg.LastSyncedVersionID)
@@ -431,7 +431,7 @@ func TestSaveConfigFailure_ManifestAdvanced_ConfigConvergesOnNextRealSync(t *tes
 		"app.py": "print('hi')\n",
 	}, catalogID, versionID)
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	pre := captureState(t, dir, []string{"app.py"})
@@ -439,7 +439,7 @@ func TestSaveConfigFailure_ManifestAdvanced_ConfigConvergesOnNextRealSync(t *tes
 	// Make config.json a directory so SaveConfig's atomic rename fails.
 	// SaveManifest writes to manifest.json (a regular file), so it succeeds;
 	// SaveConfig writes to config.json (now a directory), so it fails.
-	cPath := wapi.ConfigPath(dir)
+	cPath := wapi.Target{Dir: dir}.ConfigPath()
 
 	require.NoError(t, os.Remove(cPath))
 	require.NoError(t, os.Mkdir(cPath, 0o755))
@@ -461,8 +461,8 @@ func TestSaveConfigFailure_ManifestAdvanced_ConfigConvergesOnNextRealSync(t *tes
 	require.NoError(t, err)
 
 	e := &Engine{
-		projectDir: dir,
-		config:     cfg,
+		target: wapi.Target{Dir: dir},
+		config: cfg,
 		plan: &SyncPlan{
 			Uploads: []FileAction{
 				{Path: "app.py", LocalHash: "phase2hash", LocalSize: 11},
@@ -492,7 +492,7 @@ func TestSaveConfigFailure_ManifestAdvanced_ConfigConvergesOnNextRealSync(t *tes
 
 	// manifest.json IS advanced — SaveManifest ran before SaveConfig and
 	// succeeded. The manifest now carries the new version and the streamed hash.
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	assert.Equal(t, wapi.ManifestVersion, manifest.Version)
@@ -543,7 +543,7 @@ func TestSaveConfigFailure_ManifestAdvanced_ConfigConvergesOnNextRealSync(t *tes
 	// One engine per sync invocation, matching how the command layer
 	// constructs a fresh engine for every run.
 	newEngine := func() (*Engine, error) {
-		return newWithDeps(dir, Options{Yes: true}, Deps{
+		return newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 			Files: fake,
 			Artifacts: &fakeArtifactStore{
 				GetFn: func(id string) (*workload.Artifact, error) {
@@ -594,14 +594,14 @@ func TestSaveConfigFailure_ManifestAdvanced_ConfigConvergesOnNextRealSync(t *tes
 	// the first sync with actual work. The reverse asymmetry — config
 	// advanced past a stale manifest — would never be detected and would
 	// silently poison BASE forever.
-	staleCfg, err := wapi.LoadConfig(dir)
+	staleCfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, staleCfg.LastSyncedVersionID)
 	assert.Equal(t, versionID, *staleCfg.LastSyncedVersionID,
 		"config must still hold the old version — Run short-circuits the empty plan, so Phase 7 never runs")
 
-	advManifest, err := wapi.LoadManifest(dir)
+	advManifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	require.NotNil(t, advManifest.SyncedVersionID)
@@ -642,14 +642,14 @@ func TestSaveConfigFailure_ManifestAdvanced_ConfigConvergesOnNextRealSync(t *tes
 
 	// Config must now converge to the manifest's version — the honest
 	// self-healing path: a sync with real work, never a forced Execute.
-	convergedCfg, err := wapi.LoadConfig(dir)
+	convergedCfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, convergedCfg.LastSyncedVersionID)
 	assert.Equal(t, newVerID, *convergedCfg.LastSyncedVersionID,
 		"config must converge to the manifest's version once a sync has real work")
 
-	convergedManifest, err := wapi.LoadManifest(dir)
+	convergedManifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	require.NotNil(t, convergedManifest.SyncedVersionID)
@@ -911,7 +911,7 @@ func TestDeletedFileBetweenPlanAndExecute_FailsCleanly(t *testing.T) {
 		"error must not be a panic")
 
 	// manifest.json and config.json must be byte-identical to pre-sync.
-	mPath := filepath.Join(wapi.Dir(dir), "manifest.json")
+	mPath := filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json")
 
 	mBytes, err := os.ReadFile(mPath)
 	require.NoError(t, err)
@@ -919,7 +919,7 @@ func TestDeletedFileBetweenPlanAndExecute_FailsCleanly(t *testing.T) {
 	assert.Equal(t, pre.manifestBytes, mBytes,
 		"manifest.json must be byte-identical to its pre-sync content")
 
-	cBytes, err := os.ReadFile(wapi.ConfigPath(dir))
+	cBytes, err := os.ReadFile(wapi.Target{Dir: dir}.ConfigPath())
 	require.NoError(t, err)
 
 	assert.Equal(t, pre.configBytes, cBytes,

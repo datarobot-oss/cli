@@ -86,6 +86,13 @@ func TestResolve(t *testing.T) {
 		}
 	})
 
+	t.Run("a blank id names the environment's file", func(t *testing.T) {
+		_, err := resolve([]string{""}, project(t, boundManifest), "staging")
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "omit it to use .datarobot.staging.yaml")
+	})
+
 	t.Run("a typed id is trimmed", func(t *testing.T) {
 		ref, err := resolve([]string{"  typed-id  "}, project(t, boundManifest), "")
 		require.NoError(t, err)

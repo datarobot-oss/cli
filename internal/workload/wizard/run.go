@@ -27,6 +27,7 @@ import (
 	"github.com/datarobot/cli/internal/misc/reader"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 )
 
 // SetStdinTerminalForTest makes the wizard believe it has, or does not have,
@@ -88,12 +89,11 @@ const (
 
 // Options is one setup run.
 type Options struct {
-	// Dir is the project directory the manifest is written to.
-	Dir string
-	// Env selects an environment's manifest, .datarobot.<Env>.yaml: setup
-	// reads it when it exists and writes it when it does not. "" is the
-	// default environment.
-	Env string
+	// Target is the environment to set up. Its Dir is the project directory
+	// the manifest is written to. Its Env selects an environment's manifest,
+	// .datarobot.<Env>.yaml: setup reads it when it exists and writes it when
+	// it does not. "" is the default environment.
+	Target wapi.Target
 	// NonInteractive answers everything from Answers and never prompts. It is
 	// implied by the absence of a terminal and by JSON output.
 	NonInteractive bool
@@ -195,6 +195,12 @@ func (o Options) remedy(flag string) string {
 	return "'" + command + " " + flag + "'"
 }
 
+// manifestFile is the file this run reads and writes: the environment's own
+// when --env picked one.
+func (o Options) manifestFile() string {
+	return manifest.FileNameFor(o.Target.Env)
+}
+
 // Result is what a run settled.
 type Result struct {
 	// Path is the manifest, written or already present.
@@ -242,12 +248,12 @@ type Result struct {
 // setup's relationship with one: the file is the interface, every other change
 // is a hand edit, and deleting the file re-arms the wizard.
 func Run(opts Options) (Result, error) {
-	dir, err := filepath.Abs(opts.Dir)
+	dir, err := filepath.Abs(opts.Target.Dir)
 	if err != nil {
-		return Result{}, fmt.Errorf("cannot resolve %s: %w", opts.Dir, err)
+		return Result{}, fmt.Errorf("cannot resolve %s: %w", opts.Target.Dir, err)
 	}
 
-	path := manifest.PathFor(dir, opts.Env)
+	path := manifest.PathFor(dir, opts.Target.Env)
 	if fsutil.FileExists(path) {
 		if opts.SpecFile != "" {
 			return Result{}, fmt.Errorf("--spec-file is for a project with no manifest, and %s already has one; "+
@@ -273,7 +279,7 @@ func Run(opts Options) (Result, error) {
 func (o Options) create(dir string) (Result, error) {
 	warnShadowedManifest(o.Stderr, dir)
 
-	detected := detectFor(dir, o.Env)
+	detected := Detect(wapi.Target{Dir: dir, Env: o.Target.Env})
 
 	if err := o.checkEnvFile(detected); err != nil {
 		return Result{}, err
@@ -288,14 +294,14 @@ func (o Options) create(dir string) (Result, error) {
 	// on — the write, the validation's Dockerfile check, the reported path —
 	// belongs to the directory resolve settled on, which headless runs return
 	// unchanged.
-	path := manifest.PathFor(projectDir, o.Env)
+	path := manifest.PathFor(projectDir, o.Target.Env)
 
 	// The chosen directory's own .env gets the same courtesy the starting
 	// one got above: a parse failure must not read as "there was nothing to
 	// import". The flow re-detected on the way, but only the warning's
 	// reader was lost — the TUI owned the terminal at the time.
 	if projectDir != dir {
-		if err := o.checkEnvFile(detectFor(projectDir, o.Env)); err != nil {
+		if err := o.checkEnvFile(Detect(wapi.Target{Dir: projectDir, Env: o.Target.Env})); err != nil {
 			return Result{}, err
 		}
 	}
@@ -363,20 +369,20 @@ func (o Options) checkNothingToImport(dir string) error {
 	// laid out with the file at the repository root has one governing this
 	// directory that this command, which only ever looks in the directory it
 	// was given, would otherwise deny the existence of.
-	if above, err := manifest.LocateEnv(filepath.Dir(dir), o.Env); err == nil {
+	if above, err := manifest.LocateEnv(filepath.Dir(dir), o.Target.Env); err == nil {
 		// Through DirFlag, which quotes what a shell would act on, because this
 		// is a command the reader is meant to copy and a project path is not a
 		// word: a space ends the argument and an ampersand ends the command.
 		return fmt.Errorf(
 			"no %s in %s, so there is nothing to reconcile. The one at %s is what a deploy from here reads: "+
 				"run this with%s",
-			manifest.FileNameFor(o.Env), dir, above, manifest.DirFlag(filepath.Dir(above))+manifest.EnvFlag(o.Env))
+			manifest.FileNameFor(o.Target.Env), dir, above, manifest.DirFlag(filepath.Dir(above))+manifest.EnvFlag(o.Target.Env))
 	}
 
 	return fmt.Errorf(
 		"no %s in %s, so there is nothing to %s. "+
 			"Run 'dr workload config%s' to create one, or point --dir at the project that has one",
-		manifest.FileNameFor(o.Env), dir, "reconcile", manifest.EnvFlag(o.Env))
+		manifest.FileNameFor(o.Target.Env), dir, "reconcile", manifest.EnvFlag(o.Target.Env))
 }
 
 // configured handles a project that has been set up already: the one edit that
@@ -396,10 +402,10 @@ func (o Options) configured(path, dir string) (Result, error) {
 		return Result{}, err
 	}
 
-	detected := Detect(dir)
+	detected := Detect(wapi.Target{Dir: dir})
 
 	if env := manifest.EnvOf(path); env != "" {
-		detected = detectEnv(dir, env)
+		detected = detectEnv(wapi.Target{Dir: dir, Env: env})
 	}
 
 	// Both halves read the same .env, so both owe the same account of one that
@@ -468,14 +474,14 @@ func (o Options) reportDrift(parsed *manifest.Manifest, detected Detected) {
 // Nothing here can fail the caller. This is a courtesy on a command that was
 // asked to do something else, so a .env that will not parse is reported and
 // then left alone.
-func ReportEnvDrift(dir, remedy string, stderr io.Writer, parsed *manifest.Manifest) {
+func ReportEnvDrift(t wapi.Target, remedy string, stderr io.Writer, parsed *manifest.Manifest) {
 	if stderr == nil || parsed == nil {
 		return
 	}
 
-	opts := Options{Dir: dir, Remedy: remedy, DriftOnly: true, Stderr: stderr}
+	opts := Options{Target: t, Remedy: remedy, DriftOnly: true, Stderr: stderr}
 
-	detected := detectEnv(dir, manifest.EnvOf(parsed.Path))
+	detected := detectEnv(t)
 
 	opts.warnEnvFile(detected)
 
@@ -497,10 +503,10 @@ func ReportEnvDrift(dir, remedy string, stderr io.Writer, parsed *manifest.Manif
 // written for one interactive run. A notice that only wants to know what .env
 // holds should not spend it on every deploy, and the answers it would get are
 // all discarded here anyway.
-func detectEnv(dir, env string) Detected {
-	detected := Detected{Dir: dir, Env: env}
+func detectEnv(t wapi.Target) Detected {
+	detected := Detected{Target: t}
 
-	detected.EnvVars, detected.EnvErr = envVars(envFileFor(dir, env))
+	detected.EnvVars, detected.EnvErr = envVars(envFileFor(t))
 
 	return detected
 }
@@ -635,7 +641,7 @@ func (o Options) warnValueDrift(parsed *manifest.Manifest, detected Detected) {
 	if gone := droppedNames(parsed, detected); len(gone) > 0 && !o.Answers.SkipEnv {
 		fmt.Fprintf(o.Stderr,
 			"%s declares %d %s %s no longer names, and a reconciliation removes %s: %s.\n%s",
-			manifest.FileName, len(gone), Plural(len(gone), "variable", "variables"), EnvFileName,
+			o.manifestFile(), len(gone), Plural(len(gone), "variable", "variables"), EnvFileName,
 			Plural(len(gone), "it", "them"), JoinNames(gone),
 			applyLine(parsed.CanDeclareEnvVars(), fmt.Sprintf("Apply that with %s.", o.remedy("--sync-env"))))
 	}
@@ -771,7 +777,7 @@ func (o Options) warnEnvHeldBack(parsed *manifest.Manifest, detected Detected, b
 		fmt.Fprintf(o.Stderr,
 			"%s still names %s for %s, so a deploy will refuse %s: %s.\n"+
 				"  Store the %s as a credential and put its id in the file.\n",
-			manifest.FileName, manifest.CredentialPlaceholder,
+			o.manifestFile(), manifest.CredentialPlaceholder,
 			Plural(len(pending), "a variable", "variables"),
 			Plural(len(pending), "it", "them"), JoinNames(pending),
 			Plural(len(pending), "value", "values"))
@@ -868,7 +874,7 @@ func (o Options) editEnv(path string, parsed *manifest.Manifest, detected Detect
 // step that wrote nothing before a scheduled run passed --yes on its behalf.
 // The table is no guard on that run, because nobody is reading it.
 func hasEnvToReconcile(path string, detected Detected) bool {
-	return fsutil.FileExists(envFileFor(filepath.Dir(path), detected.Env)) && len(detected.EnvVars) > 0
+	return fsutil.FileExists(envFileFor(wapi.Target{Dir: filepath.Dir(path), Env: detected.Target.Env})) && len(detected.EnvVars) > 0
 }
 
 // refuseUneditable is the refusal a manifest no reconciliation can write to
@@ -1340,7 +1346,7 @@ func (o Options) reportNothingToReconcile(parsed *manifest.Manifest, detected De
 	// a .env holding only comments is a file the user is looking at, and
 	// telling them it does not exist points them at the wrong one.
 	switch {
-	case !fsutil.FileExists(envFileFor(dir, detected.Env)):
+	case !fsutil.FileExists(envFileFor(wapi.Target{Dir: dir, Env: detected.Target.Env})):
 		fmt.Fprintf(o.Stderr, "No %s in %s, so there is nothing to reconcile.\n", EnvFileName, dir)
 	case len(detected.EnvVars) == 0:
 		fmt.Fprintf(o.Stderr, "%s in %s declares no variables, so there is nothing to reconcile.\n", EnvFileName, dir)
@@ -1383,7 +1389,7 @@ func (o Options) resolve(detected Detected) ([]byte, manifest.Draft, string, err
 		// becomes the directory question is a line on stderr here, and never
 		// a refusal — a valid project cannot be reliably recognized, so a
 		// wrong guess has to cost nothing. Only the headless paths return
-		// detected.Dir unchanged, so the fourth value is settled right here.
+		// detected.Target.Dir unchanged, so the fourth value is settled right here.
 		content, draft, err := o.resolveHeadless(detected)
 
 		// After the resolution, so a spec file's build mode is known: an
@@ -1394,7 +1400,7 @@ func (o Options) resolve(detected Detected) ([]byte, manifest.Draft, string, err
 			o.warnGeneratedLock(detected, draft)
 		}
 
-		return content, draft, detected.Dir, err
+		return content, draft, detected.Target.Dir, err
 	}
 
 	return runInteractiveFlowFn(o, detected)
@@ -1454,7 +1460,7 @@ func (o Options) warnSuspectDir(detected Detected, buildMode string) {
 
 	line := fmt.Sprintf("Warning: %s has none of the usual project files (Dockerfile, pyproject.toml, "+
 		"package.json, ...). If this is not the project root, everything here would be uploaded on deploy.",
-		detected.Dir)
+		detected.Target.Dir)
 
 	if len(detected.Candidates) > 0 {
 		names := make([]string, 0, len(detected.Candidates))
@@ -1494,7 +1500,7 @@ func (o Options) storeSecrets(
 
 	stored, report := importSecrets(vars, detected, workloadName, o.ConfirmReuse, o.remedy("--sync-env"))
 
-	reportImport(o.Stderr, report, keepsPlaceholder)
+	reportImport(o.Stderr, report, o.manifestFile(), keepsPlaceholder)
 
 	return stored
 }
@@ -1548,7 +1554,7 @@ func (o Options) resolveHeadlessBound(detected Detected) ([]byte, manifest.Draft
 	// Read off the workload as it arrived, not off applied: the point is what
 	// the platform was already serving in the clear, and a run that failed
 	// above has no file to warn about.
-	WarnSecretLiterals(o.Stderr, live, live.Name, "binding")
+	WarnSecretLiterals(o.Stderr, live, o.manifestFile(), live.Name, "binding")
 
 	return content, draft, nil
 }
@@ -1850,7 +1856,7 @@ func (o Options) warnEnvFile(detected Detected) {
 
 		fmt.Fprintf(o.Stderr,
 			"Warning: %v. %s is what deploys and is unaffected, but the two cannot be compared "+
-				"until the file parses.\n", detected.EnvErr, manifest.FileName)
+				"until the file parses.\n", detected.EnvErr, o.manifestFile())
 
 		return
 	}
@@ -1902,7 +1908,7 @@ func warnUnreadEnvFile(stderr io.Writer, detected Detected) {
 
 	fmt.Fprintf(stderr,
 		"Warning: %v. Nothing from it was imported; add the variables to %s by hand.\n",
-		detected.EnvErr, manifest.FileName)
+		detected.EnvErr, detected.manifestFile())
 }
 
 // WarnSecretLiterals names the variables a bound workload or a spec file
@@ -1925,9 +1931,9 @@ func warnUnreadEnvFile(stderr io.Writer, detected Detected) {
 // readable; this lists only values carrying an issuer's own signature, of
 // which any number is worth reading to the end.
 //
-// subject is what declared the values, the workload or the spec file, and
-// actor is what copies them across.
-func WarnSecretLiterals(stderr io.Writer, live manifest.Live, subject, actor string) {
+// file is the manifest the values are copied into, subject is what declared
+// them, the workload or the spec file, and actor is what copies them across.
+func WarnSecretLiterals(stderr io.Writer, live manifest.Live, file, subject, actor string) {
 	if stderr == nil {
 		return
 	}
@@ -1948,7 +1954,7 @@ func WarnSecretLiterals(stderr io.Writer, live manifest.Live, subject, actor str
 		"Warning: %s declares %d %s whose value looks like a secret, and %s copies it as it stands: %s.\n"+
 			"  Replace the value in %s with a %s<credential-id>/<key> reference before committing the file.\n",
 		subject, len(named), Plural(len(named), "variable", "variables"), actor, strings.Join(named, ", "),
-		manifest.FileName, manifest.CredentialShorthandPrefix)
+		file, manifest.CredentialShorthandPrefix)
 }
 
 // ShortPath names a path relative to the working directory when it is under

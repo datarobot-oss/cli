@@ -222,7 +222,7 @@ func TestPathFormatting_ManifestKeysForwardSlashes(t *testing.T) {
 		versionID: "ver-paths",
 	}
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -244,7 +244,7 @@ func TestPathFormatting_ManifestKeysForwardSlashes(t *testing.T) {
 	_, err = e.Execute(plan)
 	require.NoError(t, err)
 
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	require.NotEmpty(t, manifest.Files, "manifest must have file entries after sync")

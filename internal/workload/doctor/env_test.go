@@ -41,32 +41,32 @@ func statuses(checks []core.Check) map[string]core.Status {
 // against its own state.
 func TestChecksAreScopedToOneEnvironment(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0", Env: "staging"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir, Env: "staging"}, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0"}))
 
-	staging := statuses(LocalChecksEnv(dir, "staging"))
+	staging := statuses(LocalChecks(wapi.Target{Dir: dir, Env: "staging"}))
 	assert.Equal(t, core.StatusOK, staging[CheckIDPresence])
 	assert.Equal(t, core.StatusOK, staging[CheckIDConfig])
 	assert.Equal(t, core.StatusOK, staging[CheckIDManifest])
 
-	def := statuses(LocalChecks(dir))
+	def := statuses(LocalChecks(wapi.Target{Dir: dir}))
 	assert.Equal(t, core.StatusFAIL, def[CheckIDPresence], "the default is not linked")
 }
 
 // Repairs act on the named environment's state only.
 func TestFixIsScopedToOneEnvironment(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0", Env: "staging"}))
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir, Env: "staging"}, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}))
 
-	broken := wapi.ManifestPathEnv(dir, "staging")
+	broken := wapi.Target{Dir: dir, Env: "staging"}.ManifestPath()
 	require.NoError(t, os.WriteFile(broken, []byte("{not json"), 0o600))
 
-	RunFixEnv(t.Context(), dir, "staging")
+	RunFix(t.Context(), wapi.Target{Dir: dir, Env: "staging"})
 
-	_, err := wapi.LoadManifestEnv(dir, "staging")
+	_, err := wapi.Target{Dir: dir, Env: "staging"}.LoadManifest()
 	require.NoError(t, err, "the staging manifest was rebuilt")
 
-	def, err := os.ReadFile(filepath.Join(wapi.Dir(dir), "manifest.json"))
+	def, err := os.ReadFile(filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json"))
 	require.NoError(t, err)
 	assert.Contains(t, string(def), `"files"`, "the default manifest was left as it was")
 }
@@ -80,11 +80,11 @@ func TestWithEnvScopesTheCommandsARemedyNames(t *testing.T) {
 
 func TestFixRestoresOnlyTheNamedEnvironmentsRollback(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0", Env: "staging"}))
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir, Env: "staging"}, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb0"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "6aee1d34963fff3140df5bb1"}))
 
-	defaultBackup := filepath.Join(wapi.RollbackDir(dir), "app.py")
-	stagingBackup := filepath.Join(wapi.RollbackDirEnv(dir, "staging"), "app.py")
+	defaultBackup := filepath.Join(wapi.Target{Dir: dir}.RollbackDir(), "app.py")
+	stagingBackup := filepath.Join(wapi.Target{Dir: dir, Env: "staging"}.RollbackDir(), "app.py")
 
 	for path, contents := range map[string]string{defaultBackup: "default backup", stagingBackup: "staging backup"} {
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
@@ -94,11 +94,11 @@ func TestFixRestoresOnlyTheNamedEnvironmentsRollback(t *testing.T) {
 	working := filepath.Join(dir, "app.py")
 	require.NoError(t, os.WriteFile(working, []byte("drifted"), 0o600))
 
-	RunFixEnv(t.Context(), dir, "staging")
+	RunFix(t.Context(), wapi.Target{Dir: dir, Env: "staging"})
 
 	got, err := os.ReadFile(working)
 	require.NoError(t, err)
 	assert.Equal(t, "staging backup", string(got))
-	assert.NoDirExists(t, wapi.RollbackDirEnv(dir, "staging"))
+	assert.NoDirExists(t, wapi.Target{Dir: dir, Env: "staging"}.RollbackDir())
 	assert.FileExists(t, defaultBackup)
 }

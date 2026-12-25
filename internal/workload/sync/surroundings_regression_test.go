@@ -381,12 +381,12 @@ func TestPathNormalization_ManifestAndComparison(t *testing.T) {
 	catalogID := "cid-nfc"
 	versionID := "ver-nfc"
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	cfg.CatalogID = &catalogID
 	cfg.LastSyncedVersionID = &versionID
-	require.NoError(t, wapi.SaveConfig(dir, cfg))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(cfg))
 
 	// Build manifest with NFC keys (what a correct sync would produce).
 	manifestFiles := make(map[string]wapi.FileMeta)
@@ -409,7 +409,7 @@ func TestPathNormalization_ManifestAndComparison(t *testing.T) {
 		SyncedVersionID: &versionID,
 		Files:           manifestFiles,
 	}
-	require.NoError(t, wapi.SaveManifest(dir, manifest))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(manifest))
 
 	// Now Plan: the local walk produces NFC paths, the base has NFC keys,
 	// so the diff should find no changes for café.py.
@@ -419,7 +419,7 @@ func TestPathNormalization_ManifestAndComparison(t *testing.T) {
 		versionID: "ver-nfc-next",
 	}
 
-	e, err := newWithDeps(dir, Options{}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -476,7 +476,7 @@ func TestPlanAction_LocalDeleted(t *testing.T) {
 	})
 
 	// The artifact must point at the synced version so the engine detects drift.
-	e, err := newWithDeps(dir, Options{DryRun: true, Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{DryRun: true, Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -535,7 +535,7 @@ func TestPlanAction_RemoteModified(t *testing.T) {
 		".drignore": {Hash: sha256Hex([]byte("")), Size: 0},
 	})
 
-	e, err := newWithDeps(dir, Options{DryRun: true, Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{DryRun: true, Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -598,7 +598,7 @@ func TestPlanAction_BothSidesDifferent(t *testing.T) {
 		".drignore": {Hash: sha256Hex([]byte("")), Size: 0},
 	})
 
-	e, err := newWithDeps(dir, Options{DryRun: true, Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{DryRun: true, Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -671,7 +671,7 @@ func TestPlanAction_RemoteWinsResolution(t *testing.T) {
 	// path's RemoteHash is the server's hash. Phase 7 (buildNewBaseManifest)
 	// uses fa.RemoteHash for conflict entries, which is the remote-wins
 	// resolution.
-	e, err := newWithDeps(dir, Options{DryRun: true, Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{DryRun: true, Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -719,7 +719,7 @@ func TestSyncLock_SecondConcurrentSyncRejected(t *testing.T) {
 	dir := initProject(t, map[string]string{"app.py": "print('hi')\n"})
 
 	// First engine acquires the lock.
-	e1, err := newWithDeps(dir, Options{}, Deps{
+	e1, err := newWithDeps(wapi.Target{Dir: dir}, Options{}, Deps{
 		Files: &fakeFilesClient{},
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -738,7 +738,7 @@ func TestSyncLock_SecondConcurrentSyncRejected(t *testing.T) {
 	t.Cleanup(func() { _ = e1.Close() })
 
 	// Second engine on the same project must fail to acquire the lock.
-	e2, err := newWithDeps(dir, Options{}, Deps{
+	e2, err := newWithDeps(wapi.Target{Dir: dir}, Options{}, Deps{
 		Files: &fakeFilesClient{},
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -767,7 +767,7 @@ func TestSyncLock_StaleRollbackRecovery(t *testing.T) {
 
 	// Simulate a crashed prior run: create a stale rollback directory with
 	// a backup of app.py.
-	rollDir := wapi.RollbackDir(dir)
+	rollDir := wapi.Target{Dir: dir}.RollbackDir()
 	require.NoError(t, os.MkdirAll(rollDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(rollDir, "app.py"), []byte("intact\n"), 0o644))
 
@@ -815,7 +815,7 @@ func TestStateMigration_ForwardMigration(t *testing.T) {
 	// Verify the legacy directory exists before migration.
 	assert.DirExists(t, legacyDir)
 
-	e, err := newWithDeps(dir, Options{}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{}, Deps{
 		Files: &fakeFilesClient{},
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -881,7 +881,7 @@ func TestWorkloadUp_CodeChangeCount_ModifiedTree(t *testing.T) {
 		".drignore":    {Hash: sha256Hex([]byte("")), Size: 0},
 	})
 
-	e, err := newWithDeps(dir, Options{DryRun: true, Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{DryRun: true, Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -931,7 +931,7 @@ func TestWorkloadUp_CodeChangeCount_UnchangedTree(t *testing.T) {
 		versionID: "ver-wup-uc-next",
 	}
 
-	e, err := newWithDeps(dir, Options{DryRun: true, Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{DryRun: true, Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {

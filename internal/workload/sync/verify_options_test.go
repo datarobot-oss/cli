@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/datarobot/cli/internal/workload"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,7 +58,7 @@ func TestEngine_Run_VerifyStillExecutes(t *testing.T) {
 
 	fake := &fakeFilesClient{catalogID: "cid-new", stageID: "stage-1", versionID: "ver-1"}
 
-	e, err := newWithDeps(dir, Options{Verify: true, Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Verify: true, Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {

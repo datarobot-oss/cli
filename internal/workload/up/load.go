@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 )
 
 // ErrNoManifest reports that no manifest was found on the walk upward from
@@ -37,17 +38,15 @@ type Loaded struct {
 	// Path is the manifest itself.
 	Path string
 
-	// ProjectDir is the directory holding it, which is the root of the code
-	// that gets synced and where the local state directory lives. It is not
-	// necessarily the directory `up` was pointed at: the manifest is found by
-	// walking upward, the same way git finds its repository, so running from
-	// a subdirectory deploys the whole project rather than the fragment the
-	// shell happened to be sitting in.
-	ProjectDir string
-
-	// Environment is the environment the manifest belongs to, "" for the
-	// default .datarobot.yaml. It picks the state directory.
-	Environment string
+	// Target is the manifest's environment. Its Dir is the directory holding
+	// the manifest, which is the root of the code that gets synced and where
+	// the local state directory lives. It is not necessarily the directory
+	// `up` was pointed at: the manifest is found by walking upward, the same
+	// way git finds its repository, so running from a subdirectory deploys
+	// the whole project rather than the fragment the shell happened to be
+	// sitting in. Its Env is "" for the default .datarobot.yaml and picks the
+	// state directory.
+	Target wapi.Target
 
 	// Env is what a --sync-env run did to this file before
 	// it was read, zero when neither was asked for.
@@ -60,6 +59,13 @@ type Loaded struct {
 	// Compiled is the create payload with the CLI's two conveniences resolved:
 	// workloadId lifted out, and every dr-credential shorthand expanded.
 	Compiled *manifest.Compiled
+}
+
+// manifestFile is the name of the file this run reads, which is the
+// environment's own when --env picked one, so a message sends the reader to
+// the file that holds the value rather than to the default.
+func (l Loaded) manifestFile() string {
+	return manifest.FileNameFor(l.Target.Env)
 }
 
 // WorkloadID is the binding the file carries, "" when the workload has not
@@ -184,27 +190,22 @@ func (l Loaded) payload() (map[string]any, error) {
 	return payload, nil
 }
 
-// Load finds the manifest at or above dir, then parses, validates and
-// compiles it. Validation runs before anything reaches the network, so a
+// Load finds the manifest of t's environment at or above t.Dir, then parses,
+// validates and compiles it. Validation runs before anything reaches the network, so a
 // mistyped key costs milliseconds rather than a build.
 //
 // A missing manifest comes back as ErrNoManifest. A malformed one comes back
 // as *manifest.ValidationError, whose findings each carry the line they sit
 // on, so the caller can print the file's own coordinates rather than a
 // paraphrase.
-func Load(dir string) (Loaded, error) {
-	return LoadEnv(dir, "")
-}
-
-// LoadEnv is Load for one environment: it reads .datarobot.<env>.yaml.
-func LoadEnv(dir, env string) (Loaded, error) {
-	path, err := manifest.LocateEnv(dir, env)
+func Load(t wapi.Target) (Loaded, error) {
+	path, err := manifest.LocateEnv(t.Dir, t.Env)
 	if err != nil {
 		if errors.Is(err, manifest.ErrNotFound) {
 			// Locate's own message says the same thing in different words, so
 			// it is restated here rather than nested, and the sentinel stays
 			// the thing callers match on.
-			return Loaded{}, fmt.Errorf("%w in %s or any parent directory", ErrNoManifest, dir)
+			return Loaded{}, fmt.Errorf("%w in %s or any parent directory", ErrNoManifest, t.Dir)
 		}
 
 		return Loaded{}, err
@@ -252,10 +253,9 @@ func compileLoaded(m *manifest.Manifest, path string) (Loaded, error) {
 	}
 
 	return Loaded{
-		Path:        path,
-		ProjectDir:  filepath.Dir(path),
-		Environment: manifest.EnvOf(path),
-		Manifest:    m,
-		Compiled:    compiled,
+		Path:     path,
+		Target:   wapi.Target{Dir: filepath.Dir(path), Env: manifest.EnvOf(path)},
+		Manifest: m,
+		Compiled: compiled,
 	}, nil
 }

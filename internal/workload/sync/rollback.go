@@ -37,13 +37,8 @@ type Rollback struct {
 
 // NewRollback creates the rollback directory. Returns an error if a stale
 // rollback already exists; callers must run RestoreStaleIfPresent first.
-func NewRollback(projectDir string) (*Rollback, error) {
-	return NewRollbackEnv(projectDir, "")
-}
-
-// NewRollbackEnv is NewRollback for one environment.
-func NewRollbackEnv(projectDir, env string) (*Rollback, error) {
-	rollDir := wapi.RollbackDirEnv(projectDir, env)
+func NewRollback(t wapi.Target) (*Rollback, error) {
+	rollDir := t.RollbackDir()
 
 	if err := os.Mkdir(rollDir, 0o755); err != nil {
 		if errors.Is(err, os.ErrExist) {
@@ -53,7 +48,7 @@ func NewRollbackEnv(projectDir, env string) (*Rollback, error) {
 		return nil, fmt.Errorf("create rollback dir: %w", err)
 	}
 
-	return &Rollback{projectDir: projectDir, rollDir: rollDir}, nil
+	return &Rollback{projectDir: t.Dir, rollDir: rollDir}, nil
 }
 
 // Backup copies relPath into the rollback tree. Missing files are OK;
@@ -135,16 +130,11 @@ func (r *Rollback) Restore() error {
 // The bool indicates whether a restore happened so callers can warn the user.
 // It sweeps every candidate location (see wapi.StaleRollbackDirs) so backups
 // left by a sync that crashed before the state directory moved still apply.
-func RestoreStaleIfPresent(projectDir string) (bool, error) {
-	return RestoreStaleIfPresentEnv(projectDir, "")
-}
-
-// RestoreStaleIfPresentEnv is RestoreStaleIfPresent for one environment.
-func RestoreStaleIfPresentEnv(projectDir, env string) (bool, error) {
+func RestoreStaleIfPresent(t wapi.Target) (bool, error) {
 	restored := false
 
-	for _, rollDir := range wapi.StaleRollbackDirsEnv(projectDir, env) {
-		did, err := restoreStaleDir(rollDir, projectDir)
+	for _, rollDir := range t.StaleRollbackDirs() {
+		did, err := restoreStaleDir(rollDir, t.Dir)
 		restored = restored || did
 
 		if err != nil {

@@ -31,7 +31,7 @@ func TestInitialize_CreatesFullLayout(t *testing.T) {
 	tmp := t.TempDir()
 
 	before := time.Now().UTC()
-	err := Initialize(tmp, InitOptions{
+	err := Initialize(Target{Dir: tmp}, InitOptions{
 		ArtifactID:          "art-abc-123",
 		CatalogID:           "cat-xyz-789",
 		LastSyncedVersionID: "fedcba0987654321fedcba09",
@@ -41,7 +41,7 @@ func TestInitialize_CreatesFullLayout(t *testing.T) {
 	require.NoError(t, err)
 
 	// State dir listing — exactly the four machine-managed files.
-	entries, err := os.ReadDir(Dir(tmp))
+	entries, err := os.ReadDir(Target{Dir: tmp}.StateDir())
 	require.NoError(t, err)
 
 	names := make([]string, 0, len(entries))
@@ -52,7 +52,7 @@ func TestInitialize_CreatesFullLayout(t *testing.T) {
 	assert.ElementsMatch(t, []string{gitignoreFile, configFile, HistoryFile, manifestFile}, names)
 
 	// The self-ignoring .gitignore is "*\n".
-	gi, err := os.ReadFile(filepath.Join(Dir(tmp), gitignoreFile))
+	gi, err := os.ReadFile(filepath.Join(Target{Dir: tmp}.StateDir(), gitignoreFile))
 	require.NoError(t, err)
 	assert.Equal(t, "*\n", string(gi))
 
@@ -64,7 +64,7 @@ func TestInitialize_CreatesFullLayout(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(tmp, ignore.LegacyFileName), "init writes the current name only")
 
 	// config.json round-trips cleanly.
-	cfg, err := LoadConfig(tmp)
+	cfg, err := Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, err)
 	assert.Equal(t, "art-abc-123", cfg.ArtifactID)
 	require.NotNil(t, cfg.CatalogID)
@@ -76,7 +76,7 @@ func TestInitialize_CreatesFullLayout(t *testing.T) {
 	assert.False(t, cfg.CreatedAt.After(after), "CreatedAt should be <= after")
 
 	// manifest.json is empty BASE with explicit null sync pointers.
-	raw, err := os.ReadFile(filepath.Join(Dir(tmp), manifestFile))
+	raw, err := os.ReadFile(filepath.Join(Target{Dir: tmp}.StateDir(), manifestFile))
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -95,10 +95,10 @@ func TestInitialize_CreatesFullLayout(t *testing.T) {
 func TestInitialize_WritesInitHistoryEntry(t *testing.T) {
 	tmp := t.TempDir()
 
-	err := Initialize(tmp, InitOptions{ArtifactID: "art-abc-123"})
+	err := Initialize(Target{Dir: tmp}, InitOptions{ArtifactID: "art-abc-123"})
 	require.NoError(t, err)
 
-	entries := readHistoryLines(t, filepath.Join(Dir(tmp), HistoryFile))
+	entries := readHistoryLines(t, filepath.Join(Target{Dir: tmp}.StateDir(), HistoryFile))
 	require.Len(t, entries, 1)
 
 	e := entries[0]
@@ -115,13 +115,13 @@ func TestInitialize_WritesInitHistoryEntry(t *testing.T) {
 func TestInitialize_HistoryCatalogPresentForExistingCode(t *testing.T) {
 	tmp := t.TempDir()
 
-	err := Initialize(tmp, InitOptions{
+	err := Initialize(Target{Dir: tmp}, InitOptions{
 		ArtifactID: "art-abc-123",
 		CatalogID:  "cat-xyz-789",
 	})
 	require.NoError(t, err)
 
-	entries := readHistoryLines(t, filepath.Join(Dir(tmp), HistoryFile))
+	entries := readHistoryLines(t, filepath.Join(Target{Dir: tmp}.StateDir(), HistoryFile))
 	require.Len(t, entries, 1)
 	assert.Equal(t, "cat-xyz-789", entries[0]["catalog"])
 }
@@ -130,10 +130,10 @@ func TestInitialize_CreatesMissingProjectDir(t *testing.T) {
 	parent := t.TempDir()
 	nested := filepath.Join(parent, "a", "b", "c")
 
-	err := Initialize(nested, InitOptions{ArtifactID: "art-abc"})
+	err := Initialize(Target{Dir: nested}, InitOptions{ArtifactID: "art-abc"})
 	require.NoError(t, err)
 
-	assert.True(t, Exists(nested), "project dir + state dir must be created end-to-end")
+	assert.True(t, Target{Dir: nested}.Exists(), "project dir + state dir must be created end-to-end")
 }
 
 // A deploy that links a project for the first time marks the version pending in
@@ -142,9 +142,9 @@ func TestInitialize_RolloutPending(t *testing.T) {
 	for _, pending := range []bool{true, false} {
 		tmp := t.TempDir()
 
-		require.NoError(t, Initialize(tmp, InitOptions{ArtifactID: "art-abc", RolloutPending: pending}))
+		require.NoError(t, Initialize(Target{Dir: tmp}, InitOptions{ArtifactID: "art-abc", RolloutPending: pending}))
 
-		cfg, err := LoadConfig(tmp)
+		cfg, err := Target{Dir: tmp}.LoadConfig()
 		require.NoError(t, err)
 
 		if !pending {
@@ -161,10 +161,10 @@ func TestInitialize_RolloutPending(t *testing.T) {
 func TestInitialize_AlreadyLinked(t *testing.T) {
 	tmp := t.TempDir()
 
-	err := Initialize(tmp, InitOptions{ArtifactID: "art-abc"})
+	err := Initialize(Target{Dir: tmp}, InitOptions{ArtifactID: "art-abc"})
 	require.NoError(t, err)
 
-	err = Initialize(tmp, InitOptions{ArtifactID: "art-def"})
+	err = Initialize(Target{Dir: tmp}, InitOptions{ArtifactID: "art-def"})
 	assert.ErrorIs(t, err, ErrAlreadyLinked)
 }
 
@@ -175,7 +175,7 @@ func TestInitialize_PreservesUserIgnoreFile(t *testing.T) {
 	err := os.WriteFile(ignorePath(tmp), custom, 0o644)
 	require.NoError(t, err)
 
-	err = Initialize(tmp, InitOptions{ArtifactID: "art-abc"})
+	err = Initialize(Target{Dir: tmp}, InitOptions{ArtifactID: "art-abc"})
 	require.NoError(t, err)
 
 	got, err := os.ReadFile(ignorePath(tmp))
@@ -196,7 +196,7 @@ func TestInitialize_LeavesLegacyIgnoreFileAlone(t *testing.T) {
 	err := os.WriteFile(legacy, custom, 0o644)
 	require.NoError(t, err)
 
-	err = Initialize(tmp, InitOptions{ArtifactID: "art-abc"})
+	err = Initialize(Target{Dir: tmp}, InitOptions{ArtifactID: "art-abc"})
 	require.NoError(t, err)
 
 	assert.NoFileExists(t, ignorePath(tmp), "a legacy file counts as already having one")
@@ -209,10 +209,10 @@ func TestInitialize_LeavesLegacyIgnoreFileAlone(t *testing.T) {
 func TestInitialize_NullsForEmptyOptionals(t *testing.T) {
 	tmp := t.TempDir()
 
-	err := Initialize(tmp, InitOptions{ArtifactID: "art-abc"})
+	err := Initialize(Target{Dir: tmp}, InitOptions{ArtifactID: "art-abc"})
 	require.NoError(t, err)
 
-	raw, err := os.ReadFile(filepath.Join(Dir(tmp), configFile))
+	raw, err := os.ReadFile(filepath.Join(Target{Dir: tmp}.StateDir(), configFile))
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -226,10 +226,10 @@ func TestInitialize_NullsForEmptyOptionals(t *testing.T) {
 func TestInitialize_WritesCLIVersion(t *testing.T) {
 	tmp := t.TempDir()
 
-	err := Initialize(tmp, InitOptions{ArtifactID: "art-abc"})
+	err := Initialize(Target{Dir: tmp}, InitOptions{ArtifactID: "art-abc"})
 	require.NoError(t, err)
 
-	cfg, err := LoadConfig(tmp)
+	cfg, err := Target{Dir: tmp}.LoadConfig()
 	require.NoError(t, err)
 	assert.Equal(t, version.Version, cfg.CLIVersion)
 }
@@ -238,19 +238,19 @@ func TestInitialize_InvalidOptions(t *testing.T) {
 	t.Run("empty artifact ID", func(t *testing.T) {
 		tmp := t.TempDir()
 
-		err := Initialize(tmp, InitOptions{ArtifactID: ""})
+		err := Initialize(Target{Dir: tmp}, InitOptions{ArtifactID: ""})
 		require.Error(t, err)
-		assert.False(t, Exists(tmp))
+		assert.False(t, Target{Dir: tmp}.Exists())
 	})
 
 	t.Run("lastSyncedVersionId without catalogId", func(t *testing.T) {
 		tmp := t.TempDir()
 
-		err := Initialize(tmp, InitOptions{
+		err := Initialize(Target{Dir: tmp}, InitOptions{
 			ArtifactID:          "art-abc-123",
 			LastSyncedVersionID: "fedcba0987654321fedcba09",
 		})
 		require.Error(t, err)
-		assert.False(t, Exists(tmp))
+		assert.False(t, Target{Dir: tmp}.Exists())
 	})
 }

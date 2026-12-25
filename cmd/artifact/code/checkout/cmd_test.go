@@ -145,14 +145,14 @@ func initLinkedDir(t *testing.T, catalogID string) string {
 	t.Helper()
 
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-abc-123"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "art-abc-123"}))
 
 	if catalogID != "" {
-		cfg, err := wapi.LoadConfig(dir)
+		cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 		require.NoError(t, err)
 
 		cfg.CatalogID = &catalogID
-		require.NoError(t, wapi.SaveConfig(dir, cfg))
+		require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(cfg))
 	}
 
 	return dir
@@ -231,7 +231,7 @@ func TestCheckout_RestoresExecutableBit(t *testing.T) {
 	cmd, _ := newTestCmd(t, dir, fakeDeps(draftArtifact("art-abc-123"), fc), []string{verA})
 	require.NoError(t, cmd.Execute())
 
-	checkoutDir := wapi.CheckoutDir(dir, verA)
+	checkoutDir := wapi.Target{Dir: dir}.CheckoutDir(verA)
 
 	// Only the executable bits: the rest follow the host's umask.
 	for name, want := range map[string]bool{"run.sh": true, "app.py": false, "old.py": false} {
@@ -293,7 +293,7 @@ func TestCheckout_HappyPath_FullID(t *testing.T) {
 	assert.Contains(t, out, "Checked out to: "+filepath.Join(wapi.RootDirName, wapi.StateDirName, ".checkouts", verA))
 	assert.Contains(t, out, "read-only snapshot")
 
-	checkoutDir := wapi.CheckoutDir(dir, verA)
+	checkoutDir := wapi.Target{Dir: dir}.CheckoutDir(verA)
 	gotAgent, err := os.ReadFile(filepath.Join(checkoutDir, "agent.py"))
 	require.NoError(t, err)
 	assert.Equal(t, "print('hello')\n", string(gotAgent))
@@ -306,7 +306,7 @@ func TestCheckout_HappyPath_FullID(t *testing.T) {
 	assert.Equal(t, verA, meta.VersionID)
 	assert.Equal(t, 2, meta.FileCount)
 
-	historyData, err := os.ReadFile(filepath.Join(wapi.Dir(dir), "history.log"))
+	historyData, err := os.ReadFile(filepath.Join(wapi.Target{Dir: dir}.StateDir(), "history.log"))
 	require.NoError(t, err)
 
 	lines := bytes.Split(bytes.TrimRight(historyData, "\n"), []byte("\n"))
@@ -320,7 +320,7 @@ func TestCheckout_HappyPath_FullID(t *testing.T) {
 	assert.EqualValues(t, 2, entry["files"])
 
 	// Working dir + sync state untouched.
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 	assert.Nil(t, cfg.LastSyncedVersionID)
 }
@@ -352,7 +352,7 @@ func TestCheckout_VersionResolution(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-			assert.DirExists(t, wapi.CheckoutDir(dir, tc.wantID))
+			assert.DirExists(t, wapi.Target{Dir: dir}.CheckoutDir(tc.wantID))
 		})
 	}
 }
@@ -385,7 +385,7 @@ func TestCheckout_RecheckoutRefetches(t *testing.T) {
 	assert.Greater(t, allFilesAfter, allFilesBefore, "AllFiles should be re-called on refetch")
 	assert.Greater(t, downloadAfter, downloadBefore, "DownloadFile should be re-called on refetch")
 
-	got, err := os.ReadFile(filepath.Join(wapi.CheckoutDir(dir, verA), "a.txt"))
+	got, err := os.ReadFile(filepath.Join(wapi.Target{Dir: dir}.CheckoutDir(verA), "a.txt"))
 	require.NoError(t, err)
 	assert.Equal(t, "second", string(got))
 }
@@ -448,7 +448,7 @@ func TestCheckout_RejectsUnsafePath(t *testing.T) {
 			_, dlCalls := fc.callCounts()
 			assert.Zero(t, dlCalls, "DownloadFile must not be called when validation rejects a path")
 
-			assert.NoDirExists(t, wapi.CheckoutDir(dir, verA))
+			assert.NoDirExists(t, wapi.Target{Dir: dir}.CheckoutDir(verA))
 		})
 	}
 }
@@ -470,7 +470,7 @@ func TestCheckout_DownloadErrorRemovesPartial(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "network died")
 
-	assert.NoDirExists(t, wapi.CheckoutDir(dir, verA))
+	assert.NoDirExists(t, wapi.Target{Dir: dir}.CheckoutDir(verA))
 }
 
 func TestCheckout_RecheckoutFailurePreservesOld(t *testing.T) {
@@ -486,7 +486,7 @@ func TestCheckout_RecheckoutFailurePreservesOld(t *testing.T) {
 	cmd1, _ := newTestCmd(t, dir, deps, []string{verA})
 	require.NoError(t, cmd1.Execute())
 
-	checkoutDir := wapi.CheckoutDir(dir, verA)
+	checkoutDir := wapi.Target{Dir: dir}.CheckoutDir(verA)
 	assert.DirExists(t, checkoutDir)
 
 	fc.mu.Lock()
@@ -506,8 +506,8 @@ func TestCheckout_RecheckoutFailurePreservesOld(t *testing.T) {
 func TestCheckout_CleanAll(t *testing.T) {
 	dir := initLinkedDir(t, "cat-1")
 
-	require.NoError(t, os.MkdirAll(wapi.CheckoutDir(dir, verA), 0o755))
-	require.NoError(t, os.MkdirAll(wapi.CheckoutDir(dir, verC), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: dir}.CheckoutDir(verA), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: dir}.CheckoutDir(verC), 0o755))
 
 	cmd, buf := newTestCmd(t, dir, Deps{}, nil)
 	require.NoError(t, cmd.Flags().Set("clean", "true"))
@@ -515,14 +515,14 @@ func TestCheckout_CleanAll(t *testing.T) {
 	require.NoError(t, cmd.Execute())
 
 	assert.Contains(t, buf.String(), "Removed 2 checkouts")
-	assert.NoDirExists(t, wapi.CheckoutsDir(dir))
+	assert.NoDirExists(t, wapi.Target{Dir: dir}.CheckoutsDir())
 }
 
 func TestCheckout_CleanOne(t *testing.T) {
 	dir := initLinkedDir(t, "cat-1")
 
-	require.NoError(t, os.MkdirAll(wapi.CheckoutDir(dir, verA), 0o755))
-	require.NoError(t, os.MkdirAll(wapi.CheckoutDir(dir, verC), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: dir}.CheckoutDir(verA), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: dir}.CheckoutDir(verC), 0o755))
 
 	cmd, buf := newTestCmd(t, dir, Deps{}, []string{verA})
 	require.NoError(t, cmd.Flags().Set("clean", "true"))
@@ -530,8 +530,8 @@ func TestCheckout_CleanOne(t *testing.T) {
 	require.NoError(t, cmd.Execute())
 
 	assert.Contains(t, buf.String(), "Removed checkout "+verA)
-	assert.NoDirExists(t, wapi.CheckoutDir(dir, verA))
-	assert.DirExists(t, wapi.CheckoutDir(dir, verC))
+	assert.NoDirExists(t, wapi.Target{Dir: dir}.CheckoutDir(verA))
+	assert.DirExists(t, wapi.Target{Dir: dir}.CheckoutDir(verC))
 }
 
 func TestCheckout_CleanAllJSONEmptyArray(t *testing.T) {
@@ -594,7 +594,7 @@ func TestCheckout_PromptsForVersionWhenMissing(t *testing.T) {
 		"the hint lists the versions of the project being checked out, not of the shell's directory")
 	assert.NotContains(t, stdout.String(), hint)
 	assert.NotContains(t, stderr.String(), "Next:")
-	assert.DirExists(t, wapi.CheckoutDir(dir, verA))
+	assert.DirExists(t, wapi.Target{Dir: dir}.CheckoutDir(verA))
 }
 
 func (*fakeClient) SupportsExecutable() bool { return true }
@@ -642,7 +642,7 @@ func TestCheckout_LeavesNoTempDirsInCheckoutsParent(t *testing.T) {
 func assertNoTmpStagingDirs(t *testing.T, dir string) {
 	t.Helper()
 
-	entries, err := os.ReadDir(wapi.CheckoutsDir(dir))
+	entries, err := os.ReadDir(wapi.Target{Dir: dir}.CheckoutsDir())
 	if os.IsNotExist(err) {
 		return
 	}
@@ -656,7 +656,7 @@ func assertNoTmpStagingDirs(t *testing.T, dir string) {
 
 func TestCheckout_NoCatalogInAnEnvironmentNamesItInTheHint(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-stg-1", Env: "staging"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir, Env: "staging"}, wapi.InitOptions{ArtifactID: "art-stg-1"}))
 
 	cmd, _ := newTestCmd(t, dir, Deps{}, []string{"abcdef12", "--env", "staging"})
 	err := cmd.Execute()

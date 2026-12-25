@@ -91,7 +91,7 @@ func (f *fakeEngine) Fetcher() display.ContentFetcher { return f.fetcher }
 // override ReadLine via stubReader.
 func fakeEngineDeps(fe *fakeEngine) Deps {
 	return Deps{
-		NewEngine: func(_ string, opts sync.Options) (engineRunner, error) {
+		NewEngine: func(_ wapi.Target, opts sync.Options) (engineRunner, error) {
 			fe.opts = opts
 
 			return fe, nil
@@ -121,7 +121,7 @@ func stubReader(lines ...string) func() (string, error) {
 func linkProject(t *testing.T, dir string) {
 	t.Helper()
 
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-test-001"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "art-test-001"}))
 }
 
 // runWithDeps wires up cmdWithDeps(deps) with PreRunE disabled (so

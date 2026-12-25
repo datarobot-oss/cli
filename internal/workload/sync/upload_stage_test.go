@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/datarobot/cli/internal/workload"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,7 +48,7 @@ func TestStageUploadHashesStreamedBytes(t *testing.T) {
 		versionID: "ver-new",
 	}
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -110,7 +111,7 @@ func TestStageUploadContentLengthFromOpenHandle(t *testing.T) {
 		versionID: "ver-new",
 	}
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {

@@ -133,9 +133,9 @@ func initLinkedDir(t *testing.T, catalogID, syncedVersion string) string {
 	t.Helper()
 
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-abc-123"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "art-abc-123"}))
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	cfg.CatalogID = &catalogID
@@ -143,7 +143,7 @@ func initLinkedDir(t *testing.T, catalogID, syncedVersion string) string {
 		cfg.LastSyncedVersionID = &syncedVersion
 	}
 
-	require.NoError(t, wapi.SaveConfig(dir, cfg))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(cfg))
 
 	return dir
 }
@@ -161,7 +161,7 @@ func TestVersions_NotLinked(t *testing.T) {
 func TestVersions_NoCatalog(t *testing.T) {
 	// init creates the state dir with no catalogId set.
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-abc-123"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "art-abc-123"}))
 
 	cmd, _ := newTestCmd(t, dir, Deps{})
 
@@ -331,16 +331,16 @@ func TestVersions_CatalogNotFoundSpecialized(t *testing.T) {
 func (*fakeClient) SupportsExecutable() bool { return true }
 
 func TestLoadProjectConfig_NotLinkedInAnEnvironmentNamesItInTheHint(t *testing.T) {
-	_, err := loadProjectConfig(t.TempDir(), "staging")
+	_, err := loadProjectConfig(wapi.Target{Dir: t.TempDir(), Env: "staging"})
 
 	assert.EqualError(t, err, "not linked to an artifact. Run 'dr artifact code init <id> --env staging' first")
 }
 
 func TestLoadProjectConfig_NoCodeSyncedInAnEnvironmentNamesItInTheHint(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "art-stg-1", Env: "staging"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir, Env: "staging"}, wapi.InitOptions{ArtifactID: "art-stg-1"}))
 
-	_, err := loadProjectConfig(dir, "staging")
+	_, err := loadProjectConfig(wapi.Target{Dir: dir, Env: "staging"})
 
 	assert.EqualError(t, err, "no code has been synced yet. Run 'dr artifact code sync --env staging' first")
 }

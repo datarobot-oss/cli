@@ -79,11 +79,11 @@ type LockfileChecker func(dir string) (current bool, err error)
 // lockfileHint doubles as the once-only guard so phase 2's ignore-file
 // check doesn't stack a second warning.
 func phaseLockfile(e *Engine) error {
-	if !fileExistsIn(e.projectDir, pyprojectFile) {
+	if !fileExistsIn(e.target.Dir, pyprojectFile) {
 		return nil
 	}
 
-	if fileExistsIn(e.projectDir, uvLockFile) {
+	if fileExistsIn(e.target.Dir, uvLockFile) {
 		return refreshLockfile(e)
 	}
 
@@ -97,7 +97,7 @@ func phaseLockfile(e *Engine) error {
 func generateLockfile(e *Engine) error {
 	log.Debug("pyproject.toml has no uv.lock; generating one with `uv lock`")
 
-	if err := e.lockfileFn(e.projectDir); err != nil {
+	if err := e.lockfileFn(e.target.Dir); err != nil {
 		if errors.Is(err, errUvNotFound) {
 			e.lockfileHint = "pyproject.toml found without uv.lock and uv is not installed. " +
 				"The image build will fail until you add one — install uv and run `uv lock`, then re-sync."
@@ -115,7 +115,7 @@ func generateLockfile(e *Engine) error {
 	// directory `uv lock` succeeds but writes the lockfile at the workspace
 	// root, so projectDir gains no uv.lock and the upload would silently
 	// ship without one (and every future sync would rerun generation).
-	if !fileExistsIn(e.projectDir, uvLockFile) {
+	if !fileExistsIn(e.target.Dir, uvLockFile) {
 		e.lockfileHint = "uv lock completed but did not create uv.lock in the project directory " +
 			"(uv workspaces write the lockfile at the workspace root). The image build requires " +
 			"uv.lock next to pyproject.toml in the synced directory — add one and re-sync."
@@ -171,7 +171,7 @@ func refreshLockfile(e *Engine) error {
 	// Nothing here can resolve that — uv owns where the lockfile lives — so
 	// say what is true and leave the file alone, which is what every sync
 	// did before this check existed.
-	if root := uvWorkspaceRoot(e.projectDir); root != "" {
+	if root := uvWorkspaceRoot(e.target.Dir); root != "" {
 		log.Warn(fmt.Sprintf("This project is a uv workspace member, so `uv lock` maintains the lockfile at %s "+
 			"rather than the uv.lock here. The image build installs this directory's uv.lock, which the CLI cannot "+
 			"check against pyproject.toml from inside a workspace — keep it current yourself.", root))
@@ -179,7 +179,7 @@ func refreshLockfile(e *Engine) error {
 		return nil
 	}
 
-	current, err := e.lockfileCheckFn(e.projectDir)
+	current, err := e.lockfileCheckFn(e.target.Dir)
 	if err != nil {
 		// Deliberately not recorded in lockfileHint: that field is the
 		// once-only guard for phase 2's ignore-file warning, and a
@@ -197,9 +197,9 @@ func refreshLockfile(e *Engine) error {
 
 	log.Debug("uv.lock no longer matches pyproject.toml; re-locking with `uv lock`")
 
-	before, readErr := os.ReadFile(filepath.Join(e.projectDir, uvLockFile))
+	before, readErr := os.ReadFile(filepath.Join(e.target.Dir, uvLockFile))
 
-	if err := e.lockfileFn(e.projectDir); err != nil {
+	if err := e.lockfileFn(e.target.Dir); err != nil {
 		return fmt.Errorf("uv.lock is out of date with pyproject.toml and could not be regenerated: %w. "+
 			"The image would be built from the old lock, so nothing was uploaded — "+
 			"run `uv lock` in the project and re-sync", err)
@@ -214,7 +214,7 @@ func refreshLockfile(e *Engine) error {
 	// uploading. What this directory's own bytes did is the one signal
 	// independent of where uv decided to work.
 	if readErr == nil {
-		after, err := os.ReadFile(filepath.Join(e.projectDir, uvLockFile))
+		after, err := os.ReadFile(filepath.Join(e.target.Dir, uvLockFile))
 		if err == nil && bytes.Equal(before, after) {
 			return errors.New("uv lock reported success but left uv.lock in this directory unchanged, " +
 				"so it is still out of date with pyproject.toml (uv workspaces write the lockfile at the " +
@@ -401,7 +401,7 @@ func warnIfLockfileIgnored(e *Engine, matcher *ignore.Matcher) {
 		return
 	}
 
-	if !fileExistsIn(e.projectDir, pyprojectFile) || !fileExistsIn(e.projectDir, uvLockFile) {
+	if !fileExistsIn(e.target.Dir, pyprojectFile) || !fileExistsIn(e.target.Dir, uvLockFile) {
 		return
 	}
 

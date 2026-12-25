@@ -126,7 +126,7 @@ func runPurge(w io.Writer, set purgeSet) {
 		purgeCredentials(set.manifestPath, &report)
 	}
 
-	purgeState(set.projectDir, set.env, &report)
+	purgeState(wapi.Target{Dir: set.projectDir, Env: set.env}, &report)
 
 	for _, line := range report.removed {
 		fmt.Fprintln(w, tui.DimStyle.Render("Removed "+line))
@@ -301,10 +301,10 @@ func purgeArtifact(id string, report *purgeReport) (survives bool) {
 
 // purgeState removes the local state directory, so the next deploy links a
 // fresh artifact.
-func purgeState(projectDir, env string, report *purgeReport) {
+func purgeState(t wapi.Target, report *purgeReport) {
 	// Both locations: a legacy tree left beside the current one would be
 	// found again by the next deploy once the current one is gone.
-	for _, dir := range wapi.StateDirsEnv(projectDir, env) {
+	for _, dir := range t.StateDirs() {
 		if err := os.RemoveAll(dir); err != nil {
 			report.kept = append(report.kept, fmt.Sprintf("%s: %v; remove it by hand", dir, err))
 

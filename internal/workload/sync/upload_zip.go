@@ -40,7 +40,7 @@ type ZipUploader struct{}
 // ApplyUploads zips the files, POSTs, polls until done, and returns the
 // per-path streamed hashes so Phase 7 can record what entered the archive.
 func (ZipUploader) ApplyUploads(e *Engine, files []FileAction) (UploadOutcome, error) {
-	zipPath, sent, err := buildZip(e.projectDir, files, e.files.SupportsExecutable())
+	zipPath, sent, err := buildZip(e.target.Dir, files, e.files.SupportsExecutable())
 	if err != nil {
 		return UploadOutcome{}, err
 	}

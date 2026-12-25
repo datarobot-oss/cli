@@ -170,7 +170,7 @@ func printLinkedEmptyArtifact(name, artifactID string) {
 // healthy linked artifact, pointing to the doctor for diagnosis. No delete
 // advice.
 func printAlreadyLinkedHealthy(w io.Writer, artifactID, dir string) {
-	stateDir := wapi.Dir(dir)
+	stateDir := wapi.Target{Dir: dir}.StateDir()
 
 	fmt.Fprintln(w, tui.ErrorStyle.Render(
 		fmt.Sprintf("Already linked to artifact %s; state exists at %s.", artifactID, stateDir),
@@ -182,7 +182,7 @@ func printAlreadyLinkedHealthy(w io.Writer, artifactID, dir string) {
 // printCorruptConfig prints the unreadable-config message, pointing to
 // doctor --relink, which replaces the file. No delete advice.
 func printCorruptConfig(w io.Writer, dir, artifactID string) {
-	configPath := wapi.ConfigPath(dir)
+	configPath := wapi.Target{Dir: dir}.ConfigPath()
 
 	fmt.Fprintln(w, tui.ErrorStyle.Render(
 		fmt.Sprintf("Project is already linked but the config at %s is unreadable.", configPath),

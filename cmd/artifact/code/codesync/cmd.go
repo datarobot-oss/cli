@@ -73,7 +73,7 @@ func (r realEngine) Fetcher() display.ContentFetcher { return r.Engine.Fetcher()
 // command. Tests build a Deps with fakes and pass it to cmdWithDeps;
 // production callers go through Cmd() which uses defaultDeps().
 type Deps struct {
-	NewEngine func(dir string, opts sync.Options) (engineRunner, error)
+	NewEngine func(t wapi.Target, opts sync.Options) (engineRunner, error)
 	ReadLine  func() (string, error)
 	// AskDir prompts for the project directory when neither --dir nor a
 	// non-interactive mode supplies one. A seam so tests can assert the
@@ -111,8 +111,8 @@ func (f runFlags) Preview() bool {
 
 func defaultDeps() Deps {
 	return Deps{
-		NewEngine: func(dir string, opts sync.Options) (engineRunner, error) {
-			e, err := sync.New(dir, opts)
+		NewEngine: func(t wapi.Target, opts sync.Options) (engineRunner, error) {
+			e, err := sync.New(t, opts)
 			if err != nil {
 				return nil, err
 			}
@@ -282,14 +282,16 @@ func runSync(cmd *cobra.Command, outputFormat outputformat.OutputFormat, deps De
 		return err
 	}
 
-	if !wapi.ExistsEnv(dir, env) {
+	target := wapi.Target{Dir: dir, Env: env}
+
+	if !target.Exists() {
 		return errors.New("not linked: run 'dr artifact code init <artifact-id>" + manifest.EnvFlag(env) + "' first")
 	}
 
 	// Quiet: the symlink and divergence findings are summarised below, once
 	// the plan is in hand, rather than logged from the phases as well.
-	inner, err := deps.NewEngine(dir, sync.Options{
-		DryRun: flags.DryRun, ShowDiffs: flags.Diff, Yes: flags.Yes, PushOnly: flags.PushOnly, Verify: flags.Verify, Quiet: true, Env: env,
+	inner, err := deps.NewEngine(target, sync.Options{
+		DryRun: flags.DryRun, ShowDiffs: flags.Diff, Yes: flags.Yes, PushOnly: flags.PushOnly, Verify: flags.Verify, Quiet: true,
 	})
 	if err != nil {
 		return err

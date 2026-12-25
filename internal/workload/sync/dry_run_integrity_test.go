@@ -70,7 +70,7 @@ func TestDryRun_LeavesStateUntouched(t *testing.T) {
 		versionID: "ver-should-not-be-used",
 	}
 
-	e, err := newWithDeps(dir, Options{DryRun: true, Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{DryRun: true, Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -84,7 +84,7 @@ func TestDryRun_LeavesStateUntouched(t *testing.T) {
 	t.Cleanup(func() { _ = e.Close() })
 
 	// Capture pre-run state: manifest bytes, manifest mtime, config bytes.
-	mPath := filepath.Join(wapi.Dir(dir), "manifest.json")
+	mPath := filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json")
 
 	preManifest, err := os.ReadFile(mPath)
 	require.NoError(t, err)
@@ -99,7 +99,7 @@ func TestDryRun_LeavesStateUntouched(t *testing.T) {
 
 	preManifestMtime := preInfo.ModTime()
 
-	preConfig, err := os.ReadFile(wapi.ConfigPath(dir))
+	preConfig, err := os.ReadFile(wapi.Target{Dir: dir}.ConfigPath())
 	require.NoError(t, err)
 
 	// Run the dry-run. It must stop after Plan (DryRun is true).
@@ -136,7 +136,7 @@ func TestDryRun_LeavesStateUntouched(t *testing.T) {
 		"manifest.json mtime must be unchanged after a dry-run (SaveManifest not called)")
 
 	// config.json content must be byte-identical.
-	postConfig, err := os.ReadFile(wapi.ConfigPath(dir))
+	postConfig, err := os.ReadFile(wapi.Target{Dir: dir}.ConfigPath())
 	require.NoError(t, err)
 
 	assert.Equal(t, preConfig, postConfig,

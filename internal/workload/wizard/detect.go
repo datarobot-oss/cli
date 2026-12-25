@@ -27,6 +27,7 @@ import (
 	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/joho/godotenv"
 )
 
@@ -51,14 +52,14 @@ const EnvFileName = ".env"
 // envFileFor is the env file an environment reads: .env.<env> when it exists,
 // else .env. The fallback keeps one shared file working for every environment,
 // while a per-environment file is where values that differ per install live.
-func envFileFor(dir, env string) string {
-	if env != "" {
-		if named := filepath.Join(dir, EnvFileName+"."+env); fsutil.FileExists(named) {
+func envFileFor(t wapi.Target) string {
+	if t.Env != "" {
+		if named := filepath.Join(t.Dir, EnvFileName+"."+t.Env); fsutil.FileExists(named) {
 			return named
 		}
 	}
 
-	return filepath.Join(dir, EnvFileName)
+	return filepath.Join(t.Dir, EnvFileName)
 }
 
 // maxDockerfileSize bounds the read. A Dockerfile is a few kilobytes; a
@@ -73,10 +74,10 @@ const maxEnvFileSize = 1 << 20
 // Every field here is a default the user can override on the screen it
 // belongs to.
 type Detected struct {
-	// Dir is the absolute project directory the manifest will be written to.
-	Dir string
-	// Env is the environment whose env file was read, "" for the default.
-	Env string
+	// Target is the environment whose env file was read, "" for the default.
+	// Its Dir is the absolute project directory the manifest will be written
+	// to.
+	Target wapi.Target
 	// Name is the suggested workload name, taken from the directory.
 	Name string
 	// HasDockerfile decides which image source leads on the Q4 screen.
@@ -154,6 +155,12 @@ type generatedBuild struct {
 	note     string
 }
 
+// manifestFile is the file this detection was made for: the environment's own
+// when --env picked one.
+func (d Detected) manifestFile() string {
+	return manifest.FileNameFor(d.Target.Env)
+}
+
 func (d Detected) generatedBuild() generatedBuild {
 	build := d.matchPair()
 
@@ -187,7 +194,7 @@ func (d Detected) matchPair() generatedBuild {
 		}
 	default:
 		return generatedBuild{problem: fmt.Sprintf("%s has neither pyproject.toml with uv.lock nor package.json "+
-			"with package-lock.json, which is what a generated image is built from", d.Dir)}
+			"with package-lock.json, which is what a generated image is built from", d.Target.Dir)}
 	}
 }
 
@@ -216,7 +223,7 @@ func (d Detected) EnvironmentMismatch(ee workload.ExecutionEnvironment) string {
 	}
 
 	return fmt.Sprintf("%s is a %s project (%s), but %s is labelled %s, so the generated image would not build; "+
-		"pick a %s environment", d.Dir, build.language, strings.Join(build.evidence, ", "), ee.Name, env, build.language)
+		"pick a %s environment", d.Target.Dir, build.language, strings.Join(build.evidence, ", "), ee.Name, env, build.language)
 }
 
 // maxDirCandidates caps the offer. Past a handful the list stops being an
@@ -365,35 +372,23 @@ func Plural(count int, one, many string) string {
 	return many
 }
 
-// detectFor is Detect for one environment: the variables come from the file
+// Detect reads the project directory of t. It never fails: anything it cannot
+// determine falls back to a documented default, and the screens make every
+// value visible before it is written. The variables come from the file
 // envFileFor names, so a new .datarobot.<env>.yaml imports .env.<env> and
 // falls back to .env.
-func detectFor(dir, env string) Detected {
-	detected := Detect(dir)
+func Detect(t wapi.Target) Detected {
+	dir := t.Dir
 
-	if env == "" {
-		return detected
-	}
-
-	detected.Env = env
-	detected.EnvVars, detected.EnvErr = envVars(envFileFor(dir, env))
-
-	return detected
-}
-
-// Detect reads the project directory. It never fails: anything it cannot
-// determine falls back to a documented default, and the screens make every
-// value visible before it is written.
-func Detect(dir string) Detected {
 	detected := Detected{
-		Dir:           dir,
+		Target:        t,
 		Name:          sanitizeName(filepath.Base(dir)),
 		HasDockerfile: fsutil.FileExists(filepath.Join(dir, DockerfileName)),
 		Port:          manifest.DefaultPort,
 		PortSource:    "the default for a web service; edit if yours differs",
 	}
 
-	detected.EnvVars, detected.EnvErr = envVars(filepath.Join(dir, EnvFileName))
+	detected.EnvVars, detected.EnvErr = envVars(envFileFor(t))
 
 	detected.RootMarkers = markersIn(dir)
 	if detected.SuspectDir() {

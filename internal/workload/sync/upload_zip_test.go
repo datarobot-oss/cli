@@ -332,9 +332,9 @@ func TestStageAndZipProduceIdenticalSent(t *testing.T) {
 	}
 
 	stageEngine := &Engine{
-		projectDir: dir,
-		files:      stageFake,
-		config:     wapi.Config{CatalogID: &cid},
+		target: wapi.Target{Dir: dir},
+		files:  stageFake,
+		config: wapi.Config{CatalogID: &cid},
 	}
 
 	stageOutcome, err := StageUploader{}.ApplyUploads(stageEngine, actions)
@@ -348,9 +348,9 @@ func TestStageAndZipProduceIdenticalSent(t *testing.T) {
 	}
 
 	zipEngine := &Engine{
-		projectDir: dir,
-		files:      zipFake,
-		config:     wapi.Config{CatalogID: &cid},
+		target: wapi.Target{Dir: dir},
+		files:  zipFake,
+		config: wapi.Config{CatalogID: &cid},
 	}
 
 	zipOutcome, err := ZipUploader{}.ApplyUploads(zipEngine, actions)

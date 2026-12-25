@@ -24,6 +24,7 @@ import (
 	"github.com/datarobot/cli/internal/config/viperx"
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -108,7 +109,7 @@ func pastName(t *testing.T, model flow) flow {
 func dockerfileProject(t *testing.T) Detected {
 	t.Helper()
 
-	return Detect(writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 3000\n"))
+	return Detect(wapi.Target{Dir: writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 3000\n")})
 }
 
 // generatedProject is dockerfileProject with the pair a generated build is
@@ -118,7 +119,7 @@ func generatedProject(t *testing.T) Detected {
 
 	dir := writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 3000\n")
 
-	return Detect(writeGeneratedProject(t, dir))
+	return Detect(wapi.Target{Dir: writeGeneratedProject(t, dir)})
 }
 
 // With no workloads to bind to there is no binding question, and once the
@@ -404,7 +405,7 @@ func TestFlow_SettingsSurviveBackNavigation(t *testing.T) {
 // Offering to build a Dockerfile that is not there would only fail later, so
 // the screen says so now.
 func TestFlow_DockerfileSourceNeedsADockerfile(t *testing.T) {
-	model := newFlow(Detect(t.TempDir()), nil, Answers{})
+	model := newFlow(Detect(wapi.Target{Dir: t.TempDir()}), nil, Answers{})
 
 	model = press(t, pastName(t, model), "enter") // name, kind
 	require.Equal(t, screenSource, model.at)
@@ -418,7 +419,7 @@ func TestFlow_DockerfileSourceNeedsADockerfile(t *testing.T) {
 
 // With no Dockerfile the published-image option leads instead.
 func TestFlow_PublishedImageLeadsWithoutADockerfile(t *testing.T) {
-	model := newFlow(Detect(t.TempDir()), nil, Answers{})
+	model := newFlow(Detect(wapi.Target{Dir: t.TempDir()}), nil, Answers{})
 
 	assert.Equal(t, manifest.BuildModeImage, model.draft.Build.Mode)
 
@@ -498,7 +499,7 @@ func TestFlow_GeneratedSourceIsAcceptedWhenOnlyTheLockIsMissing(t *testing.T) {
 	dir := writeDockerfile(t, t.TempDir(), "FROM scratch\nEXPOSE 3000\n")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("[project]\n"), 0o600))
 
-	model := newFlow(Detect(dir), nil, Answers{})
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})
 
 	model = press(t, pastName(t, model), "enter") // name, kind
 	require.Equal(t, screenSource, model.at)
@@ -531,7 +532,7 @@ func TestFlow_BoundGeneratedBuildIsKeptWithoutTheProjectFiles(t *testing.T) {
 
 	t.Cleanup(func() { listExecEnvsFn = original })
 
-	model := newFlow(Detect(t.TempDir()), nil, Answers{WorkloadID: "68b0c1d2e3f4a5b6c7d8e9f0"})
+	model := newFlow(Detect(wapi.Target{Dir: t.TempDir()}), nil, Answers{WorkloadID: "68b0c1d2e3f4a5b6c7d8e9f0"})
 
 	updated, _ := model.Update(liveLoadedMsg{live: mustFetchLive(t, "68b0c1d2e3f4a5b6c7d8e9f0")})
 	model, ok := updated.(flow)
@@ -584,7 +585,7 @@ func TestFlow_BoundGeneratedBuildIsJudgedOnADirectoryWithFiles(t *testing.T) {
 			dir := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(dir, c.file), []byte("x\n"), 0o600))
 
-			model := newFlow(Detect(dir), nil, Answers{WorkloadID: "68b0c1d2e3f4a5b6c7d8e9f0"})
+			model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{WorkloadID: "68b0c1d2e3f4a5b6c7d8e9f0"})
 
 			updated, _ := model.Update(liveLoadedMsg{live: mustFetchLive(t, "68b0c1d2e3f4a5b6c7d8e9f0")})
 			model, ok := updated.(flow)
@@ -629,7 +630,7 @@ func TestFlow_GeneratedBuildRefusesABaseImageOfAnotherLanguage(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte("{}\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "package-lock.json"), []byte("{}\n"), 0o600))
 
-	model := newFlow(Detect(dir), nil, Answers{})
+	model := newFlow(Detect(wapi.Target{Dir: dir}), nil, Answers{})
 	model = press(t, pastName(t, model), "enter") // name, kind
 	model = press(t, model, "2", "enter")         // build from a base image
 	require.Equal(t, screenExecEnv, model.at)
@@ -662,7 +663,7 @@ func TestFlow_ConfirmProducesTheManifest(t *testing.T) {
 	assert.Equal(t, "test-app", draft.Name)
 	assert.Contains(t, string(content), "name: "+draft.Name)
 
-	parsed, err := manifest.Parse(content, model.detected.Dir)
+	parsed, err := manifest.Parse(content, model.detected.Target.Dir)
 	require.NoError(t, err)
 	require.NoError(t, parsed.Validate())
 }

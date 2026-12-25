@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,8 +79,8 @@ func TestDefaultCodeChange_FirstDeploy(t *testing.T) {
 		"fixture must have a Dockerfile build mode for code change to apply")
 
 	loaded := Loaded{
-		ProjectDir: dir,
-		Manifest:   m,
+		Target:   wapi.Target{Dir: dir},
+		Manifest: m,
 	}
 
 	change, err := defaultCodeChange(loaded, Live{})
@@ -128,8 +129,8 @@ runtime:
 		"fixture must have an image build mode")
 
 	loaded := Loaded{
-		ProjectDir: dir,
-		Manifest:   m,
+		Target:   wapi.Target{Dir: dir},
+		Manifest: m,
 	}
 
 	change, err := defaultCodeChange(loaded, Live{})

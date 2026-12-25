@@ -33,7 +33,7 @@ type engineFetcher struct {
 }
 
 func (f *engineFetcher) LocalContent(path string) ([]byte, error) {
-	abs := filepath.Join(f.e.projectDir, filepath.FromSlash(path))
+	abs := filepath.Join(f.e.target.Dir, filepath.FromSlash(path))
 
 	data, err := os.ReadFile(abs)
 	if err != nil {

@@ -479,7 +479,7 @@ func (a Answers) build(detected Detected) (manifest.Build, error) {
 	case manifest.BuildModeDockerfile:
 		if !detected.HasDockerfile {
 			return manifest.Build{}, fmt.Errorf("--build-mode %s needs a %s in %s",
-				manifest.BuildModeDockerfile, DockerfileName, detected.Dir)
+				manifest.BuildModeDockerfile, DockerfileName, detected.Target.Dir)
 		}
 
 		return manifest.Build{Mode: manifest.BuildModeDockerfile}, nil
@@ -502,7 +502,7 @@ func (a Answers) build(detected Detected) (manifest.Build, error) {
 		return manifest.Build{}, fmt.Errorf(
 			"no %s found in %s, so the image source cannot be guessed: pass --build-mode %s with --image, "+
 				"or --build-mode %s with --execution-environment and --entrypoint",
-			DockerfileName, detected.Dir, manifest.BuildModeImage, manifest.BuildModeGenerated)
+			DockerfileName, detected.Target.Dir, manifest.BuildModeImage, manifest.BuildModeGenerated)
 	}
 }
 

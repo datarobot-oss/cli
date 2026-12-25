@@ -55,10 +55,10 @@ type checkoutMeta struct {
 
 // runDownload checks out verArg of the catalog cfg names. cfg is the state
 // syncedCatalog already read and vetted, so it is not read again here.
-func runDownload(out io.Writer, format outputformat.OutputFormat, dir, env string, cfg wapi.Config, verArg string, deps Deps) error {
+func runDownload(out io.Writer, format outputformat.OutputFormat, t wapi.Target, cfg wapi.Config, verArg string, deps Deps) error {
 	startedAt := time.Now()
 
-	pre, err := preflight(dir, env, cfg, verArg, deps)
+	pre, err := preflight(t, cfg, verArg, deps)
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func runDownload(out io.Writer, format outputformat.OutputFormat, dir, env strin
 		totalSize += m.Size
 	}
 
-	parent := wapi.CheckoutsDirEnv(dir, env)
+	parent := t.CheckoutsDir()
 
 	if err := prepareCheckoutsParent(parent, totalSize); err != nil {
 		return err
@@ -88,11 +88,11 @@ func runDownload(out io.Writer, format outputformat.OutputFormat, dir, env strin
 		return err
 	}
 
-	if err := wapi.AppendHistoryEnv(dir, env, checkoutHistoryEntry(startedAt, pre.versionID, len(files), totalSize, time.Since(startedAt))); err != nil {
+	if err := t.AppendHistory(checkoutHistoryEntry(startedAt, pre.versionID, len(files), totalSize, time.Since(startedAt))); err != nil {
 		return fmt.Errorf("append history: %w", err)
 	}
 
-	return renderDownloadResult(out, format, downloadView(dir, pre.versionID, pre.checkoutDir, files))
+	return renderDownloadResult(out, format, downloadView(t.Dir, pre.versionID, pre.checkoutDir, files))
 }
 
 // stageAndInstall downloads files into a sibling temp dir, writes metadata,
@@ -200,7 +200,7 @@ type preflightResult struct {
 	checkoutDir string
 }
 
-func preflight(dir, env string, cfg wapi.Config, verArg string, deps Deps) (preflightResult, error) {
+func preflight(t wapi.Target, cfg wapi.Config, verArg string, deps Deps) (preflightResult, error) {
 	if err := probeArtifact(deps.GetArtifact, cfg.ArtifactID); err != nil {
 		return preflightResult{}, err
 	}
@@ -213,20 +213,20 @@ func preflight(dir, env string, cfg wapi.Config, verArg string, deps Deps) (pref
 	return preflightResult{
 		catalogID:   *cfg.CatalogID,
 		versionID:   versionID,
-		checkoutDir: wapi.CheckoutDirEnv(dir, env, versionID),
+		checkoutDir: t.CheckoutDir(versionID),
 	}, nil
 }
 
 // syncedCatalog reads the linked project's state, or says that nothing has been
 // synced yet, in which case there is no catalog and so no version to check out.
-func syncedCatalog(dir, env string) (wapi.Config, error) {
-	cfg, err := wapi.LoadConfigEnv(dir, env)
+func syncedCatalog(t wapi.Target) (wapi.Config, error) {
+	cfg, err := t.LoadConfig()
 	if err != nil {
-		return cfg, fmt.Errorf("read %s: %w", wapi.ConfigPathEnv(dir, env), err)
+		return cfg, fmt.Errorf("read %s: %w", t.ConfigPath(), err)
 	}
 
 	if cfg.CatalogID == nil || *cfg.CatalogID == "" {
-		return cfg, fmt.Errorf("no code has been synced yet. Run 'dr artifact code sync%s' first", manifest.DirFlag(dir)+manifest.EnvFlag(env))
+		return cfg, fmt.Errorf("no code has been synced yet. Run 'dr artifact code sync%s' first", manifest.DirFlag(t.Dir)+manifest.EnvFlag(t.Env))
 	}
 
 	return cfg, nil
@@ -360,8 +360,8 @@ func writeCheckoutMeta(checkoutDir string, meta checkoutMeta) error {
 	return nil
 }
 
-func runClean(out io.Writer, format outputformat.OutputFormat, dir, env, arg string) error {
-	checkoutsDir := wapi.CheckoutsDirEnv(dir, env)
+func runClean(out io.Writer, format outputformat.OutputFormat, t wapi.Target, arg string) error {
+	checkoutsDir := t.CheckoutsDir()
 
 	names, err := listCheckoutNames(checkoutsDir)
 	if err != nil {
@@ -385,7 +385,7 @@ func runClean(out io.Writer, format outputformat.OutputFormat, dir, env, arg str
 		return err
 	}
 
-	target := wapi.CheckoutDirEnv(dir, env, resolved)
+	target := t.CheckoutDir(resolved)
 	if err := os.RemoveAll(target); err != nil {
 		return fmt.Errorf("remove %s: %w", target, err)
 	}

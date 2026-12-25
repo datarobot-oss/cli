@@ -139,7 +139,7 @@ func purgeIn(t *testing.T, w *bytes.Buffer, dir string) {
 	set, err := planPurge(idargs.Ref{ID: boundID, Dir: dir})
 	require.NoError(t, err)
 
-	clearStaleBinding(w, dir, boundID, true)
+	clearStaleBinding(w, wapi.Target{Dir: dir}, boundID, true)
 	runPurge(w, set)
 }
 
@@ -150,7 +150,7 @@ func purgeIn(t *testing.T, w *bytes.Buffer, dir string) {
 func TestPurge_RemovesTheDeploysLeftoversAndKeepsWhatIsNotIts(t *testing.T) {
 	dir := t.TempDir()
 	path := writeManifest(t, dir, purgeManifest)
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
 
 	f := &purgeFakes{
 		artifact: &workload.Artifact{ID: "68a0000000000000000000a1", Status: workload.ArtifactStatusDraft},
@@ -169,14 +169,14 @@ func TestPurge_RemovesTheDeploysLeftoversAndKeepsWhatIsNotIts(t *testing.T) {
 	assert.Contains(t, out, "Removed workloadId")
 	assert.Contains(t, out, "Removed credential 68f0cccc0000000000000001 (my-app/API_KEY)")
 	assert.Contains(t, out, "Removed artifact 68a0000000000000000000a1")
-	assert.Contains(t, out, "Removed "+wapi.Dir(dir))
+	assert.Contains(t, out, "Removed "+wapi.Target{Dir: dir}.StateDir())
 	assert.Contains(t, out, "Kept credential 68f0cccc0000000000000002 (team-shared-key)")
 	assert.Contains(t, out, "not minted by this project")
 	assert.NotContains(t, out, "still linked to artifact", "the link note is for a delete that keeps it")
 
 	assert.Equal(t, []string{"68f0cccc0000000000000001"}, f.deletedCredentials)
 	assert.Equal(t, []string{"68a0000000000000000000a1"}, f.deletedArtifacts)
-	assert.False(t, wapi.Exists(dir), "the state directory is gone")
+	assert.False(t, wapi.Target{Dir: dir}.Exists(), "the state directory is gone")
 
 	content := readFile(t, path)
 	assert.Contains(t, content, "dr-credential:PLACEHOLDER/apiToken", "the removed credential's reference is reset, not left dangling")
@@ -197,7 +197,7 @@ func TestPurge_LeavesALockedOrReferencedArtifactAndSaysWhy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeManifest(t, dir, boundManifest)
-			require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
+			require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
 			installPurge(t, f)
 
 			var buf bytes.Buffer
@@ -206,7 +206,7 @@ func TestPurge_LeavesALockedOrReferencedArtifactAndSaysWhy(t *testing.T) {
 
 			assert.Contains(t, buf.String(), "Kept artifact 68a0000000000000000000a1")
 			assert.Empty(t, f.deletedArtifacts)
-			assert.False(t, wapi.Exists(dir), "the state directory still goes: the link was this project's")
+			assert.False(t, wapi.Target{Dir: dir}.Exists(), "the state directory still goes: the link was this project's")
 		})
 	}
 }
@@ -216,7 +216,7 @@ func TestPurge_LeavesALockedOrReferencedArtifactAndSaysWhy(t *testing.T) {
 func TestPurge_AnArtifactAlreadyGoneIsNotAnError(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, boundManifest)
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
 	installPurge(t, &purgeFakes{artifactErr: &drapi.HTTPError{StatusCode: http.StatusNotFound}})
 
 	var buf bytes.Buffer
@@ -224,7 +224,7 @@ func TestPurge_AnArtifactAlreadyGoneIsNotAnError(t *testing.T) {
 	purgeIn(t, &buf, dir)
 
 	assert.Contains(t, buf.String(), "already gone")
-	assert.False(t, wapi.Exists(dir))
+	assert.False(t, wapi.Target{Dir: dir}.Exists())
 }
 
 // Without a manifest naming the workload there is nothing to tie leftovers
@@ -232,7 +232,7 @@ func TestPurge_AnArtifactAlreadyGoneIsNotAnError(t *testing.T) {
 func TestPurge_WithoutAMatchingManifestNothingIsPurged(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, "workloadId: 68b0c1d2e3f4a5b6c7d8e9ff\nname: other\nartifactId: 68b0bbbb0000000000000002\n")
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
 
 	f := &purgeFakes{artifact: &workload.Artifact{ID: "68a0000000000000000000a1", Status: workload.ArtifactStatusDraft}}
 	installPurge(t, f)
@@ -243,7 +243,7 @@ func TestPurge_WithoutAMatchingManifestNothingIsPurged(t *testing.T) {
 
 	assert.Contains(t, buf.String(), "Nothing purged")
 	assert.Empty(t, f.deletedArtifacts)
-	assert.True(t, wapi.Exists(dir), "the state directory belongs to another workload's project")
+	assert.True(t, wapi.Target{Dir: dir}.Exists(), "the state directory belongs to another workload's project")
 }
 
 // The confirmation names what a purge removes, so --yes to it is consent to
@@ -261,7 +261,7 @@ func TestDeleteQuestion_PurgeNamesWhatElseGoes(t *testing.T) {
 func TestPurge_AReferencedArtifactKeepsTheCredentialsToo(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, purgeManifest)
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
 
 	f := &purgeFakes{
 		artifact:    &workload.Artifact{ID: "68a0000000000000000000a1", Status: workload.ArtifactStatusDraft},
@@ -333,7 +333,7 @@ func TestHandleDeleteError_NotFoundSaysNothingWasPurged(t *testing.T) {
 func TestPurge_ABindingThatCannotBeClearedStillPurges(t *testing.T) {
 	dir := t.TempDir()
 	path := writeManifest(t, dir, "workloadId: "+boundID+"\n")
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
 
 	f := &purgeFakes{artifact: &workload.Artifact{ID: "68a0000000000000000000a1", Status: workload.ArtifactStatusDraft}}
 	installPurge(t, f)
@@ -345,7 +345,7 @@ func TestPurge_ABindingThatCannotBeClearedStillPurges(t *testing.T) {
 	assert.Contains(t, buf.String(), "Could not remove workloadId")
 	assert.NotContains(t, buf.String(), "Nothing purged")
 	assert.Equal(t, []string{"68a0000000000000000000a1"}, f.deletedArtifacts)
-	assert.False(t, wapi.Exists(dir))
+	assert.False(t, wapi.Target{Dir: dir}.Exists())
 	assert.FileExists(t, path)
 }
 
@@ -354,7 +354,7 @@ func TestPurge_ABindingThatCannotBeClearedStillPurges(t *testing.T) {
 func TestPurge_RemovesTheLegacyStateTreeToo(t *testing.T) {
 	dir := t.TempDir()
 	writeManifest(t, dir, boundManifest)
-	require.NoError(t, wapi.Initialize(dir, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
+	require.NoError(t, wapi.Initialize(wapi.Target{Dir: dir}, wapi.InitOptions{ArtifactID: "68a0000000000000000000a1"}))
 
 	legacy := filepath.Join(dir, wapi.LegacyDirName)
 	require.NoError(t, os.MkdirAll(legacy, 0o755))
@@ -365,7 +365,7 @@ func TestPurge_RemovesTheLegacyStateTreeToo(t *testing.T) {
 	purgeIn(t, &buf, dir)
 
 	assert.NoDirExists(t, legacy)
-	assert.False(t, wapi.Exists(dir))
+	assert.False(t, wapi.Target{Dir: dir}.Exists())
 	assert.Contains(t, buf.String(), "Removed "+legacy)
 }
 

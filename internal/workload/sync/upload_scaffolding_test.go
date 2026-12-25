@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/datarobot/cli/internal/workload"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -55,7 +56,7 @@ func TestEmptyPlan_ZeroUploadCalls(t *testing.T) {
 		versionID: "ver-should-not-be-used",
 	}
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -99,7 +100,7 @@ func TestDryRun_ZeroUploadCalls(t *testing.T) {
 		versionID: "ver-should-not-be-used",
 	}
 
-	e, err := newWithDeps(dir, Options{DryRun: true, Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{DryRun: true, Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -148,7 +149,7 @@ func TestNonEmptyPlan_UploadCallsAreNonZero(t *testing.T) {
 		versionID: "ver-new",
 	}
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {

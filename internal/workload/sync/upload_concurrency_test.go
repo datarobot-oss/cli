@@ -98,9 +98,9 @@ func TestConcurrentUpload_RaceFree_NoDroppedResults(t *testing.T) {
 	}
 
 	engine := &Engine{
-		projectDir: dir,
-		files:      fake,
-		config:     wapi.Config{CatalogID: &cid},
+		target: wapi.Target{Dir: dir},
+		files:  fake,
+		config: wapi.Config{CatalogID: &cid},
 	}
 
 	outcome, err := StageUploader{}.ApplyUploads(engine, actions)

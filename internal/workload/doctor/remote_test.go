@@ -93,7 +93,7 @@ var errUnreachable = errors.New("get artifact: dial tcp: connection refused")
 func runRemoteChecks(t *testing.T, projectDir string, store *fakeArtifactStore) []core.Result {
 	t.Helper()
 
-	return core.NewRunner(RemoteChecks(projectDir, store)...).Run(context.Background())
+	return core.NewRunner(RemoteChecks(wapi.Target{Dir: projectDir}, store)...).Run(context.Background())
 }
 
 // byID indexes results by check id for lookups by id.
@@ -110,7 +110,7 @@ func byID(results []core.Result) map[string]core.Result {
 func TestRemoteChecks_FixedOrder(t *testing.T) {
 	ids := make([]string, 0, 4)
 
-	for _, c := range RemoteChecks(t.TempDir(), &fakeArtifactStore{}) {
+	for _, c := range RemoteChecks(wapi.Target{Dir: t.TempDir()}, &fakeArtifactStore{}) {
 		ids = append(ids, c.ID())
 	}
 
@@ -129,7 +129,7 @@ func TestRemoteChecks_HealthyDraft_AllOK(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
 	store := &fakeArtifactStore{artifact: testArtifact("draft", nil)}
 
@@ -372,7 +372,7 @@ func TestRemoteChecks_EmptyCodeRefFields_NormalizedToNil(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
 	store := &fakeArtifactStore{artifact: testArtifact("draft", &workload.DatarobotCodeRef{
 		CatalogID:        "",
@@ -394,7 +394,7 @@ func TestRemoteChecks_EmptyConfigPointers_NormalizedToNil(t *testing.T) {
 
 	initStateDir(t, dir)
 
-	require.NoError(t, wapi.SaveConfig(dir, validConfig("", "")))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveConfig(validConfig("", "")))
 
 	store := &fakeArtifactStore{artifact: testArtifact("draft", &workload.DatarobotCodeRef{
 		CatalogID:        testCatalogID,

@@ -48,7 +48,7 @@ func runConfirmIn(t *testing.T, content string, opts Options, stderr *bytes.Buff
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "Dockerfile"),
 		[]byte("FROM scratch\nEXPOSE 8080\n"), 0o600))
 
-	opts.Dir = dir
+	opts.Target.Dir = dir
 	opts.Stderr = stderr
 
 	return Run(t.Context(), opts)
@@ -202,7 +202,7 @@ func countingFakes(calls *[]string) func(f fakes) fakes {
 		f.writeID = func(string, string) error { mark("writeID"); return nil }
 		f.build = func(string) (*workload.BuildTriggerResponse, error) { mark("build"); return nil, nil }
 		f.codeRef = func(string, string, string) error { mark("codeRef"); return nil }
-		f.sync = func(string, string) (*sync.Result, error) { mark("sync"); return nil, nil }
+		f.sync = func(wapi.Target) (*sync.Result, error) { mark("sync"); return nil, nil }
 		f.settings = func(string, json.RawMessage) (*workload.Replacement, error) { mark("resize"); return nil, nil }
 		f.replace = func(string, string, json.RawMessage) (*workload.Replacement, error) { mark("replace"); return nil, nil }
 		f.promote = func(id string) (*workload.Workload, error) {
@@ -221,8 +221,8 @@ func countingFakes(calls *[]string) func(f fakes) fakes {
 			return &workload.Artifact{ID: "art-copy"}, nil
 		}
 		f.updateSpec = func(string, json.RawMessage) error { mark("updateSpec"); return nil }
-		f.link = func(string, wapi.InitOptions) error { mark("link"); return nil }
-		f.save = func(string, string, wapi.Config) error { mark("save"); return nil }
+		f.link = func(wapi.Target, wapi.InitOptions) error { mark("link"); return nil }
+		f.save = func(wapi.Target, wapi.Config) error { mark("save"); return nil }
 
 		return f
 	}

@@ -32,7 +32,7 @@ import (
 func lockPath(t *testing.T, projectDir string) string {
 	t.Helper()
 
-	return filepath.Join(wapi.Dir(projectDir), sync.LockFileName)
+	return filepath.Join(wapi.Target{Dir: projectDir}.StateDir(), sync.LockFileName)
 }
 
 func TestLockCheck_OK_AbsentFileNotCreated(t *testing.T) {
@@ -42,7 +42,7 @@ func TestLockCheck_OK_AbsentFileNotCreated(t *testing.T) {
 
 	// The absent-file path never reaches flock, so the unix seam is exact on
 	// every host; runtime.GOOS would SKIP on Windows before the stat.
-	res := (&lockCheck{projectDir: dir, goos: "linux"}).Run(context.Background())
+	res := (&lockCheck{target: wapi.Target{Dir: dir}, goos: "linux"}).Run(context.Background())
 
 	assert.Equal(t, core.StatusOK, res.Status)
 
@@ -64,7 +64,7 @@ func TestLockCheck_OK_AcquirableAndReleasedWithinRun(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(lockPath(t, dir), nil, 0o600))
 
-	res := (&lockCheck{projectDir: dir, goos: runtime.GOOS}).Run(context.Background())
+	res := (&lockCheck{target: wapi.Target{Dir: dir}, goos: runtime.GOOS}).Run(context.Background())
 
 	assert.Equal(t, core.StatusOK, res.Status)
 
@@ -105,7 +105,7 @@ func TestLockCheck_FAIL_HeldByLiveHolder(t *testing.T) {
 
 	require.NoError(t, tryLockSyncLockExclusive(holder))
 
-	res := (&lockCheck{projectDir: dir, goos: runtime.GOOS}).Run(context.Background())
+	res := (&lockCheck{target: wapi.Target{Dir: dir}, goos: runtime.GOOS}).Run(context.Background())
 
 	assert.Equal(t, core.StatusFAIL, res.Status)
 
@@ -118,7 +118,7 @@ func TestLockCheck_FAIL_HeldByLiveHolder(t *testing.T) {
 
 	require.NoError(t, holder.Close())
 
-	res = (&lockCheck{projectDir: dir, goos: runtime.GOOS}).Run(context.Background())
+	res = (&lockCheck{target: wapi.Target{Dir: dir}, goos: runtime.GOOS}).Run(context.Background())
 
 	assert.Equal(t, core.StatusOK, res.Status)
 }
@@ -146,7 +146,7 @@ func TestLockCheck_WARN_CannotInspect(t *testing.T) {
 		}
 	})
 
-	res := (&lockCheck{projectDir: dir, goos: runtime.GOOS}).Run(context.Background())
+	res := (&lockCheck{target: wapi.Target{Dir: dir}, goos: runtime.GOOS}).Run(context.Background())
 
 	assert.Equal(t, core.StatusWARN, res.Status)
 
@@ -167,7 +167,7 @@ func TestLockCheck_SKIP_WindowsSeam(t *testing.T) {
 
 	// Even with a lock file present, the injected windows platform reports
 	// SKIP and never reaches the flock probe.
-	res := (&lockCheck{projectDir: dir, goos: "windows"}).Run(context.Background())
+	res := (&lockCheck{target: wapi.Target{Dir: dir}, goos: "windows"}).Run(context.Background())
 
 	assert.Equal(t, core.StatusSKIP, res.Status)
 

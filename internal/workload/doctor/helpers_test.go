@@ -58,7 +58,7 @@ func strPtr(s string) *string {
 func initStateDir(t *testing.T, projectDir string) {
 	t.Helper()
 
-	require.NoError(t, os.MkdirAll(wapi.Dir(projectDir), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: projectDir}.StateDir(), 0o755))
 }
 
 // validConfig builds a config that passes wapi semantic validation. Empty
@@ -112,9 +112,9 @@ func validManifest(syncedVersionID string) wapi.Manifest {
 func writeStateFile(t *testing.T, projectDir, name, contents string) {
 	t.Helper()
 
-	require.NoError(t, os.MkdirAll(wapi.Dir(projectDir), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: projectDir}.StateDir(), 0o755))
 
-	require.NoError(t, os.WriteFile(filepath.Join(wapi.Dir(projectDir), name), []byte(contents), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(wapi.Target{Dir: projectDir}.StateDir(), name), []byte(contents), 0o600))
 }
 
 // stateFileHashes maps every file under projectDir to its SHA-256 hex digest.
@@ -183,5 +183,5 @@ func stateFileHashes(t *testing.T, projectDir string) map[string]string {
 func runLocalChecks(t *testing.T, projectDir string) []core.Result {
 	t.Helper()
 
-	return core.NewRunner(LocalChecks(projectDir)...).Run(context.Background())
+	return core.NewRunner(LocalChecks(wapi.Target{Dir: projectDir})...).Run(context.Background())
 }

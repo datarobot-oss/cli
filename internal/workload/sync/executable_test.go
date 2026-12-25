@@ -223,7 +223,7 @@ func TestUploadOneToStage_SendsExecutableBit(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "app.py"), []byte("x"), 0o644))
 
 	fake := &fakeFilesClient{}
-	e := &Engine{projectDir: dir, files: fake}
+	e := &Engine{target: wapi.Target{Dir: dir}, files: fake}
 
 	for _, path := range []string{"run.sh", "app.py"} {
 		entry, err := uploadOneToStage(e, "cid", "st", FileAction{Path: path})
@@ -259,7 +259,7 @@ func TestRollback_KeepsExecutableBit(t *testing.T) {
 	writeProjectFile(t, dir, "run.sh", "#!/bin/sh\n")
 	require.NoError(t, os.Chmod(filepath.Join(dir, "run.sh"), 0o755))
 
-	r, err := NewRollback(dir)
+	r, err := NewRollback(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 	require.NoError(t, r.Backup("run.sh"))
 
@@ -277,7 +277,7 @@ func execProject(t *testing.T, catalogID, versionID string) string {
 
 	dir := syncedProject(t, map[string]string{"run.sh": "#!/bin/sh\n"}, catalogID, versionID)
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	for path, meta := range m.Files {
@@ -285,7 +285,7 @@ func execProject(t *testing.T, catalogID, versionID string) string {
 		m.Files[path] = meta
 	}
 
-	require.NoError(t, wapi.SaveManifest(dir, m))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(m))
 
 	return dir
 }
@@ -293,7 +293,7 @@ func execProject(t *testing.T, catalogID, versionID string) string {
 func execEngine(t *testing.T, dir string, fake *fakeFilesClient, artifactVersion string) *Engine {
 	t.Helper()
 
-	e, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -325,7 +325,7 @@ func TestEngine_ChmodOnlyUploadsNewVersion(t *testing.T) {
 
 	assert.Equal(t, boolPtr(true), fake.versions["v2"]["run.sh"].Executable)
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 	assert.Equal(t, boolPtr(true), m.Files["run.sh"].Executable)
 
@@ -340,7 +340,7 @@ func TestEngine_RemoteExecutableFlagAppliedLocally(t *testing.T) {
 
 	dir := execProject(t, "cid", "v1")
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	remote := map[string]filesapi.FileMeta{}
@@ -370,7 +370,7 @@ func oldCLIProject(t *testing.T) (string, *fakeFilesClient) {
 	dir := syncedProject(t, map[string]string{"run.sh": "#!/bin/sh\n"}, "cid", "v1")
 	require.NoError(t, os.Chmod(filepath.Join(dir, "run.sh"), 0o755))
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	remote := map[string]filesapi.FileMeta{}
@@ -381,7 +381,7 @@ func oldCLIProject(t *testing.T) (string, *fakeFilesClient) {
 		m.Files[path] = meta
 	}
 
-	require.NoError(t, wapi.SaveManifest(dir, m))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(m))
 
 	fake := (&fakeFilesClient{catalogID: "cid", stageID: "st", versionID: "v2"}).withVersion("cid", "v1", remote)
 
@@ -419,7 +419,7 @@ func TestEngine_OldManifestRecordsBitsOnce(t *testing.T) {
 	assert.True(t, plan.IsEmpty())
 	require.NoError(t, first.Close())
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 	assert.Equal(t, boolPtr(false), m.Files["run.sh"].Executable)
 
@@ -435,10 +435,10 @@ func TestEngine_OldManifestDryRunWritesNothing(t *testing.T) {
 
 	dir, fake := oldCLIProject(t)
 
-	before, err := os.ReadFile(filepath.Join(wapi.Dir(dir), "manifest.json"))
+	before, err := os.ReadFile(filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json"))
 	require.NoError(t, err)
 
-	e, err := newWithDeps(dir, Options{DryRun: true, Yes: true}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{DryRun: true, Yes: true}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{GetFn: func(id string) (*workload.Artifact, error) {
 			return draftArtifact(id, "cid", "v1"), nil
@@ -454,7 +454,7 @@ func TestEngine_OldManifestDryRunWritesNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, plan.Uploads, 1, "the preview shows the upload the sync would make")
 
-	after, err := os.ReadFile(filepath.Join(wapi.Dir(dir), "manifest.json"))
+	after, err := os.ReadFile(filepath.Join(wapi.Target{Dir: dir}.StateDir(), "manifest.json"))
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
 }

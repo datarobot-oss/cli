@@ -54,7 +54,7 @@ func regressionEngine(t *testing.T, files map[string]string) (*Engine, *fakeFile
 		versionID: "ver-regression-next",
 	}
 
-	e, err := newWithDeps(dir, Options{}, Deps{
+	e, err := newWithDeps(wapi.Target{Dir: dir}, Options{}, Deps{
 		Files: fake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -347,7 +347,7 @@ func TestPlanRowSizesMatchDisk(t *testing.T) {
 func corruptManifestSize(t *testing.T, dir, rel string, wrongSize int64) {
 	t.Helper()
 
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	fm, ok := manifest.Files[rel]
@@ -357,5 +357,5 @@ func corruptManifestSize(t *testing.T, dir, rel string, wrongSize int64) {
 	fm.Size = wrongSize
 	manifest.Files[rel] = fm
 
-	require.NoError(t, wapi.SaveManifest(dir, manifest))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(manifest))
 }

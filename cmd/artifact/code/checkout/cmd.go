@@ -139,11 +139,13 @@ func runCheckout(cmd *cobra.Command, args []string, outputFormat outputformat.Ou
 		return err
 	}
 
+	t := wapi.Target{Dir: dir, Env: env}
+
 	if env == "" {
 		format.StateNotice(cmd.ErrOrStderr(), wapi.EnsureMigrated(dir))
 	}
 
-	if !wapi.ExistsEnv(dir, env) {
+	if !t.Exists() {
 		return fmt.Errorf("not linked to an artifact. Run 'dr artifact code init <id>%s' first", manifest.DirFlag(dir)+manifest.EnvFlag(env))
 	}
 
@@ -154,12 +156,12 @@ func runCheckout(cmd *cobra.Command, args []string, outputFormat outputformat.Ou
 			arg = args[0]
 		}
 
-		return runClean(cmd.OutOrStdout(), outputFormat, dir, env, arg)
+		return runClean(cmd.OutOrStdout(), outputFormat, t, arg)
 	}
 
 	// Before the version question: a project with nothing synced has no
 	// version to name, and asking for one would only fail after the answer.
-	cfg, err := syncedCatalog(dir, env)
+	cfg, err := syncedCatalog(t)
 	if err != nil {
 		return err
 	}
@@ -169,7 +171,7 @@ func runCheckout(cmd *cobra.Command, args []string, outputFormat outputformat.Ou
 		return err
 	}
 
-	return runDownload(cmd.OutOrStdout(), outputFormat, dir, env, cfg, verArg, deps)
+	return runDownload(cmd.OutOrStdout(), outputFormat, t, cfg, verArg, deps)
 }
 
 func resolveProjectDir(dirFlag string, yes bool, prompt dirprompt.PromptFunc) (string, error) {

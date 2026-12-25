@@ -38,38 +38,34 @@ type InitOptions struct {
 	// RolloutPending marks ArtifactID as a version a deploy is about to roll
 	// onto, which Config.PendingRolloutArtifactID records.
 	RolloutPending bool
-
-	// Env is the environment being linked, "" for the default. It must have
-	// passed manifest.ValidateEnv: it becomes a path segment.
-	Env string
 }
 
-// Initialize creates the state directory at projectDir and writes all the
+// Initialize creates the environment's state directory under t.Dir and writes all the
 // bootstrap files: config.json, manifest.json (empty BASE), .gitignore ("*"),
 // and an "init" entry in history.log. It also drops the starter ignore-file
-// template at projectDir if the user has no ignore file yet, under either the
+// template at t.Dir if the user has no ignore file yet, under either the
 // current or the legacy name.
 //
 // Basic input validation happens before any filesystem changes (including
-// creating projectDir or running mkdir for the state directory).
+// creating t.Dir or running mkdir for the state directory).
 //
-// projectDir is created (with any missing parents) if it does not already
+// t.Dir is created (with any missing parents) if it does not already
 // exist, matching the convenience of `git init <newdir>`.
 //
 // Returns ErrAlreadyLinked if the project is already linked, at either the
 // current or the legacy location. On partial failure after mkdir, the
 // incomplete tree is left in place for the user to inspect or remove manually
 // rather than attempting rollback.
-func Initialize(projectDir string, opts InitOptions) error {
+func Initialize(t Target, opts InitOptions) error {
 	if err := validateInitOptions(opts); err != nil {
 		return err
 	}
 
-	if err := os.MkdirAll(projectDir, 0o755); err != nil {
-		return fmt.Errorf("create project directory %s: %w", projectDir, err)
+	if err := os.MkdirAll(t.Dir, 0o755); err != nil {
+		return fmt.Errorf("create project directory %s: %w", t.Dir, err)
 	}
 
-	if err := createStateDir(projectDir, opts.Env); err != nil {
+	if err := t.createStateDir(); err != nil {
 		return err
 	}
 
@@ -87,15 +83,15 @@ func Initialize(projectDir string, opts InitOptions) error {
 		cfg.PendingRolloutArtifactID = stringPtr(opts.ArtifactID)
 	}
 
-	if err := writeConfig(projectDir, opts.Env, cfg); err != nil {
+	if err := t.writeConfig(cfg); err != nil {
 		return err
 	}
 
-	if err := writeManifest(projectDir, opts.Env, Manifest{Version: ManifestVersion}); err != nil {
+	if err := t.writeManifest(Manifest{Version: ManifestVersion}); err != nil {
 		return err
 	}
 
-	if err := fsutil.AtomicWriteFile(gitignorePath(projectDir, opts.Env), []byte(gitignoreContents)); err != nil {
+	if err := fsutil.AtomicWriteFile(t.gitignorePath(), []byte(gitignoreContents)); err != nil {
 		return err
 	}
 
@@ -104,13 +100,13 @@ func Initialize(projectDir string, opts InitOptions) error {
 	// template beside a tuned legacy file would not overwrite anything, but the
 	// new name takes precedence when both exist, so the user's own patterns
 	// would stop applying without a single byte of theirs being touched.
-	if ignore.Locate(projectDir) == "" {
-		if err := fsutil.AtomicWriteFile(ignorePath(projectDir), ignoreTemplate); err != nil {
+	if ignore.Locate(t.Dir) == "" {
+		if err := fsutil.AtomicWriteFile(ignorePath(t.Dir), ignoreTemplate); err != nil {
 			return err
 		}
 	}
 
-	return AppendHistoryEnv(projectDir, opts.Env, HistoryEntry{
+	return t.AppendHistory(HistoryEntry{
 		"ts":        now.Format(time.RFC3339),
 		"op":        "init",
 		"artifact":  opts.ArtifactID,
@@ -123,8 +119,8 @@ func Initialize(projectDir string, opts InitOptions) error {
 // createStateDir makes the state directory for a fresh link. Dir resolves to
 // the legacy location when one is present, so an un-migrated project reports
 // ErrAlreadyLinked rather than acquiring a second state directory.
-func createStateDir(projectDir, env string) error {
-	stateDir := EnvDir(projectDir, env)
+func (t Target) createStateDir() error {
+	stateDir := t.StateDir()
 
 	if err := os.MkdirAll(filepath.Dir(stateDir), 0o755); err != nil {
 		return fmt.Errorf("create %s directory: %w", RootDirName, err)

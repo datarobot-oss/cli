@@ -28,7 +28,7 @@ func setupProject(t *testing.T) string {
 	t.Helper()
 
 	dir := t.TempDir()
-	require.NoError(t, os.MkdirAll(wapi.Dir(dir), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: dir}.StateDir(), 0o755))
 
 	return dir
 }
@@ -46,7 +46,7 @@ func TestRollback_BackupAndRestore(t *testing.T) {
 	writeProjectFile(t, dir, "agent.py", "original")
 	writeProjectFile(t, dir, "utils/helper.py", "old helper")
 
-	r, err := NewRollback(dir)
+	r, err := NewRollback(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 
 	require.NoError(t, r.Backup("agent.py"))
@@ -75,7 +75,7 @@ func TestRollback_BackupAndRestore(t *testing.T) {
 func TestRollback_MissingFileNoop(t *testing.T) {
 	dir := setupProject(t)
 
-	r, err := NewRollback(dir)
+	r, err := NewRollback(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 
 	require.NoError(t, r.Backup("never-existed.py"))
@@ -85,9 +85,9 @@ func TestRollback_MissingFileNoop(t *testing.T) {
 
 func TestRollback_AlreadyExists(t *testing.T) {
 	dir := setupProject(t)
-	require.NoError(t, os.Mkdir(wapi.RollbackDir(dir), 0o755))
+	require.NoError(t, os.Mkdir(wapi.Target{Dir: dir}.RollbackDir(), 0o755))
 
-	_, err := NewRollback(dir)
+	_, err := NewRollback(wapi.Target{Dir: dir})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "already exists")
 }
@@ -96,12 +96,12 @@ func TestRestoreStaleIfPresent(t *testing.T) {
 	dir := setupProject(t)
 	writeProjectFile(t, dir, "agent.py", "WAS-BROKEN")
 
-	rollDir := wapi.RollbackDir(dir)
+	rollDir := wapi.Target{Dir: dir}.RollbackDir()
 	require.NoError(t, os.MkdirAll(rollDir, 0o755))
 
 	require.NoError(t, os.WriteFile(filepath.Join(rollDir, "agent.py"), []byte("intact"), 0o644))
 
-	restored, err := RestoreStaleIfPresent(dir)
+	restored, err := RestoreStaleIfPresent(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 	assert.True(t, restored)
 
@@ -116,7 +116,7 @@ func TestRestoreStaleIfPresent(t *testing.T) {
 func TestRestoreStaleIfPresent_None(t *testing.T) {
 	dir := setupProject(t)
 
-	restored, err := RestoreStaleIfPresent(dir)
+	restored, err := RestoreStaleIfPresent(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 	assert.False(t, restored)
 }
@@ -131,7 +131,7 @@ func TestRestoreStaleIfPresent_RecoversFromLegacyLocation(t *testing.T) {
 
 	// Current state dir exists, so EnsureMigrated would leave the legacy one
 	// in place rather than merging.
-	require.NoError(t, os.MkdirAll(wapi.Dir(dir), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: dir}.StateDir(), 0o755))
 
 	legacyRollback := filepath.Join(dir, wapi.LegacyDirName, wapi.RollbackDirName)
 	require.NoError(t, os.MkdirAll(legacyRollback, 0o755))
@@ -140,7 +140,7 @@ func TestRestoreStaleIfPresent_RecoversFromLegacyLocation(t *testing.T) {
 	// The working tree currently holds the half-applied server copy.
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "agent.py"), []byte("clobbered\n"), 0o600))
 
-	restored, err := RestoreStaleIfPresent(dir)
+	restored, err := RestoreStaleIfPresent(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 	assert.True(t, restored, "a stranded legacy rollback must be reported as restored")
 
@@ -153,9 +153,9 @@ func TestRestoreStaleIfPresent_RecoversFromLegacyLocation(t *testing.T) {
 
 func TestRestoreStaleIfPresent_NoTreeAnywhere(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.MkdirAll(wapi.Dir(dir), 0o755))
+	require.NoError(t, os.MkdirAll(wapi.Target{Dir: dir}.StateDir(), 0o755))
 
-	restored, err := RestoreStaleIfPresent(dir)
+	restored, err := RestoreStaleIfPresent(wapi.Target{Dir: dir})
 	require.NoError(t, err)
 	assert.False(t, restored)
 }

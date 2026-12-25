@@ -22,6 +22,7 @@ import (
 
 	"github.com/datarobot/cli/internal/workload"
 	"github.com/datarobot/cli/internal/workload/manifest"
+	"github.com/datarobot/cli/internal/workload/wapi"
 	"github.com/datarobot/cli/internal/workload/wizard"
 	"github.com/spf13/cobra"
 )
@@ -46,17 +47,20 @@ type portableManifest struct {
 }
 
 // getManifest builds the manifest for --with-manifest, or returns nil when none is wanted.
-func getManifest(cmd *cobra.Command, art *workload.Artifact) (*portableManifest, error) {
-	workloadID, err := manifestWorkload(cmd, art)
+// env picks the file the messages name.
+func getManifest(cmd *cobra.Command, art *workload.Artifact, env string) (*portableManifest, error) {
+	file := manifest.FileNameFor(env)
+
+	workloadID, err := manifestWorkload(cmd, art, file)
 	if err != nil || workloadID == "" {
 		return nil, err
 	}
 
-	return buildManifest(cmd.ErrOrStderr(), workloadID, art)
+	return buildManifest(cmd.ErrOrStderr(), workloadID, file, art)
 }
 
 // manifestWorkload is the workload to take the manifest from, "" when none is wanted or found.
-func manifestWorkload(cmd *cobra.Command, art *workload.Artifact) (string, error) {
+func manifestWorkload(cmd *cobra.Command, art *workload.Artifact, file string) (string, error) {
 	withManifest, _ := cmd.Flags().GetBool(withManifestFlag)
 	workloadID, _ := cmd.Flags().GetString(workloadIDFlag)
 
@@ -67,10 +71,10 @@ func manifestWorkload(cmd *cobra.Command, art *workload.Artifact) (string, error
 		return workloadID, nil
 	}
 
-	return findWorkload(cmd.ErrOrStderr(), art)
+	return findWorkload(cmd.ErrOrStderr(), art, file)
 }
 
-func buildManifest(stderr io.Writer, workloadID string, art *workload.Artifact) (*portableManifest, error) {
+func buildManifest(stderr io.Writer, workloadID, file string, art *workload.Artifact) (*portableManifest, error) {
 	live, err := wizard.FetchLive(workloadID)
 	if err != nil {
 		return nil, err
@@ -106,7 +110,7 @@ func buildManifest(stderr io.Writer, workloadID string, art *workload.Artifact) 
 		return nil, err
 	}
 
-	wizard.WarnSecretLiterals(stderr, live, live.Name, "the manifest")
+	wizard.WarnSecretLiterals(stderr, live, file, live.Name, "the manifest")
 
 	return &portableManifest{workloadID: workloadID, name: live.Name, content: content, pending: pending}, nil
 }
@@ -124,7 +128,7 @@ func warnPerInstallBuild(stderr io.Writer, build manifest.Build) {
 }
 
 // findWorkload returns the one workload that runs the artifact, "" when none does.
-func findWorkload(stderr io.Writer, art *workload.Artifact) (string, error) {
+func findWorkload(stderr io.Writer, art *workload.Artifact, file string) (string, error) {
 	found, err := findWorkloadsFn(art.ID)
 	if err != nil {
 		return "", err
@@ -133,7 +137,7 @@ func findWorkload(stderr io.Writer, art *workload.Artifact) (string, error) {
 	switch len(found) {
 	case 0:
 		fmt.Fprintf(stderr, "No workload runs artifact %s, so no %s was written. "+
-			"To use a workload that runs another version, pass --workload-id.\n", art.ID, manifest.FileName)
+			"To use a workload that runs another version, pass --workload-id.\n", art.ID, file)
 
 		return "", nil
 	case 1:
@@ -150,8 +154,8 @@ func findWorkload(stderr io.Writer, art *workload.Artifact) (string, error) {
 }
 
 // write puts the manifest in dir. An existing manifest is left alone.
-func (m *portableManifest) write(stderr io.Writer, dir, env string, result *initResult) error {
-	path := manifest.PathFor(dir, env)
+func (m *portableManifest) write(stderr io.Writer, t wapi.Target, result *initResult) error {
+	path := manifest.PathFor(t.Dir, t.Env)
 
 	err := manifest.Write(path, m.content)
 	if errors.Is(err, manifest.ErrExists) {

@@ -126,7 +126,7 @@ func runVersions(cmd *cobra.Command, outputFormat outputformat.OutputFormat, dep
 		format.StateNotice(cmd.ErrOrStderr(), wapi.EnsureMigrated(absDir))
 	}
 
-	cfg, err := loadProjectConfig(absDir, env)
+	cfg, err := loadProjectConfig(wapi.Target{Dir: absDir, Env: env})
 	if err != nil {
 		return err
 	}
@@ -153,18 +153,18 @@ func resolveProjectDir(dirFlag string) (string, error) {
 	return absDir, nil
 }
 
-func loadProjectConfig(absDir, env string) (wapi.Config, error) {
-	if !wapi.ExistsEnv(absDir, env) {
-		return wapi.Config{}, errors.New("not linked to an artifact. Run 'dr artifact code init <id>" + manifest.EnvFlag(env) + "' first")
+func loadProjectConfig(t wapi.Target) (wapi.Config, error) {
+	if !t.Exists() {
+		return wapi.Config{}, errors.New("not linked to an artifact. Run 'dr artifact code init <id>" + manifest.EnvFlag(t.Env) + "' first")
 	}
 
-	cfg, err := wapi.LoadConfigEnv(absDir, env)
+	cfg, err := t.LoadConfig()
 	if err != nil {
-		return wapi.Config{}, fmt.Errorf("read %s: %w", wapi.ConfigPathEnv(absDir, env), err)
+		return wapi.Config{}, fmt.Errorf("read %s: %w", t.ConfigPath(), err)
 	}
 
 	if cfg.CatalogID == nil || *cfg.CatalogID == "" {
-		return wapi.Config{}, errors.New("no code has been synced yet. Run 'dr artifact code sync" + manifest.EnvFlag(env) + "' first")
+		return wapi.Config{}, errors.New("no code has been synced yet. Run 'dr artifact code sync" + manifest.EnvFlag(t.Env) + "' first")
 	}
 
 	return cfg, nil

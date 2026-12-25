@@ -114,7 +114,7 @@ Example:
 
 			fmt.Println(tui.BaseTextStyle.Render("Deleted workload: " + ref.ID))
 
-			clearStaleBindingEnv(cmd.ErrOrStderr(), ref.Dir, ref.Env, ref.ID, purge)
+			clearStaleBinding(cmd.ErrOrStderr(), wapi.Target{Dir: ref.Dir, Env: ref.Env}, ref.ID, purge)
 
 			if purge {
 				runPurge(cmd.ErrOrStderr(), set)
@@ -232,7 +232,7 @@ func handleDeleteError(w io.Writer, err error, ref idargs.Ref, purge bool) error
 // checks is the value it removes. A manifest naming some other workload is
 // none of its business.
 //
-// dir is where to start looking, and it exists because Locate only walks
+// t.Dir is where to start looking, and it exists because Locate only walks
 // upward. A project deployed with `up --dir site` and then deleted from the
 // repository root is invisible from there, which is the reported bug's own
 // reproduction; --dir is how the two commands agree on which project this is.
@@ -243,18 +243,14 @@ func handleDeleteError(w io.Writer, err error, ref idargs.Ref, purge bool) error
 // this runs, so a manifest that cannot be found, read or written is stepped
 // over rather than turned into a failure for an operation that succeeded. The
 // unwritable case still says so, because the user has to finish it by hand.
-func clearStaleBinding(w io.Writer, dir, workloadID string, purge bool) {
-	clearStaleBindingEnv(w, dir, "", workloadID, purge)
-}
-
-// clearStaleBindingEnv is clearStaleBinding for one environment: it clears the
-// binding in that environment's file only, leaving the others untouched.
-func clearStaleBindingEnv(w io.Writer, dir, env, workloadID string, purge bool) {
-	if dir == "" {
-		dir = "."
+//
+// Only the file of t's environment is edited. The others are left untouched.
+func clearStaleBinding(w io.Writer, t wapi.Target, workloadID string, purge bool) {
+	if t.Dir == "" {
+		t.Dir = "."
 	}
 
-	path, err := manifest.LocateEnv(dir, env)
+	path, err := manifest.LocateEnv(t.Dir, t.Env)
 	if err != nil {
 		// Locate is the one place that decides what counts as a directory, so
 		// its answer is used rather than re-derived here. Reaching this needs
@@ -300,7 +296,7 @@ func clearStaleBindingEnv(w io.Writer, dir, env, workloadID string, purge bool) 
 	// A purge removes the link, so the note about keeping it is for a plain
 	// delete.
 	if !purge {
-		noteLinkedArtifact(w, filepath.Dir(path), env)
+		noteLinkedArtifact(w, wapi.Target{Dir: filepath.Dir(path), Env: t.Env})
 	}
 }
 
@@ -322,18 +318,18 @@ func clearStaleBindingEnv(w io.Writer, dir, env, workloadID string, purge bool) 
 // leaves the link pointing at something gone, which the next deploy reports as
 // a bare 404 naming no fix. The link is repointed with the doctor, and the
 // artifact itself removed with `dr artifact delete` once nothing runs it.
-func noteLinkedArtifact(w io.Writer, projectDir, env string) {
-	if !wapi.ExistsEnv(projectDir, env) {
+func noteLinkedArtifact(w io.Writer, t wapi.Target) {
+	if !t.Exists() {
 		return
 	}
 
-	cfg, err := wapi.LoadConfigEnv(projectDir, env)
+	cfg, err := t.LoadConfig()
 	if err != nil || cfg.ArtifactID == "" {
 		return
 	}
 
 	fmt.Fprintln(w, tui.DimStyle.Render(
 		"This project is still linked to artifact "+cfg.ArtifactID+", which was not deleted with the workload. "+
-			"'dr artifact code doctor --relink <artifact-id>"+manifest.DirFlag(projectDir)+manifest.EnvFlag(env)+"' points the project at another artifact; "+
+			"'dr artifact code doctor --relink <artifact-id>"+manifest.DirFlag(t.Dir)+manifest.EnvFlag(t.Env)+"' points the project at another artifact; "+
 			"'dr artifact delete "+cfg.ArtifactID+"' removes this one once nothing references it."))
 }

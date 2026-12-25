@@ -68,10 +68,10 @@ func TestEnsureMigrated_MovesLegacyDir(t *testing.T) {
 
 	// Dir now resolves to the new location, and a second call changes nothing
 	// and has nothing left to report.
-	assert.Equal(t, current, Dir(tmp))
+	assert.Equal(t, current, Target{Dir: tmp}.StateDir())
 
 	assert.Empty(t, EnsureMigrated(tmp), "the notice is not repeated on every later command")
-	assert.Equal(t, current, Dir(tmp))
+	assert.Equal(t, current, Target{Dir: tmp}.StateDir())
 	assert.NoDirExists(t, legacy)
 }
 
@@ -115,7 +115,7 @@ func TestEnsureMigrated_UnmovableFallsBackToLegacy(t *testing.T) {
 	notice := EnsureMigrated(tmp)
 
 	assert.DirExists(t, legacy)
-	assert.Equal(t, legacy, Dir(tmp), "commands keep reading the legacy location for this run")
-	assert.True(t, Exists(tmp), "the project is still linked")
+	assert.Equal(t, legacy, Target{Dir: tmp}.StateDir(), "commands keep reading the legacy location for this run")
+	assert.True(t, Target{Dir: tmp}.Exists(), "the project is still linked")
 	assert.Contains(t, notice, LegacyDirName, "a stuck move explains which location is in use rather than going quiet")
 }

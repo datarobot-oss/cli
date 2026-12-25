@@ -123,7 +123,7 @@ func TestInterruption_MidUpload_NonZeroAndConverges(t *testing.T) {
 		versionID: "ver-new",
 	}).withFailNthUpload(2)
 
-	e1, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e1, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake1,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -153,7 +153,7 @@ func TestInterruption_MidUpload_NonZeroAndConverges(t *testing.T) {
 
 	// The rollback directory must exist — it is the stale rollback that
 	// the next sync's Phase 0 will restore.
-	rollDir := wapi.RollbackDir(dir)
+	rollDir := wapi.Target{Dir: dir}.RollbackDir()
 
 	_, err = os.Stat(rollDir)
 	require.NoError(t, err,
@@ -173,7 +173,7 @@ func TestInterruption_MidUpload_NonZeroAndConverges(t *testing.T) {
 		versionID: "ver-new",
 	}).withVersion(catalogID, versionID, priorVersion)
 
-	e2, err := newWithDeps(dir, Options{Yes: true}, Deps{
+	e2, err := newWithDeps(wapi.Target{Dir: dir}, Options{Yes: true}, Deps{
 		Files: fake2,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -209,7 +209,7 @@ func TestInterruption_MidUpload_NonZeroAndConverges(t *testing.T) {
 		"rollback directory must be removed after a successful sync")
 
 	// The manifest must match the fake's server state for every file.
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	all, err := fake2.AllFiles(catalogID, "ver-new")
@@ -240,7 +240,7 @@ func TestInterruption_MidUpload_NonZeroAndConverges(t *testing.T) {
 		"manifest syncedVersionId must equal the new version after convergence")
 
 	// config.json's LastSyncedVersionID must also equal the new version.
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 
 	require.NotNil(t, cfg.LastSyncedVersionID)

@@ -34,7 +34,7 @@ import (
 func poisonManifestHash(t *testing.T, dir, rel, hash string) {
 	t.Helper()
 
-	m, err := wapi.LoadManifest(dir)
+	m, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	fm, ok := m.Files[rel]
@@ -43,7 +43,7 @@ func poisonManifestHash(t *testing.T, dir, rel, hash string) {
 	fm.Hash = hash
 	m.Files[rel] = fm
 
-	require.NoError(t, wapi.SaveManifest(dir, m))
+	require.NoError(t, wapi.Target{Dir: dir}.SaveManifest(m))
 }
 
 // statePaths returns the two files whose bytes define the persisted sync
@@ -112,7 +112,7 @@ func TestEngine_Run_VerifyRepairsPoisonedManifestOnConvergedEmptyPlan(t *testing
 
 	// Repair: the manifest hash for app.py is the server's checksum (B),
 	// not the poisoned A.
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	assert.Equal(t, sha256Hex([]byte(contentB)), manifest.Files["app.py"].Hash,
@@ -132,7 +132,7 @@ func TestEngine_Run_VerifyRepairsPoisonedManifestOnConvergedEmptyPlan(t *testing
 	assert.Zero(t, fake.ApplyStageCalls())
 	assert.Zero(t, fake.UploadFromZipCalls())
 
-	cfg, err := wapi.LoadConfig(dir)
+	cfg, err := wapi.Target{Dir: dir}.LoadConfig()
 	require.NoError(t, err)
 	require.NotNil(t, cfg.LastSyncedVersionID)
 	assert.Equal(t, versionID, *cfg.LastSyncedVersionID, "the repair must not advance the synced version")
@@ -224,7 +224,7 @@ func TestEngine_Run_VerifyRepairsWhenDivergentPathIsAlsoDeleted(t *testing.T) {
 	assert.Contains(t, out, "app.py")
 	assert.Contains(t, out, "gone.py", "a BASE-only divergence must be reported even when deletion is already agreed")
 
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	assert.Equal(t, sha256Hex([]byte(contentB)), manifest.Files["app.py"].Hash)
@@ -285,7 +285,7 @@ func TestEngine_Run_VerifyRepairsWhenServerEditedDeletedPath(t *testing.T) {
 	_, err := os.Stat(filepath.Join(dir, "app.py"))
 	require.ErrorIs(t, err, os.ErrNotExist, "the local deletion stands; nothing is restored from the server")
 
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 
 	_, ok := manifest.Files["app.py"]
@@ -335,7 +335,7 @@ func TestEngine_Run_VerifyRepairsFlagshipDivergence(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, contentA, string(b), "the local file is untouched")
 
-	manifest, err := wapi.LoadManifest(dir)
+	manifest, err := wapi.Target{Dir: dir}.LoadManifest()
 	require.NoError(t, err)
 	assert.Equal(t, sha256Hex([]byte(contentA)), manifest.Files["app.py"].Hash,
 		"the manifest records the local bytes, which the server now holds")
@@ -516,7 +516,7 @@ func TestEngine_Run_VerifyPersistsNoVerifyState(t *testing.T) {
 		versionID: newVersion,
 	}).withVersionContent(catalogID, versionID, plainSeed)
 
-	ePlain, err := newWithDeps(dirPlain, Options{Yes: true}, Deps{
+	ePlain, err := newWithDeps(wapi.Target{Dir: dirPlain}, Options{Yes: true}, Deps{
 		Files: plainFake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -546,7 +546,7 @@ func TestEngine_Run_VerifyPersistsNoVerifyState(t *testing.T) {
 		versionID: newVersion,
 	}).withVersionContent(catalogID, versionID, verifySeed)
 
-	eVerify, err := newWithDeps(dirVerify, Options{Yes: true, Verify: true}, Deps{
+	eVerify, err := newWithDeps(wapi.Target{Dir: dirVerify}, Options{Yes: true, Verify: true}, Deps{
 		Files: verifyFake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {
@@ -564,7 +564,7 @@ func TestEngine_Run_VerifyPersistsNoVerifyState(t *testing.T) {
 
 	assert.Empty(t, eVerify.Divergences(), "the server holds the pre-change content, so the verify run must find no divergence")
 
-	ePlain2, err := newWithDeps(dirVerify, Options{Yes: true}, Deps{
+	ePlain2, err := newWithDeps(wapi.Target{Dir: dirVerify}, Options{Yes: true}, Deps{
 		Files: verifyFake,
 		Artifacts: &fakeArtifactStore{
 			GetFn: func(id string) (*workload.Artifact, error) {

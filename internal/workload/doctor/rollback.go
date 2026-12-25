@@ -26,8 +26,7 @@ import (
 // tree behind. The tree's existence — even empty — is the evidence: a sync
 // crashed between staging its backups and clearing them.
 type rollbackCheck struct {
-	projectDir string
-	env        string
+	target wapi.Target
 }
 
 func (c *rollbackCheck) ID() string {
@@ -41,11 +40,11 @@ func (c *rollbackCheck) Name() string {
 // Run looks for a .rollback/ tree at every location wapi.StaleRollbackDirs
 // knows about (current and legacy), without touching any of its contents.
 func (c *rollbackCheck) Run(_ context.Context) core.Result {
-	if res, skip := skipIfUnlinked(c.projectDir, c.env); skip {
+	if res, skip := skipIfUnlinked(c.target); skip {
 		return res
 	}
 
-	for _, dir := range wapi.StaleRollbackDirsEnv(c.projectDir, c.env) {
+	for _, dir := range c.target.StaleRollbackDirs() {
 		if fsutil.DirExists(dir) {
 			return core.Result{
 				Status:  core.StatusFAIL,

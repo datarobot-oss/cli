@@ -73,7 +73,7 @@ func TestPrintAlreadyLinkedHealthy_NoDeleteAdvice(t *testing.T) {
 	out := buf.String()
 
 	assert.Contains(t, out, "Already linked to artifact art-abc-123")
-	assert.Contains(t, out, wapi.Dir("/tmp/proj"))
+	assert.Contains(t, out, wapi.Target{Dir: "/tmp/proj"}.StateDir())
 	assert.Contains(t, out, "dr artifact code doctor")
 	assert.NotContains(t, out, "Delete")
 	assert.NotContains(t, out, "rm -rf")
@@ -88,7 +88,7 @@ func TestPrintCorruptConfig_NoDeleteAdvice(t *testing.T) {
 	out := buf.String()
 
 	assert.Contains(t, out, "unreadable")
-	assert.Contains(t, out, wapi.ConfigPath("/tmp/proj"))
+	assert.Contains(t, out, wapi.Target{Dir: "/tmp/proj"}.ConfigPath())
 	assert.Contains(t, out, "dr artifact code doctor --relink <new-artifact-id>")
 	assert.NotContains(t, out, "Delete")
 	assert.NotContains(t, out, "rm -rf")
