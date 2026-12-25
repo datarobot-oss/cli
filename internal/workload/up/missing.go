@@ -73,7 +73,7 @@ func (o Options) resolveMissing(loaded Loaded) (Loaded, error) {
 	case MissingCancel:
 	}
 
-	return loaded, fmt.Errorf("%w: nothing was written", ErrDeclined)
+	return loaded, ErrDeclined
 }
 
 // newEnvironment copies the manifest into env's file and loads the copy. A copy
