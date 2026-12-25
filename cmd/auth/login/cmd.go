@@ -23,6 +23,7 @@ import (
 	"github.com/datarobot/cli/internal/cli"
 	"github.com/datarobot/cli/internal/config"
 	"github.com/datarobot/cli/internal/config/viperx"
+	"github.com/datarobot/cli/internal/features"
 	"github.com/datarobot/cli/internal/log"
 	"github.com/datarobot/cli/internal/outputformat"
 	"github.com/spf13/cobra"
@@ -34,6 +35,12 @@ func RunE(cmd *cobra.Command, args []string) error { //nolint: cyclop
 	// a CI/CD environment, or in a script.
 	if viperx.GetBool(config.SkipAuthKey) {
 		log.Error(errors.New("Login has been disabled via the '--skip-auth' flag."))
+
+		return cli.ErrSilent
+	}
+
+	if err := refuseGatedOAuth(cmd); err != nil {
+		log.Error(err)
 
 		return cli.ErrSilent
 	}
@@ -142,10 +149,21 @@ const (
 // oauthClientID returns the OAuth client to sign in as, or "" for an API key.
 // Only --oauth or DATAROBOT_CLI_OAUTH picks OAuth: a session stored in the
 // profile does not. The client is --oauth-client-id, else what
-// config.RequestedOAuthClientID picks.
+// config.RequestedOAuthClientID picks. While the oauth-login gate is off, any
+// of --oauth, --oauth-client-id and DATAROBOT_CLI_OAUTH is refused with the
+// gate hint rather than ignored: the sign-in would otherwise quietly fall back
+// to an API key, which an install without API keys cannot issue.
 func oauthClientID(cmd *cobra.Command) (string, error) {
+	if err := refuseGatedOAuth(cmd); err != nil {
+		return "", err
+	}
+
 	useOAuth, _ := cmd.Flags().GetBool(oauthFlag)
 	useOAuth = useOAuth || viperx.GetBool(config.OAuthModeKey)
+
+	if !features.Enabled(features.GateOAuthLogin) {
+		return "", nil
+	}
 
 	if !useOAuth {
 		if cmd.Flags().Changed(oauthClientIDFlag) {
@@ -167,11 +185,7 @@ func oauthClientID(cmd *cobra.Command) (string, error) {
 	return config.RequestedOAuthClientID(true), nil
 }
 
-func Cmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "login [url]",
-		Short: "🔐 Log in to DataRobot in your browser.",
-		Long: `Log in to DataRobot by authorizing the CLI in your browser.
+const baseDescription = `Log in to DataRobot by authorizing the CLI in your browser.
 
 This command will:
   1. Open your default browser.
@@ -179,12 +193,47 @@ This command will:
   3. Securely store your API key for future CLI operations.
 
 If the browser cannot be opened, the CLI prints a link to open yourself. Pass
---no-browser to skip the browser launch entirely, which is useful over SSH.
+--no-browser to skip the browser launch entirely, which is useful over SSH.`
+
+const oauthDescription = `
 
 On installs that issue no API keys, such as the Agent Runtime Grid, pass
 --oauth. The CLI then signs in with OAuth as the client named by
 --oauth-client-id and refreshes its token on its own. Without --oauth, login
-gets an API key, also on a profile that used OAuth before.`,
+gets an API key, also on a profile that used OAuth before.`
+
+// longDescription is the long help. It describes --oauth only while the
+// oauth-login gate is on, so a hidden flag is not documented.
+func longDescription() string {
+	if features.Enabled(features.GateOAuthLogin) {
+		return baseDescription + oauthDescription
+	}
+
+	return baseDescription
+}
+
+// refuseGatedOAuth returns the gate hint when the oauth-login gate is off and
+// the user asked for the OAuth sign-in by flag or by DATAROBOT_CLI_OAUTH. RunE
+// calls it first, so the refusal comes before any prompt or network call.
+func refuseGatedOAuth(cmd *cobra.Command) error {
+	if features.Enabled(features.GateOAuthLogin) {
+		return nil
+	}
+
+	useOAuth, _ := cmd.Flags().GetBool(oauthFlag)
+
+	if useOAuth || viperx.GetBool(config.OAuthModeKey) || cmd.Flags().Changed(oauthClientIDFlag) {
+		return &features.GatedFeatureError{Feature: "OAuth sign-in", Gate: features.GateOAuthLogin}
+	}
+
+	return nil
+}
+
+func Cmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:           "login [url]",
+		Short:         "🔐 Log in to DataRobot in your browser.",
+		Long:          longDescription(),
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE:          RunE,
@@ -202,6 +251,14 @@ gets an API key, also on a profile that used OAuth before.`,
 		"sign in with OAuth instead of getting an API key, on installs without API keys such as the Agent Runtime Grid (env DATAROBOT_CLI_OAUTH)")
 	cmd.Flags().String(oauthClientIDFlag, "",
 		"the OAuth client to sign in as (default dr-cli, env DATAROBOT_CLI_OAUTH_CLIENT_ID); needs --oauth")
+
+	// The flags stay registered while the gate is off, hidden, so that using one
+	// reaches the gate hint in oauthClientID instead of cobra's "unknown flag".
+	// The gate is read here, at tree-build time, like a command annotation.
+	if !features.Enabled(features.GateOAuthLogin) {
+		_ = cmd.Flags().MarkHidden(oauthFlag)
+		_ = cmd.Flags().MarkHidden(oauthClientIDFlag)
+	}
 
 	return cmd
 }

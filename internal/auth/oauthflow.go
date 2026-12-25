@@ -25,6 +25,7 @@ import (
 
 	"github.com/datarobot/cli/internal/assets"
 	"github.com/datarobot/cli/internal/config"
+	"github.com/datarobot/cli/internal/features"
 	"github.com/datarobot/cli/internal/log"
 	"golang.org/x/oauth2"
 )
@@ -101,10 +102,24 @@ func checkAuthRequest(ctx context.Context, authURL, host, clientID string) error
 	case "":
 		return nil
 	case "invalid_client":
-		return fmt.Errorf("%s has no OAuth client %q; pass --oauth-client-id with a client registered there", host, clientID)
+		return unknownClientError(host, clientID)
 	default:
 		return fmt.Errorf("%s refused the sign-in: %s: %s", host, query.Get("error"), query.Get("error_description"))
 	}
+}
+
+// unknownClientError reports that host has no OAuth client clientID. With the
+// oauth-login gate on, --oauth-client-id is the fix. With it off the flag is
+// hidden and refused, and the sign-in can only be a stored session's own, so
+// the message names the gate and the API-key way out instead.
+func unknownClientError(host, clientID string) error {
+	if features.Enabled(features.GateOAuthLogin) {
+		return fmt.Errorf("%s has no OAuth client %q; pass --oauth-client-id with a client registered there", host, clientID)
+	}
+
+	return fmt.Errorf("%s has no OAuth client %q, the one of the stored OAuth session; "+
+		"run 'dr auth logout' to drop it, or set %s=true and pass --oauth-client-id with a client registered there",
+		host, clientID, features.EnvVarName(features.GateOAuthLogin))
 }
 
 // oauthLogin is one OAuth sign-in: authorization code with PKCE (RFC 7636) as

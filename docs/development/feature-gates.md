@@ -42,6 +42,7 @@ The registry-walk test builds the full command tree with every gate enabled, reg
 | Gate constant                 | Env var                                 | Gates                    |
 | ----------------------------- | --------------------------------------- | ------------------------ |
 | `features.GateEnclave`        | `DATAROBOT_CLI_FEATURE_ENCLAVE`         | `dr enclave`             |
+| `features.GateOAuthLogin`     | `DATAROBOT_CLI_FEATURE_OAUTH_LOGIN`     | `dr auth login --oauth`  |
 | `features.GatePipeline`       | `DATAROBOT_CLI_FEATURE_PIPELINE`        | `dr pipeline`            |
 | `features.GatePlatformDoctor` | `DATAROBOT_CLI_FEATURE_PLATFORM_DOCTOR` | `dr doctor`              |
 | `features.GateWorkloadAlpha`  | `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA`  | `dr workload token-pool` |
@@ -153,6 +154,17 @@ When the parent command itself is gated and disabled, child commands are implici
 
 `cmd/workload/cmd.go` is set up this way: `dr workload` is not gated, and it registers its subcommands through a `cli.CommandAdder`, so a new alpha subcommand only needs `features.SetGate(c, features.GateWorkloadAlpha)` (registered first) to stay behind `DATAROBOT_CLI_FEATURE_WORKLOAD_ALPHA=true`. No workload subcommand is gated today.
 
+## Gating a Flag
+
+A gate can also cover a flag or setting of a command that stays visible. The command annotation cannot do that, so check the gate at run time with `features.Enabled`. `oauth-login` is the example: it gates `--oauth`, `--oauth-client-id` and `DATAROBOT_CLI_OAUTH` on `dr auth login`.
+
+- **Hide the flag, keep it registered.** Call `MarkHidden` when `features.Enabled(gate)` is false, while building the command. Cobra then does not list it, and using it reaches your hint instead of a bare "unknown flag". The gate is read once at tree-build time, so set the env var before `Cmd()` runs in tests.
+- **Refuse, don't ignore.** Return a `*features.GatedFeatureError{Feature, Gate}` when the user asks for the gated behavior. Its message names the env var that enables it. Ignoring the flag would run the ungated behavior instead of the one asked for.
+- **Cover every way in.** A flag often has an env var or a second caller. For `--oauth`, `auth.EnsureAuthenticated` also reads `DATAROBOT_CLI_OAUTH`, so it checks the gate too. With the gate off it warns and ignores the variable, because no flag was typed to refuse.
+- **Leave state alone.** The gate covers the opt-in, not what it already stored: an OAuth session saved before the gate keeps refreshing.
+- **Keep the help in step.** Drop the flag's paragraph from `Long` while the gate is off.
+- **Do not confuse the two variables.** `DATAROBOT_CLI_OAUTH` asks for the OAuth sign-in; `DATAROBOT_CLI_FEATURE_OAUTH_LOGIN` only makes it available.
+
 ## Invocation Hints
 
 A filtered command stays out of help and completion, but invoking it directly explains why it is missing instead of printing the root usage block:
@@ -199,6 +211,7 @@ Feature flags are tested via:
 - Unit tests in `internal/features/registry_test.go` pinning the registry and tombstone seeds
 - Unit tests in `internal/features/features_test.go` covering `Enabled()`
 - Unit tests in `internal/cli/command_test.go` covering `CommandAdder`
+- Unit tests for a gated flag, such as `TestOAuthClientID_GateOff` and `TestCmd_OAuthFlagsFollowGate` in `cmd/auth/login/cmd_test.go`
 - The registry-walk test in `cmd/feature_gates_test.go`, which fails on any annotation naming an unregistered gate
 - Integration tests in `cmd/root_test.go` verifying runtime behavior
 - Manual testing with env vars: `DATAROBOT_CLI_FEATURE_<NAME>=true dr <command>`
