@@ -47,12 +47,15 @@ func (p *envVarProvider) IsEnabled(name string) bool {
 	return false
 }
 
+// envVarPrefix starts every gate-enabling environment variable name.
+const envVarPrefix = config.EnvPrefix + "FEATURE_"
+
 // EnvVarName returns the environment variable that enables a gate:
 // DATAROBOT_CLI_FEATURE_<NAME>, with hyphens mapped to underscores. It is the
 // single definition of the naming rule, shared by the provider, tests, and
 // gate-introspection surfaces.
 func EnvVarName(name string) string {
-	return config.EnvPrefix + "FEATURE_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+	return envVarPrefix + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 }
 
 // NewEnvProvider returns the default provider, which reads gates from
